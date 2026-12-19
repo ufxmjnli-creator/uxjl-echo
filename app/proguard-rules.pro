@@ -1,1 +1,3 @@
 -keep class top.uxjl.echo.data.** { *; }
+-keep class * extends androidx.room.RoomDatabase
+-dontwarn androidx.room.paging.**

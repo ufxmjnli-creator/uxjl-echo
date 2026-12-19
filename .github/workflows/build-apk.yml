@@ -26,11 +26,11 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Build Debug APK
-        run: gradle assembleDebug --no-daemon
+      - name: Build Slim Release APK
+        run: gradle assembleRelease --no-daemon
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk uxjl-echo-debug.apk
+        run: cp app/build/outputs/apk/release/app-release.apk uxjl-echo-release.apk
 
       - name: Publish to Release
         uses: softprops/action-gh-release@v2
@@ -39,4 +39,4 @@ jobs:
           name: Echo Dev Latest
           prerelease: true
           make_latest: true
-          files: uxjl-echo-debug.apk
+          files: uxjl-echo-release.apk
