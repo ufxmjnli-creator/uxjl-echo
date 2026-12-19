@@ -6,7 +6,7 @@ object OtpExtractor {
         "verification", "verify", "otp", "passcode", "security code", "auth code", "code"
     )
 
-    private val codeRegex = Regex("(?<!\d)(\d{4,8})(?!\d)")
+    private val codeRegex = Regex("""(?<!\d)(\d{4,8})(?!\d)""")
 
     fun extract(title: String, content: String): String? {
         val combined = "$title $content"
