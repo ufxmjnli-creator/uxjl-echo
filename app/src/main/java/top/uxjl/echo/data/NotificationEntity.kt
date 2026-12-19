@@ -9,7 +9,8 @@ import androidx.room.PrimaryKey
     indices = [
         Index(value = ["timestamp"]),
         Index(value = ["packageName"]),
-        Index(value = ["isClipboard"])
+        Index(value = ["isClipboard"]),
+        Index(value = ["category"])
     ]
 )
 data class NotificationEntity(
@@ -22,5 +23,9 @@ data class NotificationEntity(
     val timestamp: Long = System.currentTimeMillis(),
     val isStarred: Boolean = false,
     val isClipboard: Boolean = false,
-    val sourceDevice: String = "本机"
+    val sourceDevice: String = "本机",
+    val category: String = "OTHER",
+    val imagePath: String? = null,
+    val wasFiltered: Boolean = false,
+    val matchedRuleName: String? = null
 )

@@ -4,10 +4,12 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [NotificationEntity::class],
-    version = 1,
+    entities = [NotificationEntity::class, MutedAppEntity::class, FilterRuleEntity::class],
+    version = 3,
     exportSchema = false
 )
 abstract class NotiDatabase : RoomDatabase() {
@@ -17,13 +19,50 @@ abstract class NotiDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: NotiDatabase? = null
 
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE notifications ADD COLUMN category TEXT NOT NULL DEFAULT 'OTHER'")
+                db.execSQL("ALTER TABLE notifications ADD COLUMN imagePath TEXT")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_notifications_category ON notifications (category)")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS muted_apps (" +
+                        "packageName TEXT NOT NULL PRIMARY KEY, " +
+                        "appName TEXT NOT NULL, " +
+                        "createdAt INTEGER NOT NULL)"
+                )
+            }
+        }
+
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE notifications ADD COLUMN wasFiltered INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE notifications ADD COLUMN matchedRuleName TEXT")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS filter_rules (" +
+                        "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "name TEXT NOT NULL, " +
+                        "enabled INTEGER NOT NULL, " +
+                        "packageFilter TEXT NOT NULL, " +
+                        "pattern TEXT NOT NULL, " +
+                        "isRegex INTEGER NOT NULL, " +
+                        "action TEXT NOT NULL, " +
+                        "cooldownSec INTEGER NOT NULL, " +
+                        "isPreset INTEGER NOT NULL)"
+                )
+            }
+        }
+
         fun getInstance(context: Context): NotiDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     NotiDatabase::class.java,
                     "uxjl_echo.db"
-                ).build().also { INSTANCE = it }
+                )
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .fallbackToDestructiveMigration()
+                    .build()
+                    .also { INSTANCE = it }
             }
         }
     }

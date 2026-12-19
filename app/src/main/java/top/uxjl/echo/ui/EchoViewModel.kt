@@ -3,6 +3,7 @@ package top.uxjl.echo.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -10,14 +11,42 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import top.uxjl.echo.EchoApp
+import top.uxjl.echo.config.EchoFeatureConfig
+import top.uxjl.echo.config.EchoFeatureFlags
+import top.uxjl.echo.data.FilterRuleEntity
+import top.uxjl.echo.data.MutedAppEntity
 import top.uxjl.echo.data.NotificationEntity
+import top.uxjl.echo.data.RuleAction
+import top.uxjl.echo.util.AppCategory
+import top.uxjl.echo.util.NotificationMediaStore
+import top.uxjl.echo.util.PendingIntentCache
+import top.uxjl.echo.util.PresetRules
 
-enum class NavView { ALL, OTP, CLIPBOARD, STARRED }
+enum class NavView { ALL, OTP, MEDIA, FILTERED, CLIPBOARD, STARRED }
+
+private data class FilterCriteria(
+    val view: NavView,
+    val selectedCategory: AppCategory?,
+    val selectedPackage: String?,
+    val query: String
+)
+
+data class AppNoiseStat(
+    val packageName: String,
+    val appName: String,
+    val totalCount: Int,
+    val filteredCount: Int
+)
 
 data class UiState(
     val allItems: List<NotificationEntity> = emptyList(),
     val filteredItems: List<NotificationEntity> = emptyList(),
+    val mutedApps: List<MutedAppEntity> = emptyList(),
+    val rules: List<FilterRuleEntity> = emptyList(),
+    val noiseStats: List<AppNoiseStat> = emptyList(),
+    val flags: EchoFeatureFlags = EchoFeatureFlags(),
     val view: NavView = NavView.ALL,
+    val selectedCategory: AppCategory? = null,
     val selectedPackage: String? = null,
     val query: String = ""
 )
@@ -26,47 +55,105 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
     private val dao = (application as EchoApp).database.notificationDao()
 
     private val _view = MutableStateFlow(NavView.ALL)
+    private val _selectedCategory = MutableStateFlow<AppCategory?>(null)
     private val _selectedPackage = MutableStateFlow<String?>(null)
     private val _query = MutableStateFlow("")
 
-    val uiState: StateFlow<UiState> = combine(
-        dao.observeAll(),
+    init {
+        EchoFeatureConfig.init(application)
+        viewModelScope.launch(Dispatchers.IO) {
+            if (dao.countRules() == 0) {
+                dao.insertRules(PresetRules.defaults())
+            }
+        }
+    }
+
+    private val filterCriteria = combine(
         _view,
+        _selectedCategory,
         _selectedPackage,
         _query
-    ) { items, view, pkg, query ->
-        val q = query.trim().lowercase()
+    ) { view, category, pkg, query ->
+        FilterCriteria(view, category, pkg, query)
+    }
+
+    val uiState: StateFlow<UiState> = combine(
+        dao.observeAll(),
+        dao.observeMutedApps(),
+        dao.observeRules(),
+        EchoFeatureConfig.flags,
+        filterCriteria
+    ) { items, mutedApps, rules, flags, criteria ->
+        val q = criteria.query.trim().lowercase()
+        val effectiveCategory = if (flags.enableAutoCategorize) criteria.selectedCategory else null
         val filtered = items.filter { item ->
-            val matchView = when (view) {
+            val matchView = when (criteria.view) {
                 NavView.ALL -> true
                 NavView.OTP -> item.otpCode != null
+                NavView.MEDIA -> item.imagePath != null
+                NavView.FILTERED -> item.wasFiltered
                 NavView.CLIPBOARD -> item.isClipboard
                 NavView.STARRED -> item.isStarred
             }
-            val matchPkg = pkg == null || item.packageName == pkg
+            val matchCategory = effectiveCategory == null ||
+                item.category == effectiveCategory.code
+            val matchPkg = criteria.selectedPackage == null ||
+                item.packageName == criteria.selectedPackage
             val matchQuery = q.isEmpty() ||
                 item.title.lowercase().contains(q) ||
                 item.content.lowercase().contains(q) ||
                 item.appName.lowercase().contains(q) ||
                 (item.otpCode?.contains(q) == true)
-            matchView && matchPkg && matchQuery
+            matchView && matchCategory && matchPkg && matchQuery
         }
+
+        val stats = items
+            .filterNot { it.isClipboard }
+            .groupBy { it.packageName }
+            .map { (pkg, list) ->
+                AppNoiseStat(
+                    packageName = pkg,
+                    appName = list.first().appName,
+                    totalCount = list.size,
+                    filteredCount = list.count { it.wasFiltered }
+                )
+            }
+            .sortedByDescending { it.totalCount }
+            .take(10)
+
         UiState(
             allItems = items,
             filteredItems = filtered,
-            view = view,
-            selectedPackage = pkg,
-            query = query
+            mutedApps = mutedApps,
+            rules = rules,
+            noiseStats = stats,
+            flags = flags,
+            view = criteria.view,
+            selectedCategory = effectiveCategory,
+            selectedPackage = criteria.selectedPackage,
+            query = criteria.query
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState())
 
+    fun updateFeatureFlags(transform: (EchoFeatureFlags) -> EchoFeatureFlags) {
+        EchoFeatureConfig.update(getApplication(), transform)
+    }
+
     fun selectView(view: NavView) {
         _view.value = view
+        _selectedCategory.value = null
         _selectedPackage.value = null
+    }
+
+    fun toggleCategory(category: AppCategory) {
+        _selectedCategory.value = if (_selectedCategory.value == category) null else category
+        _selectedPackage.value = null
+        _view.value = NavView.ALL
     }
 
     fun togglePackage(pkg: String) {
         _selectedPackage.value = if (_selectedPackage.value == pkg) null else pkg
+        _selectedCategory.value = null
         _view.value = NavView.ALL
     }
 
@@ -80,10 +167,81 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun deleteItem(id: Long) {
+    fun deleteItem(item: NotificationEntity) {
         viewModelScope.launch {
-            dao.deleteById(id)
+            dao.deleteById(item.id)
+            PendingIntentCache.remove(item.id)
+            NotificationMediaStore.deleteFile(getApplication(), item.imagePath)
         }
+    }
+
+    fun muteApp(packageName: String, appName: String) {
+        viewModelScope.launch {
+            dao.muteApp(MutedAppEntity(packageName = packageName, appName = appName))
+        }
+    }
+
+    fun unmuteApp(packageName: String) {
+        viewModelScope.launch {
+            dao.unmuteApp(packageName)
+        }
+    }
+
+    fun toggleRule(rule: FilterRuleEntity) {
+        viewModelScope.launch {
+            dao.setRuleEnabled(rule.id, !rule.enabled)
+        }
+    }
+
+    fun addCustomRule(
+        name: String,
+        packageFilter: String,
+        pattern: String,
+        action: String,
+        cooldownSec: Int
+    ) {
+        val cleanName = name.trim()
+        if (cleanName.isEmpty()) return
+        viewModelScope.launch {
+            dao.insertRule(
+                FilterRuleEntity(
+                    name = cleanName,
+                    enabled = true,
+                    packageFilter = packageFilter.trim().ifEmpty { "*" },
+                    pattern = pattern.trim(),
+                    isRegex = true,
+                    action = action.ifBlank { RuleAction.DISMISS_ARCHIVE },
+                    cooldownSec = cooldownSec.coerceAtLeast(0),
+                    isPreset = false
+                )
+            )
+        }
+    }
+
+    fun deleteRule(ruleId: Long) {
+        viewModelScope.launch {
+            dao.deleteRuleById(ruleId)
+        }
+    }
+
+    fun importRulesFromJson(rawJson: String, onResult: (Int, String?) -> Unit) {
+        viewModelScope.launch {
+            try {
+                val parsed = PresetRules.importFromJson(rawJson)
+                if (parsed.isEmpty()) {
+                    onResult(0, "未解析到有效规则")
+                } else {
+                    dao.insertRules(parsed)
+                    onResult(parsed.size, null)
+                }
+            } catch (t: Throwable) {
+                onResult(0, "JSON 格式错误：${t.message ?: "无法解析"}")
+            }
+        }
+    }
+
+    fun exportRulesJson(): String {
+        return PresetRules.exportToJson(uiState.value.rules)
     }
 
     fun addClipboardNote(text: String) {
@@ -97,7 +255,8 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
                     title = "剪贴板记录",
                     content = clean,
                     isClipboard = true,
-                    sourceDevice = "本机"
+                    sourceDevice = "本机",
+                    category = AppCategory.TOOLS.code
                 )
             )
         }

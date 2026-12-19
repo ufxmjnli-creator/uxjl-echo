@@ -1,0 +1,588 @@
+package top.uxjl.echo.ui
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import top.uxjl.echo.config.EchoFeatureFlags
+import top.uxjl.echo.data.FilterRuleEntity
+import top.uxjl.echo.data.RuleAction
+import top.uxjl.echo.ui.theme.LocalUxjlTokens
+
+@Composable
+fun RulesCenterSheet(
+    state: UiState,
+    onUpdateFlags: ((EchoFeatureFlags) -> EchoFeatureFlags) -> Unit,
+    onToggleRule: (FilterRuleEntity) -> Unit,
+    onAddRule: (name: String, packageFilter: String, pattern: String, action: String, cooldownSec: Int) -> Unit,
+    onDeleteRule: (Long) -> Unit,
+    onExportJson: () -> String,
+    onImportJson: (String, (Int, String?) -> Unit) -> Unit
+) {
+    val tokens = LocalUxjlTokens.current
+    val context = LocalContext.current
+    var activeTab by remember { mutableIntStateOf(0) } // 0: 功能开关, 1: 过滤规则, 2: 噪音统计, 3: 国产ROM保活
+    var showAddForm by remember { mutableStateOf(false) }
+    var showImportBox by remember { mutableStateOf(false) }
+
+    var draftName by remember { mutableStateOf("") }
+    var draftScope by remember { mutableStateOf("*") }
+    var draftPattern by remember { mutableStateOf("") }
+    var draftAction by remember { mutableStateOf(RuleAction.DISMISS_ARCHIVE) }
+    var draftImportJson by remember { mutableStateOf("") }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 18.dp, vertical = 6.dp)
+            .padding(bottom = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "控制中心与规则",
+                color = tokens.textPrimary,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Surface(
+                color = if (state.flags.enableActiveRules) tokens.greenSoft else tokens.bgSubtle,
+                shape = CircleShape
+            ) {
+                Text(
+                    text = if (state.flags.enableActiveRules) "主动降噪运行中" else "纯被动记录模式",
+                    color = if (state.flags.enableActiveRules) tokens.green else tokens.textMuted,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                )
+            }
+        }
+
+        // Scrollable segmented tabs
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            TabPill("功能开关", activeTab == 0) { activeTab = 0 }
+            TabPill("过滤规则 (${state.rules.count { it.enabled }})", activeTab == 1) { activeTab = 1 }
+            TabPill("噪音统计", activeTab == 2) { activeTab = 2 }
+            TabPill("国产ROM保活", activeTab == 3) { activeTab = 3 }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 460.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            when (activeTab) {
+                0 -> {
+                    val f = state.flags
+                    FeatureToggleRow(
+                        title = "主动降噪与规则拦截",
+                        subtitle = "关闭后完全不划掉系统通知栏，仅作为纯被动通知历史记录器",
+                        checked = f.enableActiveRules,
+                        onCheckedChange = { v -> onUpdateFlags { it.copy(enableActiveRules = v) } }
+                    )
+                    FeatureToggleRow(
+                        title = "验证码与安全提醒护栏",
+                        subtitle = "防止通配广告规则误杀验证码、取件码、异地登录等关键通知",
+                        checked = f.enableSafetyGuard,
+                        onCheckedChange = { v -> onUpdateFlags { it.copy(enableSafetyGuard = v) } }
+                    )
+                    FeatureToggleRow(
+                        title = "应用智能分类（4 层防过期字典）",
+                        subtitle = "按活跃表 → 系统实时分类 → 离线兜底表 → 前缀规则自动归类",
+                        checked = f.enableAutoCategorize,
+                        onCheckedChange = { v -> onUpdateFlags { it.copy(enableAutoCategorize = v) } }
+                    )
+                    FeatureToggleRow(
+                        title = "点击直达原对话（PendingIntent）",
+                        subtitle = "内存缓存会话跳转令牌；关闭后不再缓存，仅支持打开原应用",
+                        checked = f.enableDirectJump,
+                        onCheckedChange = { v -> onUpdateFlags { it.copy(enableDirectJump = v) } }
+                    )
+                    FeatureToggleRow(
+                        title = "截屏与通知大图抓取",
+                        subtitle = "提取通知内嵌图片并生成本地 WebP 缩略图；关闭后零图片占用",
+                        checked = f.enableImageCapture,
+                        onCheckedChange = { v -> onUpdateFlags { it.copy(enableImageCapture = v) } }
+                    )
+                    FeatureToggleRow(
+                        title = "验证码自动识别",
+                        subtitle = "自动提取 4~8 位短信/应用验证码并在卡片上提供一键复制",
+                        checked = f.enableOtpExtract,
+                        onCheckedChange = { v -> onUpdateFlags { it.copy(enableOtpExtract = v) } }
+                    )
+                }
+
+                1 -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        SmallActionPill(if (showAddForm) "收起新建" else "+ 新建规则", tokens.accent, Color.White) {
+                            showAddForm = !showAddForm
+                            showImportBox = false
+                        }
+                        SmallActionPill("导出 JSON", tokens.bgSubtle, tokens.textPrimary) {
+                            val json = onExportJson()
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            cm?.setPrimaryClip(ClipData.newPlainText("Echo Rules", json))
+                            Toast.makeText(context, "规则库 JSON 已复制到剪贴板", Toast.LENGTH_SHORT).show()
+                        }
+                        SmallActionPill(if (showImportBox) "收起导入" else "导入 JSON", tokens.bgSubtle, tokens.textPrimary) {
+                            showImportBox = !showImportBox
+                            showAddForm = false
+                        }
+                    }
+
+                    if (showAddForm) {
+                        Surface(
+                            color = tokens.bgSubtle,
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(0.5.dp, tokens.borderHairline)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text("新建自定义规则（支持正则）", color = tokens.textPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                                CompactInput(draftName, { draftName = it }, "规则名称（如：屏蔽外卖优惠）")
+                                CompactInput(draftScope, { draftScope = it }, "范围：* 或 CAT:SHOPPING 或包名")
+                                CompactInput(draftPattern, { draftPattern = it }, "关键词或正则（如：满减|红包|立减）")
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    listOf(
+                                        RuleAction.DISMISS_ARCHIVE to "划掉并归档",
+                                        RuleAction.COOLDOWN to "90秒冷却",
+                                        RuleAction.STAR to "自动标星"
+                                    ).forEach { (act, label) ->
+                                        val selected = draftAction == act
+                                        Surface(
+                                            onClick = { draftAction = act },
+                                            color = if (selected) tokens.textPrimary else tokens.bgSurface,
+                                            shape = CircleShape,
+                                            border = BorderStroke(0.5.dp, tokens.borderHairline)
+                                        ) {
+                                            Text(
+                                                text = label,
+                                                color = if (selected) tokens.bgSurface else tokens.textSecondary,
+                                                fontSize = 11.5.sp,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                Surface(
+                                    onClick = {
+                                        if (draftName.isBlank()) {
+                                            Toast.makeText(context, "请填写规则名称", Toast.LENGTH_SHORT).show()
+                                        } else {
+                                            onAddRule(
+                                                draftName,
+                                                draftScope,
+                                                draftPattern,
+                                                draftAction,
+                                                if (draftAction == RuleAction.COOLDOWN) 90 else 0
+                                            )
+                                            draftName = ""
+                                            draftScope = "*"
+                                            draftPattern = ""
+                                            showAddForm = false
+                                            Toast.makeText(context, "规则已保存并生效", Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
+                                    color = tokens.accent,
+                                    shape = CircleShape
+                                ) {
+                                    Text(
+                                        text = "保存规则",
+                                        color = Color.White,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (showImportBox) {
+                        Surface(
+                            color = tokens.bgSubtle,
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(0.5.dp, tokens.borderHairline)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text("粘贴社区或备份的规则库 JSON", color = tokens.textPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                                CompactInput(draftImportJson, { draftImportJson = it }, "粘贴 {\"schema\":\"uxjl-echo-rules-v1\", ...}", singleLine = false)
+                                Surface(
+                                    onClick = {
+                                        onImportJson(draftImportJson) { count, err ->
+                                            if (err != null) {
+                                                Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
+                                            } else {
+                                                Toast.makeText(context, "成功导入 $count 条规则", Toast.LENGTH_SHORT).show()
+                                                draftImportJson = ""
+                                                showImportBox = false
+                                            }
+                                        }
+                                    },
+                                    color = tokens.accent,
+                                    shape = CircleShape
+                                ) {
+                                    Text(
+                                        text = "确认导入",
+                                        color = Color.White,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    state.rules.forEach { rule ->
+                        Surface(
+                            color = tokens.bgSubtle,
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(0.5.dp, tokens.borderHairline)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(
+                                        text = rule.name,
+                                        color = tokens.textPrimary,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = "${RuleAction.label(rule.action)} · 范围 ${rule.packageFilter}",
+                                        color = tokens.accent,
+                                        fontSize = 11.5.sp
+                                    )
+                                    if (rule.pattern.isNotEmpty()) {
+                                        Text(
+                                            text = rule.pattern,
+                                            color = tokens.textMuted,
+                                            fontSize = 11.sp,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                if (!rule.isPreset) {
+                                    IconButton(onClick = { onDeleteRule(rule.id) }, modifier = Modifier.size(30.dp)) {
+                                        Icon(
+                                            imageVector = EchoIcons.Trash,
+                                            contentDescription = "删除规则",
+                                            tint = tokens.textMuted,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                                Switch(
+                                    checked = rule.enabled,
+                                    onCheckedChange = { onToggleRule(rule) },
+                                    colors = SwitchDefaults.colors(
+                                        checkedThumbColor = Color.White,
+                                        checkedTrackColor = tokens.accent
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
+
+                2 -> {
+                    val total = state.allItems.count { !it.isClipboard }
+                    val filteredTotal = state.allItems.count { it.wasFiltered }
+                    Surface(
+                        color = tokens.bgSubtle,
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(0.5.dp, tokens.borderHairline)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column {
+                                Text("已归档通知", color = tokens.textMuted, fontSize = 12.sp)
+                                Text("$total 条", color = tokens.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text("自动划掉降噪", color = tokens.textMuted, fontSize = 12.sp)
+                                Text("$filteredTotal 条", color = tokens.amber, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+
+                    if (state.noiseStats.isEmpty()) {
+                        Text("暂无应用通知统计数据", color = tokens.textMuted, fontSize = 13.sp, modifier = Modifier.padding(12.dp))
+                    } else {
+                        val maxCount = state.noiseStats.maxOf { it.totalCount }.coerceAtLeast(1)
+                        state.noiseStats.forEach { stat ->
+                            val ratio = stat.totalCount.toFloat() / maxCount.toFloat()
+                            Surface(
+                                color = tokens.bgSubtle,
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(0.5.dp, tokens.borderHairline)
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(stat.appName, color = tokens.textPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                                        Text(
+                                            text = if (stat.filteredCount > 0) "${stat.totalCount} 条 (拦 ${stat.filteredCount})" else "${stat.totalCount} 条",
+                                            color = tokens.textSecondary,
+                                            fontSize = 12.sp
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(6.dp)
+                                            .clip(CircleShape)
+                                            .background(tokens.borderHairline)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth(ratio.coerceIn(0.05f, 1f))
+                                                .height(6.dp)
+                                                .clip(CircleShape)
+                                                .background(if (stat.filteredCount > 0) tokens.amber else tokens.accent)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                3 -> {
+                    Surface(
+                        color = tokens.bgSubtle,
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(0.5.dp, tokens.borderHairline)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text("国产 ROM 稳定运行必做 3 步", color = tokens.textPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
+                            Text("1. 电池策略设为「无限制」并开启「自启动」，避免锁屏后系统杀掉通知监听服务。", color = tokens.textSecondary, fontSize = 13.sp, lineHeight = 19.sp)
+                            Text("2. 小米 HyperOS / MIUI、OPPO ColorOS、vivo OriginOS 请关闭系统自带的「不重要通知过滤/智能折叠」，否则部分营销通知会被系统提前藏起。", color = tokens.textSecondary, fontSize = 13.sp, lineHeight = 19.sp)
+                            Text("3. 多任务卡片下滑锁定 Echo，可延长微信等会话的「点击直达原对话」缓存有效期。", color = tokens.textSecondary, fontSize = 13.sp, lineHeight = 19.sp)
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Surface(
+                                onClick = {
+                                    val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                        data = Uri.fromParts("package", context.packageName, null)
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    }
+                                    context.startActivity(intent)
+                                },
+                                color = tokens.accent,
+                                shape = CircleShape
+                            ) {
+                                Text(
+                                    text = "打开 Echo 系统应用信息设置",
+                                    color = Color.White,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FeatureToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    val tokens = LocalUxjlTokens.current
+    Surface(
+        color = tokens.bgSubtle,
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(0.5.dp, tokens.borderHairline)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, color = tokens.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text(subtitle, color = tokens.textMuted, fontSize = 11.5.sp, lineHeight = 16.sp)
+            }
+            Switch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = Color.White,
+                    checkedTrackColor = tokens.accent
+                )
+            )
+        }
+    }
+}
+
+@Composable
+private fun TabPill(label: String, active: Boolean, onClick: () -> Unit) {
+    val tokens = LocalUxjlTokens.current
+    Surface(
+        onClick = onClick,
+        color = if (active) tokens.textPrimary else tokens.bgSubtle,
+        shape = CircleShape
+    ) {
+        Text(
+            text = label,
+            color = if (active) tokens.bgSurface else tokens.textSecondary,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp)
+        )
+    }
+}
+
+@Composable
+private fun SmallActionPill(label: String, bg: Color, fg: Color, onClick: () -> Unit) {
+    val tokens = LocalUxjlTokens.current
+    Surface(
+        onClick = onClick,
+        color = bg,
+        shape = CircleShape,
+        border = BorderStroke(0.5.dp, tokens.borderHairline)
+    ) {
+        Text(
+            text = label,
+            color = fg,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+        )
+    }
+}
+
+@Composable
+private fun CompactInput(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    singleLine: Boolean = true
+) {
+    val tokens = LocalUxjlTokens.current
+    Surface(
+        color = tokens.bgSurface,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(0.5.dp, tokens.borderHairline)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 9.dp)
+        ) {
+            if (value.isEmpty()) {
+                Text(placeholder, color = tokens.textMuted, fontSize = 12.5.sp)
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = singleLine,
+                textStyle = TextStyle(color = tokens.textPrimary, fontSize = 13.sp),
+                cursorBrush = SolidColor(tokens.accent),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}

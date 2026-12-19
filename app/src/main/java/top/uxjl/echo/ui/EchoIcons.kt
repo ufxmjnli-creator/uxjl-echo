@@ -160,4 +160,43 @@ object EchoIcons {
             }
         }.build()
     }
+
+    val Close: ImageVector by lazy {
+        ImageVector.Builder("Close", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2.1f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(6f, 6f)
+                lineTo(18f, 18f)
+                moveTo(18f, 6f)
+                lineTo(6f, 18f)
+            }
+        }.build()
+    }
+
+    val BellOff: ImageVector by lazy {
+        ImageVector.Builder("BellOff", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.9f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(18f, 15f)
+                verticalLineTo(10f)
+                arcToRelative(6f, 6f, 0f, false, false, -9.5f, -4.8f)
+                moveTo(6f, 10f)
+                verticalLineTo(15f)
+                lineTo(4f, 17f)
+                horizontalLineTo(17f)
+                moveTo(10f, 20f)
+                arcToRelative(2f, 2f, 0f, false, false, 4f, 0f)
+                moveTo(3f, 3f)
+                lineTo(21f, 21f)
+            }
+        }.build()
+    }
 }

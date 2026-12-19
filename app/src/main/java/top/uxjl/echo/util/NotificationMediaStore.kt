@@ -1,0 +1,150 @@
+package top.uxjl.echo.util
+
+import android.app.Notification
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.Icon
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import java.io.File
+import java.io.FileOutputStream
+
+object NotificationMediaStore {
+    private const val MEDIA_DIR = "media"
+    private const val MAX_EDGE_PX = 1280
+    private const val WEBP_QUALITY = 82
+
+    fun extractAndSaveImage(context: Context, extras: Bundle, timestamp: Long): String? {
+        val bitmap = extractBitmap(context, extras) ?: return null
+        return try {
+            val scaled = scaleDownIfNeeded(bitmap, MAX_EDGE_PX)
+            val dir = File(context.filesDir, MEDIA_DIR).apply { if (!exists()) mkdirs() }
+            val fileName = "img_${timestamp}_${System.nanoTime() and 0xFFFF}.webp"
+            val outFile = File(dir, fileName)
+            FileOutputStream(outFile).use { fos ->
+                val format = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    Bitmap.CompressFormat.WEBP_LOSSY
+                } else {
+                    @Suppress("DEPRECATION")
+                    Bitmap.CompressFormat.WEBP
+                }
+                scaled.compress(format, WEBP_QUALITY, fos)
+            }
+            if (scaled !== bitmap) {
+                scaled.recycle()
+            }
+            "$MEDIA_DIR/$fileName"
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    fun resolveFile(context: Context, relativePath: String?): File? {
+        if (relativePath.isNullOrBlank()) return null
+        val file = File(context.filesDir, relativePath)
+        return if (file.exists() && file.isFile) file else null
+    }
+
+    fun deleteFile(context: Context, relativePath: String?) {
+        if (relativePath.isNullOrBlank()) return
+        try {
+            File(context.filesDir, relativePath).delete()
+        } catch (_: Throwable) {
+        }
+    }
+
+    fun decodeSampledBitmap(file: File, maxEdge: Int): Bitmap? {
+        return try {
+            val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, opts)
+            val srcMax = maxOf(opts.outWidth, opts.outHeight)
+            var sampleSize = 1
+            while (srcMax / sampleSize > maxEdge * 2) {
+                sampleSize *= 2
+            }
+            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+            BitmapFactory.decodeFile(file.absolutePath, decodeOpts)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun extractBitmap(context: Context, extras: Bundle): Bitmap? {
+        // 1. API 31+ EXTRA_PICTURE_ICON (screenshots & BigPictureStyle)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val icon = extras.getParcelable(Notification.EXTRA_PICTURE_ICON, Icon::class.java)
+            if (icon != null) {
+                icon.loadDrawable(context)?.let { drawableToBitmap(it) }?.let { return it }
+            }
+        }
+
+        // 2. Classic EXTRA_PICTURE Bitmap (screenshots & rich media notifications)
+        @Suppress("DEPRECATION")
+        val pictureObj = extras.get(Notification.EXTRA_PICTURE)
+        if (pictureObj is Bitmap && !pictureObj.isRecycled) {
+            return pictureObj
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && pictureObj is Icon) {
+            pictureObj.loadDrawable(context)?.let { drawableToBitmap(it) }?.let { return it }
+        }
+
+        // 3. MessagingStyle image attachment URI (if granted read access)
+        @Suppress("DEPRECATION")
+        val messages = extras.getParcelableArray(Notification.EXTRA_MESSAGES)
+        if (messages != null) {
+            for (item in messages.reversed()) {
+                val bundle = item as? Bundle ?: continue
+                val mime = bundle.getString("type") ?: continue
+                if (!mime.startsWith("image/")) continue
+                @Suppress("DEPRECATION")
+                val uri = bundle.getParcelable<Uri>("uri") ?: continue
+                decodeUriBitmap(context, uri)?.let { return it }
+            }
+        }
+
+        return null
+    }
+
+    private fun decodeUriBitmap(context: Context, uri: Uri): Bitmap? {
+        return try {
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream)
+            }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun scaleDownIfNeeded(src: Bitmap, maxEdge: Int): Bitmap {
+        val w = src.width
+        val h = src.height
+        val longest = maxOf(w, h)
+        if (longest <= maxEdge || w <= 0 || h <= 0) return src
+        val ratio = maxEdge.toFloat() / longest.toFloat()
+        val targetW = (w * ratio).toInt().coerceAtLeast(1)
+        val targetH = (h * ratio).toInt().coerceAtLeast(1)
+        return Bitmap.createScaledBitmap(src, targetW, targetH, true)
+    }
+
+    private fun drawableToBitmap(drawable: Drawable): Bitmap? {
+        if (drawable is BitmapDrawable && drawable.bitmap != null) {
+            return drawable.bitmap
+        }
+        val w = drawable.intrinsicWidth.takeIf { it > 0 } ?: 512
+        val h = drawable.intrinsicHeight.takeIf { it > 0 } ?: 512
+        val bmp = Bitmap.createBitmap(
+            w.coerceAtMost(MAX_EDGE_PX),
+            h.coerceAtMost(MAX_EDGE_PX),
+            Bitmap.Config.ARGB_8888
+        )
+        val canvas = Canvas(bmp)
+        drawable.setBounds(0, 0, canvas.width, canvas.height)
+        drawable.draw(canvas)
+        return bmp
+    }
+}

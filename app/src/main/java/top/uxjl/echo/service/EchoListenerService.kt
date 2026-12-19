@@ -11,8 +11,16 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import top.uxjl.echo.EchoApp
+import top.uxjl.echo.config.EchoFeatureConfig
 import top.uxjl.echo.data.NotificationEntity
+import top.uxjl.echo.util.AppCategorizer
+import top.uxjl.echo.util.AppCategory
+import top.uxjl.echo.util.NotificationMediaStore
 import top.uxjl.echo.util.OtpExtractor
+import top.uxjl.echo.util.PendingIntentCache
+import top.uxjl.echo.util.PresetRules
+import top.uxjl.echo.util.RuleEngine
+import top.uxjl.echo.util.RuleEvaluation
 
 class EchoListenerService : NotificationListenerService() {
 
@@ -35,33 +43,91 @@ class EchoListenerService : NotificationListenerService() {
         val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
         val content = if (bigText.isNotEmpty()) bigText else text
 
-        if (title.isEmpty() && content.isEmpty()) return
-
+        val featureFlags = EchoFeatureConfig.current(applicationContext)
+        val contentIntent = if (featureFlags.enableDirectJump) notification.contentIntent else null
+        val sbnKey = statusBarNoti.key
         val appName = resolveAppName(pkg)
-        val otp = OtpExtractor.extract(title, content)
+        val otp = if (featureFlags.enableOtpExtract) OtpExtractor.extract(title, content) else null
+        val category = if (featureFlags.enableAutoCategorize) {
+            AppCategorizer.resolve(applicationContext, pkg, title, content)
+        } else {
+            AppCategory.OTHER
+        }
         val now = System.currentTimeMillis()
         val dao = (application as EchoApp).database.notificationDao()
 
         serviceScope.launch {
+            if (dao.isPackageMuted(pkg) > 0) return@launch
+
+            val evaluation = if (featureFlags.enableActiveRules) {
+                if (dao.countRules() == 0) {
+                    dao.insertRules(PresetRules.defaults())
+                }
+                val enabledRules = dao.getEnabledRules()
+                RuleEngine.evaluate(
+                    rules = enabledRules,
+                    packageName = pkg,
+                    category = category,
+                    title = title,
+                    content = content,
+                    otpCode = otp,
+                    nowMs = now,
+                    enableSafetyGuard = featureFlags.enableSafetyGuard
+                )
+            } else {
+                RuleEvaluation()
+            }
+
+            if (evaluation.shouldCancelFromShade) {
+                try {
+                    cancelNotification(sbnKey)
+                } catch (_: Throwable) {
+                }
+            }
+
+            if (evaluation.shouldDropFromArchive) return@launch
+
+            val savedImagePath = if (featureFlags.enableImageCapture) {
+                NotificationMediaStore.extractAndSaveImage(applicationContext, extras, now)
+            } else {
+                null
+            }
+            if (title.isEmpty() && content.isEmpty() && savedImagePath == null) return@launch
+
+            val effectiveTitle = title.ifEmpty { appName }
+            val effectiveContent = content.ifEmpty { if (savedImagePath != null) "[图片通知]" else "" }
+
             val dupCount = dao.countRecentDuplicate(
                 pkg = pkg,
-                title = title,
-                content = content,
+                title = effectiveTitle,
+                content = effectiveContent,
                 sinceMs = now - 5_000L
             )
-            if (dupCount > 0) return@launch
+            if (dupCount > 0) {
+                NotificationMediaStore.deleteFile(applicationContext, savedImagePath)
+                return@launch
+            }
 
-            dao.insert(
+            val insertedId = dao.insert(
                 NotificationEntity(
                     packageName = pkg,
                     appName = appName,
-                    title = title.ifEmpty { appName },
-                    content = content,
+                    title = effectiveTitle,
+                    content = effectiveContent,
                     otpCode = otp,
                     timestamp = now,
-                    sourceDevice = "本机"
+                    isStarred = evaluation.shouldAutoStar,
+                    sourceDevice = "本机",
+                    category = category.code,
+                    imagePath = savedImagePath,
+                    wasFiltered = evaluation.shouldCancelFromShade,
+                    matchedRuleName = evaluation.matchedRuleName
                 )
             )
+
+            if (featureFlags.enableDirectJump) {
+                PendingIntentCache.put(insertedId, contentIntent)
+            }
         }
     }
 
