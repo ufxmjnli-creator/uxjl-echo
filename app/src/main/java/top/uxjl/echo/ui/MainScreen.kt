@@ -256,7 +256,9 @@ fun MainScreen(
                 onAddRule = viewModel::addCustomRule,
                 onDeleteRule = viewModel::deleteRule,
                 onExportJson = viewModel::exportRulesJson,
-                onImportJson = viewModel::importRulesFromJson
+                onImportJson = viewModel::importRulesFromJson,
+                onSyncRulesOnline = viewModel::syncRulesOnline,
+                onSyncDictOnline = viewModel::syncDictOnline
             )
         }
     }

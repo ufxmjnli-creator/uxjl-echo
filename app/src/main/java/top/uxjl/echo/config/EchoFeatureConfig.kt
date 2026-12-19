@@ -11,7 +11,10 @@ data class EchoFeatureFlags(
     val enableDirectJump: Boolean = true,
     val enableImageCapture: Boolean = true,
     val enableOtpExtract: Boolean = true,
-    val enableSafetyGuard: Boolean = true
+    val enableSafetyGuard: Boolean = true,
+    val enableOnlineRuleSync: Boolean = false,
+    val ruleSyncUrl: String = "",
+    val dictSyncUrl: String = ""
 )
 
 object EchoFeatureConfig {
@@ -22,6 +25,9 @@ object EchoFeatureConfig {
     private const val KEY_IMAGE_CAPTURE = "enable_image_capture"
     private const val KEY_OTP_EXTRACT = "enable_otp_extract"
     private const val KEY_SAFETY_GUARD = "enable_safety_guard"
+    private const val KEY_ONLINE_RULE_SYNC = "enable_online_rule_sync"
+    private const val KEY_RULE_SYNC_URL = "rule_sync_url"
+    private const val KEY_DICT_SYNC_URL = "dict_sync_url"
 
     private val _flags = MutableStateFlow(EchoFeatureFlags())
     val flags: StateFlow<EchoFeatureFlags> = _flags.asStateFlow()
@@ -40,7 +46,10 @@ object EchoFeatureConfig {
                 enableDirectJump = prefs.getBoolean(KEY_DIRECT_JUMP, true),
                 enableImageCapture = prefs.getBoolean(KEY_IMAGE_CAPTURE, true),
                 enableOtpExtract = prefs.getBoolean(KEY_OTP_EXTRACT, true),
-                enableSafetyGuard = prefs.getBoolean(KEY_SAFETY_GUARD, true)
+                enableSafetyGuard = prefs.getBoolean(KEY_SAFETY_GUARD, true),
+                enableOnlineRuleSync = prefs.getBoolean(KEY_ONLINE_RULE_SYNC, false),
+                ruleSyncUrl = prefs.getString(KEY_RULE_SYNC_URL, "") ?: "",
+                dictSyncUrl = prefs.getString(KEY_DICT_SYNC_URL, "") ?: ""
             )
             initialized = true
         }
@@ -63,6 +72,9 @@ object EchoFeatureConfig {
             .putBoolean(KEY_IMAGE_CAPTURE, next.enableImageCapture)
             .putBoolean(KEY_OTP_EXTRACT, next.enableOtpExtract)
             .putBoolean(KEY_SAFETY_GUARD, next.enableSafetyGuard)
+            .putBoolean(KEY_ONLINE_RULE_SYNC, next.enableOnlineRuleSync)
+            .putString(KEY_RULE_SYNC_URL, next.ruleSyncUrl)
+            .putString(KEY_DICT_SYNC_URL, next.dictSyncUrl)
             .apply()
     }
 }

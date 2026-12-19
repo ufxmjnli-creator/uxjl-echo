@@ -62,7 +62,9 @@ fun RulesCenterSheet(
     onAddRule: (name: String, packageFilter: String, pattern: String, action: String, cooldownSec: Int) -> Unit,
     onDeleteRule: (Long) -> Unit,
     onExportJson: () -> String,
-    onImportJson: (String, (Int, String?) -> Unit) -> Unit
+    onImportJson: (String, (Int, String?) -> Unit) -> Unit,
+    onSyncRulesOnline: (String, (Boolean, String) -> Unit) -> Unit,
+    onSyncDictOnline: (String, (Boolean, String) -> Unit) -> Unit
 ) {
     val tokens = LocalUxjlTokens.current
     val context = LocalContext.current
@@ -75,6 +77,9 @@ fun RulesCenterSheet(
     var draftPattern by remember { mutableStateOf("") }
     var draftAction by remember { mutableStateOf(RuleAction.DISMISS_ARCHIVE) }
     var draftImportJson by remember { mutableStateOf("") }
+    var draftRuleUrl by remember(state.flags.ruleSyncUrl) { mutableStateOf(state.flags.ruleSyncUrl) }
+    var draftDictUrl by remember(state.flags.dictSyncUrl) { mutableStateOf(state.flags.dictSyncUrl) }
+    var syncing by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -168,9 +173,55 @@ fun RulesCenterSheet(
                         checked = f.enableOtpExtract,
                         onCheckedChange = { v -> onUpdateFlags { it.copy(enableOtpExtract = v) } }
                     )
+                    FeatureToggleRow(
+                        title = "在线规则/字典单向拉取（默认关闭）",
+                        subtitle = "开启后可在「过滤规则」页填写国内直连 HTTPS 地址手动热更新规则与分类表，零上传零埋点",
+                        checked = f.enableOnlineRuleSync,
+                        onCheckedChange = { v -> onUpdateFlags { it.copy(enableOnlineRuleSync = v) } }
+                    )
                 }
 
                 1 -> {
+                    if (state.flags.enableOnlineRuleSync) {
+                        Surface(
+                            color = tokens.bgSubtle,
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(0.5.dp, tokens.borderHairline)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text("在线单向订阅（仅限 HTTPS · 国内直连源）", color = tokens.textPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                                CompactInput(draftRuleUrl, { draftRuleUrl = it }, "规则 JSON 地址（如 https://echo.uxjl.top/rules.json）")
+                                CompactInput(draftDictUrl, { draftDictUrl = it }, "可选：分类字典 TSV/GZ 地址（热更新免重装）")
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    SmallActionPill(if (syncing) "拉取中…" else "拉取规则", tokens.accent, Color.White) {
+                                        if (!syncing) {
+                                            syncing = true
+                                            onSyncRulesOnline(draftRuleUrl) { _, msg ->
+                                                syncing = false
+                                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    }
+                                    if (draftDictUrl.isNotBlank()) {
+                                        SmallActionPill(if (syncing) "拉取中…" else "热更新分类表", tokens.bgSurface, tokens.textPrimary) {
+                                            if (!syncing) {
+                                                syncing = true
+                                                onSyncDictOnline(draftDictUrl) { _, msg ->
+                                                    syncing = false
+                                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)

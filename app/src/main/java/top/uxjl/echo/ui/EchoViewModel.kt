@@ -20,6 +20,7 @@ import top.uxjl.echo.data.RuleAction
 import top.uxjl.echo.util.AppCategory
 import top.uxjl.echo.util.NotificationMediaStore
 import top.uxjl.echo.util.PendingIntentCache
+import top.uxjl.echo.util.OnlineRuleUpdater
 import top.uxjl.echo.util.PresetRules
 
 enum class NavView { ALL, OTP, MEDIA, FILTERED, CLIPBOARD, STARRED }
@@ -242,6 +243,39 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
 
     fun exportRulesJson(): String {
         return PresetRules.exportToJson(uiState.value.rules)
+    }
+
+    fun syncRulesOnline(url: String, onDone: (Boolean, String) -> Unit) {
+        updateFeatureFlags { it.copy(ruleSyncUrl = url.trim()) }
+        viewModelScope.launch {
+            val res = OnlineRuleUpdater.fetchRules(url)
+            if (!res.ok) {
+                onDone(false, res.message)
+                return@launch
+            }
+            val existingByName = uiState.value.rules.associateBy { it.name }
+            var added = 0
+            var updated = 0
+            for (incoming in res.rules) {
+                val prev = existingByName[incoming.name]
+                if (prev != null) {
+                    dao.insertRule(incoming.copy(id = prev.id, isPreset = prev.isPreset))
+                    updated++
+                } else {
+                    dao.insertRule(incoming)
+                    added++
+                }
+            }
+            onDone(true, "规则同步完成：新增 $added 条，更新 $updated 条")
+        }
+    }
+
+    fun syncDictOnline(url: String, onDone: (Boolean, String) -> Unit) {
+        updateFeatureFlags { it.copy(dictSyncUrl = url.trim()) }
+        viewModelScope.launch {
+            val res = OnlineRuleUpdater.fetchAppDict(getApplication(), url)
+            onDone(res.ok, res.message)
+        }
     }
 
     fun addClipboardNote(text: String) {

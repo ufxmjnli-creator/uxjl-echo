@@ -49,7 +49,7 @@ class EchoListenerService : NotificationListenerService() {
         val appName = resolveAppName(pkg)
         val otp = if (featureFlags.enableOtpExtract) OtpExtractor.extract(title, content) else null
         val category = if (featureFlags.enableAutoCategorize) {
-            AppCategorizer.resolve(applicationContext, pkg, title, content)
+            AppCategorizer.resolve(applicationContext, pkg, appName, title, content)
         } else {
             AppCategory.OTHER
         }
