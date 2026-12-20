@@ -164,14 +164,16 @@ fun MainScreen(
             .background(tokens.bgCanvas)
             .statusBarsPadding()
     ) {
-        val isLargeWindow = maxWidth >= 550.dp && maxHeight >= 480.dp
-        val isLandscape = maxWidth > maxHeight
-        val aspectRatio = maxOf(maxWidth.value, maxHeight.value) / minOf(maxWidth.value, maxHeight.value).coerceAtLeast(1f)
+        val windowWidth = maxWidth
+        val windowHeight = maxHeight
+        val isLargeWindow = windowWidth >= 550.dp && windowHeight >= 480.dp
+        val isLandscape = windowWidth > windowHeight
+        val aspectRatio = maxOf(windowWidth.value, windowHeight.value) / minOf(windowWidth.value, windowHeight.value).coerceAtLeast(1f)
         val isFoldable = aspectRatio < 1.35f
         val isFoldablePortrait = isLargeWindow && isFoldable && !isLandscape
-        val isTabletLandscape3Pane = isLargeWindow && !isFoldable && isLandscape && maxWidth >= 1000.dp
-        val compactSidebarRows = maxHeight < 700.dp
-        val allowWholeSidebarScroll = maxHeight < 610.dp
+        val isTabletLandscape3Pane = isLargeWindow && !isFoldable && isLandscape && windowWidth >= 1000.dp
+        val compactSidebarRows = windowHeight < 700.dp
+        val allowWholeSidebarScroll = windowHeight < 610.dp
 
         when {
             !hasListenerPermission -> {
@@ -195,7 +197,7 @@ fun MainScreen(
                     val leftMod = when {
                         isFoldablePortrait -> Modifier.weight(0.40f).fillMaxHeight()
                         isTabletLandscape3Pane -> Modifier.width(240.dp).fillMaxHeight()
-                        else -> Modifier.width(if (maxWidth >= 760.dp) 248.dp else 232.dp).fillMaxHeight()
+                        else -> Modifier.width(if (windowWidth >= 760.dp) 248.dp else 232.dp).fillMaxHeight()
                     }
                     LargeScreenAppDirectoryPane(
                         state = state,
@@ -1666,6 +1668,72 @@ private fun FilterChipPill(label: String, active: Boolean, onClick: () -> Unit) 
             fontWeight = FontWeight.Medium,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
         )
+    }
+}
+
+@Composable
+private fun PermissionOnboardingScreen(
+    onOpenRulesSheet: () -> Unit,
+    onGrantPermission: () -> Unit
+) {
+    val tokens = LocalUxjlTokens.current
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(tokens.bgCanvas)
+            .navigationBarsPadding()
+            .padding(horizontal = 24.dp, vertical = 20.dp)
+    ) {
+        IconButton(
+            onClick = onOpenRulesSheet,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .size(40.dp)
+        ) {
+            Icon(
+                imageVector = EchoIcons.Settings,
+                contentDescription = "设置",
+                tint = tokens.textMuted,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .widthIn(max = 360.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Text(
+                text = "Echo",
+                color = tokens.textPrimary,
+                fontSize = 32.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.8).sp
+            )
+            Text(
+                text = "仅在本地记录通知、验证码与取件码，不上传任何数据。",
+                color = tokens.textMuted,
+                fontSize = 14.sp,
+                textAlign = TextAlign.Center,
+                lineHeight = 21.sp
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Surface(
+                onClick = onGrantPermission,
+                color = tokens.accent,
+                shape = CircleShape
+            ) {
+                Text(
+                    text = "开启通知使用权",
+                    color = Color.White,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 28.dp, vertical = 13.dp)
+                )
+            }
+        }
     }
 }
 
