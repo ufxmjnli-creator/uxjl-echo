@@ -80,7 +80,13 @@ class EchoListenerService : NotificationListenerService() {
 
         val contentIntent = if (featureFlags.enableDirectJump) notification.contentIntent else null
         val sbnKey = statusBarNoti.key
-        val appName = resolveAppName(pkg)
+        val isCloneApp = try {
+            statusBarNoti.user != android.os.Process.myUserHandle()
+        } catch (_: Throwable) {
+            false
+        }
+        val rawAppName = resolveAppName(pkg)
+        val appName = if (isCloneApp && !rawAppName.endsWith("(分身)")) "$rawAppName (分身)" else rawAppName
         val otp = if (featureFlags.enableOtpExtract) OtpExtractor.extract(title, content) else null
         val pickupCode = if (featureFlags.enablePickupExtract) PickupCodeExtractor.extract(title, content) else null
         val bill = if (featureFlags.enableBillExtract) BillExtractor.extract(title, content) else null
@@ -161,7 +167,8 @@ class EchoListenerService : NotificationListenerService() {
                     category = category.code,
                     imagePath = savedImagePath,
                     wasFiltered = evaluation.shouldCancelFromShade,
-                    matchedRuleName = evaluation.matchedRuleName
+                    matchedRuleName = evaluation.matchedRuleName,
+                    isCloneApp = isCloneApp
                 )
             )
 

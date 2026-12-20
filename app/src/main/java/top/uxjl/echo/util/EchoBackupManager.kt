@@ -88,6 +88,7 @@ object EchoBackupManager {
                             put("isPickedUp", n.isPickedUp)
                             put("billAmountCents", n.billAmountCents ?: JSONObject.NULL)
                             put("billType", n.billType ?: JSONObject.NULL)
+                        put("isCloneApp", n.isCloneApp)
                             put("timestamp", n.timestamp)
                             put("isStarred", n.isStarred)
                             put("isClipboard", n.isClipboard)

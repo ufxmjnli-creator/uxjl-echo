@@ -119,10 +119,9 @@ fun MainScreen(
     val context = LocalContext.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
-    // Official Android & Samsung One UI large-screen rule:
-    // Width >= 600dp (Medium/Expanded) AND Height >= 480dp (excludes landscape slab phones & narrow split windows)
-    val isLargeWindow = windowSizeClass.widthSizeClass != WindowWidthSizeClass.Compact &&
-        windowSizeClass.heightSizeClass != WindowHeightSizeClass.Compact
+    // Calibrated cross-brand large-screen rule computed dynamically inside BoxWithConstraints:
+    // Covers early foldables (Galaxy Fold 1 = 585dp, OPPO Find N = 597dp) & zoomed small tablets (>= 550dp)
+    // while strictly excluding all slab phones portrait (<= 444dp) and landscape (height <= 450dp).
 
     var activeDetailItem by remember { mutableStateOf<NotificationEntity?>(null) }
     var activeThreadKey by remember { mutableStateOf<String?>(null) }
@@ -165,7 +164,14 @@ fun MainScreen(
             .background(tokens.bgCanvas)
             .statusBarsPadding()
     ) {
-        val isWideTablet = isLargeWindow && maxWidth >= 960.dp
+        val isLargeWindow = maxWidth >= 550.dp && maxHeight >= 480.dp
+        val isLandscape = maxWidth > maxHeight
+        val aspectRatio = maxOf(maxWidth.value, maxHeight.value) / minOf(maxWidth.value, maxHeight.value).coerceAtLeast(1f)
+        val isFoldable = aspectRatio < 1.35f
+        val isFoldablePortrait = isLargeWindow && isFoldable && !isLandscape
+        val isTabletLandscape3Pane = isLargeWindow && !isFoldable && isLandscape && maxWidth >= 1000.dp
+        val compactSidebarRows = maxHeight < 700.dp
+        val allowWholeSidebarScroll = maxHeight < 610.dp
 
         when {
             !hasListenerPermission -> {
@@ -177,25 +183,28 @@ fun MainScreen(
                 )
             }
             isLargeWindow -> {
-                // Unified bgCanvas with zero harsh center divider:
-                // Left = clean app directory ("全部最新" + per-app list), Right = selected app's full feed
+                // 4-state cross-brand adaptive geometry on unified bgCanvas:
+                // 1) Foldable Portrait: 40% left + 10% crease-clear gap + 50% right (right pane starts strictly at 50%)
+                // 2) Tablet Landscape (>= 1000dp): 240dp left + 380dp middle feed + persistent right detail card
+                // 3) Foldable Landscape / Tablet Portrait: fixed 232-248dp left + 20dp gap + fluid right feed
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(tokens.bgCanvas),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        .background(tokens.bgCanvas)
                 ) {
-                    val leftMod = if (isWideTablet) {
-                        Modifier.width(310.dp).fillMaxHeight()
-                    } else {
-                        Modifier.weight(0.40f).fillMaxHeight()
+                    val leftMod = when {
+                        isFoldablePortrait -> Modifier.weight(0.40f).fillMaxHeight()
+                        isTabletLandscape3Pane -> Modifier.width(240.dp).fillMaxHeight()
+                        else -> Modifier.width(if (maxWidth >= 760.dp) 248.dp else 232.dp).fillMaxHeight()
                     }
                     LargeScreenAppDirectoryPane(
                         state = state,
-                        selectedAppPkg = selectedAppPkg,
-                        onSelectApp = { pkg ->
-                            selectedAppPkg = pkg
-                            if (pkg != null && state.view == NavView.CLIPBOARD) {
+                        selectedAppKey = selectedAppPkg,
+                        compactRows = compactSidebarRows,
+                        allowWholeScroll = allowWholeSidebarScroll,
+                        onSelectAppKey = { appKey ->
+                            selectedAppPkg = appKey
+                            if (appKey != null && state.view == NavView.CLIPBOARD) {
                                 viewModel.selectView(NavView.ALL)
                             }
                         },
@@ -203,9 +212,21 @@ fun MainScreen(
                         onOpenRulesSheet = { showRulesSheet = true },
                         modifier = leftMod
                     )
+
+                    if (isFoldablePortrait) {
+                        Spacer(modifier = Modifier.weight(0.10f))
+                    } else {
+                        Spacer(modifier = Modifier.width(if (isTabletLandscape3Pane) 16.dp else 20.dp))
+                    }
+
+                    val feedMod = when {
+                        isFoldablePortrait -> Modifier.weight(0.50f).fillMaxHeight()
+                        isTabletLandscape3Pane -> Modifier.width(380.dp).fillMaxHeight()
+                        else -> Modifier.weight(1f).fillMaxHeight()
+                    }
                     LargeScreenContentFeedPane(
                         state = state,
-                        selectedAppPkg = selectedAppPkg,
+                        selectedAppKey = selectedAppPkg,
                         viewModel = viewModel,
                         onOpenDetail = { activeDetailItem = it },
                         onOpenThread = { activeThreadKey = it.key },
@@ -220,10 +241,77 @@ fun MainScreen(
                                 Toast.makeText(context, "已屏蔽 $appName 的后续通知", Toast.LENGTH_SHORT).show()
                             }
                         },
-                        modifier = Modifier
-                            .weight(if (isWideTablet) 1f else 0.60f)
-                            .fillMaxHeight()
+                        modifier = feedMod
                     )
+
+                    if (isTabletLandscape3Pane) {
+                        Spacer(modifier = Modifier.width(16.dp))
+                        val paneDetail = syncedDetail ?: state.filteredItems.firstOrNull {
+                            selectedAppPkg == null || "${it.packageName}::${if (it.isCloneApp) 1 else 0}" == selectedAppPkg
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .padding(top = 12.dp, end = 16.dp, bottom = 16.dp)
+                        ) {
+                            if (paneDetail != null) {
+                                val isMuted = state.mutedApps.any { it.packageName == paneDetail.packageName }
+                                val dThreadKey = "${paneDetail.packageName}::${paneDetail.title.trim()}"
+                                val dThreadCount = state.threads.firstOrNull { it.key == dThreadKey }?.count ?: 0
+                                Surface(
+                                    color = tokens.bgSurface,
+                                    shape = RoundedCornerShape(22.dp),
+                                    border = BorderStroke(0.5.dp, tokens.borderHairline),
+                                    modifier = Modifier.fillMaxSize()
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .verticalScroll(rememberScrollState())
+                                            .padding(top = 10.dp)
+                                    ) {
+                                        NotificationDetailSheet(
+                                            item = paneDetail,
+                                            isMuted = isMuted,
+                                            threadCount = dThreadCount,
+                                            onOpenThread = { activeThreadKey = dThreadKey },
+                                            onCreateRuleFromItem = {
+                                                rulePrefill = RulePrefill(
+                                                    name = "处理 ${paneDetail.appName} 类似通知",
+                                                    packageFilter = paneDetail.packageName,
+                                                    pattern = paneDetail.title.take(18)
+                                                )
+                                                showRulesSheet = true
+                                            },
+                                            onDismiss = {},
+                                            onDirectJump = { handleJump(paneDetail) },
+                                            onOpenImage = { path -> previewImagePath = path },
+                                            onToggleMute = {
+                                                if (isMuted) {
+                                                    viewModel.unmuteApp(paneDetail.packageName)
+                                                    Toast.makeText(context, "已恢复记录 ${paneDetail.appName}", Toast.LENGTH_SHORT).show()
+                                                } else {
+                                                    viewModel.muteApp(paneDetail.packageName, paneDetail.appName)
+                                                    Toast.makeText(context, "已屏蔽 ${paneDetail.appName} 的后续通知", Toast.LENGTH_SHORT).show()
+                                                }
+                                            },
+                                            onToggleStar = { viewModel.toggleStar(paneDetail) },
+                                            onTogglePickedUp = { viewModel.togglePickedUp(paneDetail) },
+                                            onDelete = {
+                                                viewModel.deleteItem(paneDetail)
+                                                activeDetailItem = null
+                                            }
+                                        )
+                                    }
+                                }
+                            } else {
+                                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    Text("暂无记录", color = tokens.textMuted, fontSize = 13.5.sp)
+                                }
+                            }
+                        }
+                    }
                 }
             }
             else -> {
@@ -2078,153 +2166,81 @@ private fun ThreadConversationSheet(
 }
 
 private data class AppDirectoryEntry(
+    val appKey: String,
     val packageName: String,
     val appName: String,
-    val latestItem: NotificationEntity,
+    val isCloneApp: Boolean,
+    val latestTimestamp: Long,
+    val count: Int
+)
+
+private data class SidebarViewDef(
+    val nav: NavView,
+    val label: String,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
     val count: Int
 )
 
 @Composable
-private fun PermissionOnboardingScreen(
-    onOpenRulesSheet: () -> Unit,
-    onGrantPermission: () -> Unit
-) {
-    val tokens = LocalUxjlTokens.current
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(tokens.bgCanvas)
-            .navigationBarsPadding()
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 14.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "Echo",
-                color = tokens.textPrimary,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Surface(
-                onClick = onOpenRulesSheet,
-                color = tokens.bgSurface,
-                shape = CircleShape,
-                border = BorderStroke(0.5.dp, tokens.borderHairline)
-            ) {
-                Text(
-                    text = "控制中心",
-                    color = tokens.textSecondary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                )
-            }
-        }
-
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .padding(horizontal = 28.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(
-                modifier = Modifier.widthIn(max = 360.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Surface(
-                    color = tokens.accentSoft,
-                    shape = RoundedCornerShape(22.dp),
-                    modifier = Modifier.size(64.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(
-                            text = "E",
-                            color = tokens.accent,
-                            fontSize = 28.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-                Text(
-                    text = "开启通知使用权",
-                    color = tokens.textPrimary,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "仅在本地离线归档通知、验证码与取件码，不上传任何数据",
-                    color = tokens.textSecondary,
-                    fontSize = 13.5.sp,
-                    lineHeight = 20.sp,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Surface(
-                    onClick = onGrantPermission,
-                    color = tokens.accent,
-                    shape = CircleShape,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = "前往开启",
-                        color = Color.White,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(vertical = 13.dp)
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun LargeScreenAppDirectoryPane(
     state: UiState,
-    selectedAppPkg: String?,
-    onSelectApp: (String?) -> Unit,
+    selectedAppKey: String?,
+    compactRows: Boolean,
+    allowWholeScroll: Boolean,
+    onSelectAppKey: (String?) -> Unit,
     viewModel: EchoViewModel,
     onOpenRulesSheet: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val tokens = LocalUxjlTokens.current
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    var searchExpanded by remember { mutableStateOf(false) }
+
     val appEntries = remember(state.allItems) {
         state.allItems
             .filter { !it.isClipboard }
-            .groupBy { it.packageName }
-            .map { (pkg, list) ->
-                val sorted = list.sortedByDescending { it.timestamp }
-                val latest = sorted.first()
+            .groupBy { "${it.packageName}::${if (it.isCloneApp) 1 else 0}" }
+            .map { (key, list) ->
+                val latest = list.maxBy { it.timestamp }
                 AppDirectoryEntry(
-                    packageName = pkg,
+                    appKey = key,
+                    packageName = latest.packageName,
                     appName = latest.appName,
-                    latestItem = latest,
-                    count = sorted.size
+                    isCloneApp = latest.isCloneApp,
+                    latestTimestamp = latest.timestamp,
+                    count = list.size
                 )
             }
-            .sortedByDescending { it.latestItem.timestamp }
+            .sortedByDescending { it.latestTimestamp }
     }
 
-    val latestGlobal = remember(state.allItems) {
-        state.allItems.firstOrNull { !it.isClipboard }
+    val viewDefs = remember(state.allItems, state.threads) {
+        val nonClip = state.allItems.filter { !it.isClipboard }
+        listOf(
+            SidebarViewDef(NavView.ALL, "全部", EchoIcons.Inbox, nonClip.count { !it.wasFiltered }),
+            SidebarViewDef(NavView.THREADS, "会话", EchoIcons.ChatBubble, state.threads.size),
+            SidebarViewDef(NavView.OTP, "验证码", EchoIcons.KeyCode, nonClip.count { it.otpCode != null }),
+            SidebarViewDef(NavView.PICKUP, "取件码", EchoIcons.PackageBox, nonClip.count { it.pickupCode != null }),
+            SidebarViewDef(NavView.BILLS, "账单", EchoIcons.Receipt, nonClip.count { it.billAmountCents != null }),
+            SidebarViewDef(NavView.MEDIA, "图片", EchoIcons.ImageFrame, nonClip.count { it.imagePath != null }),
+            SidebarViewDef(NavView.STARRED, "标星", EchoIcons.StarOutline, state.allItems.count { it.isStarred }),
+            SidebarViewDef(NavView.CLIPBOARD, "剪贴板", EchoIcons.ClipboardNote, state.allItems.count { it.isClipboard }),
+            SidebarViewDef(NavView.FILTERED, "已拦截", EchoIcons.ShieldOff, nonClip.count { it.wasFiltered })
+        )
     }
 
-    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val rowVerticalPad = if (compactRows) 6.dp else 7.5.dp
+
     Column(
         modifier = modifier
             .background(tokens.bgCanvas)
-            .padding(start = 16.dp, end = 6.dp, top = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .padding(start = 16.dp, end = 4.dp, top = 12.dp)
     ) {
+        // 1. Minimal Top Bar: Echo + status pill + magnifying glass search toggle
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -2235,23 +2251,9 @@ private fun LargeScreenAppDirectoryPane(
                 fontWeight = FontWeight.Bold
             )
             Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(
-                    onClick = onOpenRulesSheet,
-                    color = tokens.bgSurface,
-                    shape = CircleShape,
-                    border = BorderStroke(0.5.dp, tokens.borderHairline)
-                ) {
-                    Text(
-                        text = "控制中心",
-                        color = tokens.textSecondary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
-                    )
-                }
                 Surface(
                     color = tokens.greenSoft,
                     shape = CircleShape
@@ -2259,141 +2261,231 @@ private fun LargeScreenAppDirectoryPane(
                     Text(
                         text = "监听中",
                         color = tokens.green,
-                        fontSize = 11.5.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                    )
+                }
+                IconButton(
+                    onClick = {
+                        searchExpanded = !searchExpanded
+                        if (!searchExpanded && state.query.isNotEmpty()) {
+                            viewModel.updateQuery("")
+                        }
+                    },
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        imageVector = if (searchExpanded || state.query.isNotEmpty()) EchoIcons.Close else EchoIcons.Search,
+                        contentDescription = "搜索",
+                        tint = if (searchExpanded || state.query.isNotEmpty()) tokens.accent else tokens.textSecondary,
+                        modifier = Modifier.size(17.dp)
                     )
                 }
             }
         }
 
-        // Compact search bar
-        Surface(
-            color = tokens.bgSurface,
-            shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(0.5.dp, tokens.borderHairline),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
+        // Expandable search bar (hidden by default to keep top clean)
+        if (searchExpanded || state.query.isNotEmpty()) {
+            Surface(
+                color = tokens.bgSurface,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(0.5.dp, tokens.borderHairline),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 9.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(bottom = 8.dp)
             ) {
-                Icon(
-                    imageVector = EchoIcons.Search,
-                    contentDescription = null,
-                    tint = tokens.textMuted,
-                    modifier = Modifier.size(16.dp)
-                )
-                Box(modifier = Modifier.weight(1f)) {
-                    if (state.query.isEmpty()) {
-                        Text("搜索应用、内容或验证码...", color = tokens.textMuted, fontSize = 13.sp, maxLines = 1)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = EchoIcons.Search,
+                        contentDescription = null,
+                        tint = tokens.textMuted,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Box(modifier = Modifier.weight(1f)) {
+                        if (state.query.isEmpty()) {
+                            Text("搜索内容或验证码...", color = tokens.textMuted, fontSize = 12.5.sp, maxLines = 1)
+                        }
+                        BasicTextField(
+                            value = state.query,
+                            onValueChange = viewModel::updateQuery,
+                            singleLine = true,
+                            textStyle = TextStyle(color = tokens.textPrimary, fontSize = 13.sp),
+                            cursorBrush = SolidColor(tokens.accent),
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
-                    BasicTextField(
-                        value = state.query,
-                        onValueChange = viewModel::updateQuery,
-                        singleLine = true,
-                        textStyle = TextStyle(color = tokens.textPrimary, fontSize = 13.5.sp),
-                        cursorBrush = SolidColor(tokens.accent),
-                        modifier = Modifier.fillMaxWidth()
+                }
+            }
+        }
+
+        if (allowWholeScroll) {
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+                contentPadding = PaddingValues(bottom = 8.dp)
+            ) {
+                items(viewDefs, key = { it.nav.name }) { def ->
+                    val isSelected = selectedAppKey == null && state.view == def.nav
+                    SidebarNavItemRow(
+                        label = def.label,
+                        icon = def.icon,
+                        count = def.count,
+                        selected = isSelected,
+                        verticalPad = rowVerticalPad,
+                        onClick = {
+                            onSelectAppKey(null)
+                            viewModel.selectView(def.nav)
+                        }
                     )
                 }
-                if (state.query.isNotEmpty()) {
-                    Text(
-                        text = "清除",
-                        color = tokens.accent,
-                        fontSize = 12.sp,
-                        modifier = Modifier.clickable { viewModel.updateQuery("") }
+                if (appEntries.isNotEmpty()) {
+                    item(key = "__apps_header__") {
+                        Text(
+                            text = "应用",
+                            color = tokens.textMuted,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.padding(start = 10.dp, top = 12.dp, bottom = 4.dp)
+                        )
+                    }
+                    items(appEntries, key = { it.appKey }) { entry ->
+                        SidebarAppItemRow(
+                            entry = entry,
+                            selected = selectedAppKey == entry.appKey,
+                            onClick = { onSelectAppKey(entry.appKey) }
+                        )
+                    }
+                }
+            }
+        } else {
+            // 2. Pinned High-Frequency Views Section (always visible, never scrolls away)
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                viewDefs.forEach { def ->
+                    val isSelected = selectedAppKey == null && state.view == def.nav
+                    SidebarNavItemRow(
+                        label = def.label,
+                        icon = def.icon,
+                        count = def.count,
+                        selected = isSelected,
+                        verticalPad = rowVerticalPad,
+                        onClick = {
+                            onSelectAppKey(null)
+                            viewModel.selectView(def.nav)
+                        }
+                    )
+                }
+            }
+
+            // 3. Independently Scrollable Apps Section (only icon + app name + count)
+            if (appEntries.isNotEmpty()) {
+                Text(
+                    text = "应用",
+                    color = tokens.textMuted,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.padding(start = 10.dp, top = 12.dp, bottom = 4.dp)
+                )
+            }
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+                contentPadding = PaddingValues(bottom = 8.dp)
+            ) {
+                items(appEntries, key = { it.appKey }) { entry ->
+                    SidebarAppItemRow(
+                        entry = entry,
+                        selected = selectedAppKey == entry.appKey,
+                        onClick = { onSelectAppKey(entry.appKey) }
                     )
                 }
             }
         }
 
-        // Quick view chips
+        // 4. Fixed Bottom Footer: Settings gear pinned at bottom-right of left pane
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                .padding(top = 4.dp, bottom = navBottom + 8.dp),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            val viewItems = listOf(
-                NavView.ALL to "全部",
-                NavView.THREADS to "会话",
-                NavView.OTP to "验证码",
-                NavView.PICKUP to "取件码",
-                NavView.BILLS to "账单",
-                NavView.MEDIA to "图片",
-                NavView.STARRED to "标星",
-                NavView.CLIPBOARD to "剪贴板",
-                NavView.FILTERED to "已拦截"
-            )
-            viewItems.forEach { (nav, label) ->
-                FilterChipPill(
-                    label = label,
-                    active = state.view == nav,
-                    onClick = {
-                        viewModel.selectView(nav)
-                        if (nav == NavView.CLIPBOARD) onSelectApp(null)
-                    }
-                )
+            Surface(
+                onClick = onOpenRulesSheet,
+                color = tokens.bgSurface,
+                shape = CircleShape,
+                border = BorderStroke(0.5.dp, tokens.borderHairline)
+            ) {
+                Box(
+                    modifier = Modifier.size(36.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = EchoIcons.Settings,
+                        contentDescription = "设置与控制中心",
+                        tint = tokens.textSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
         }
+    }
+}
 
-        // Per-app directory list
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(top = 2.dp, bottom = navBottom + 20.dp)
+@Composable
+private fun SidebarNavItemRow(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    count: Int,
+    selected: Boolean,
+    verticalPad: androidx.compose.ui.unit.Dp,
+    onClick: () -> Unit
+) {
+    val tokens = LocalUxjlTokens.current
+    Surface(
+        onClick = onClick,
+        color = if (selected) tokens.bgSurface else Color.Transparent,
+        shape = RoundedCornerShape(12.dp),
+        border = if (selected) BorderStroke(0.5.dp, tokens.borderHairline) else null,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = verticalPad),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            item(key = "__all_apps__") {
-                val selected = selectedAppPkg == null
-                val latestTime = remember(latestGlobal?.timestamp) {
-                    latestGlobal?.let { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(it.timestamp)) }.orEmpty()
-                }
-                AppDirectoryRowCard(
-                    title = "全部最新",
-                    subtitle = latestGlobal?.let { "${it.appName}：${it.content.ifEmpty { it.title }}" } ?: "等待新通知归档",
-                    timeStr = latestTime,
-                    count = state.allItems.count { !it.isClipboard },
-                    selected = selected,
-                    leadingIcon = {
-                        Surface(
-                            color = if (selected) tokens.accent else tokens.bgSubtle,
-                            shape = RoundedCornerShape(11.dp),
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = "全",
-                                    color = if (selected) Color.White else tokens.textSecondary,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-                    },
-                    onClick = { onSelectApp(null) }
-                )
-            }
-
-            items(appEntries, key = { it.packageName }) { entry ->
-                val selected = selectedAppPkg == entry.packageName
-                val timeStr = remember(entry.latestItem.timestamp) {
-                    SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(entry.latestItem.timestamp))
-                }
-                val preview = entry.latestItem.content.ifEmpty { entry.latestItem.title }
-                AppDirectoryRowCard(
-                    title = entry.appName,
-                    subtitle = preview,
-                    timeStr = timeStr,
-                    count = entry.count,
-                    selected = selected,
-                    leadingIcon = {
-                        AppIconBadge(packageName = entry.packageName, appName = entry.appName, sizeDp = 36)
-                    },
-                    onClick = { onSelectApp(entry.packageName) }
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (selected) tokens.accent else tokens.textSecondary,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = label,
+                color = if (selected) tokens.textPrimary else tokens.textSecondary,
+                fontSize = 13.5.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            if (count > 0) {
+                Text(
+                    text = if (count > 99) "99+" else count.toString(),
+                    color = if (selected) tokens.accent else tokens.textMuted,
+                    fontSize = 11.5.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                 )
             }
         }
@@ -2401,88 +2493,42 @@ private fun LargeScreenAppDirectoryPane(
 }
 
 @Composable
-private fun AppDirectoryRowCard(
-    title: String,
-    subtitle: String,
-    timeStr: String,
-    count: Int,
+private fun SidebarAppItemRow(
+    entry: AppDirectoryEntry,
     selected: Boolean,
-    leadingIcon: @Composable () -> Unit,
     onClick: () -> Unit
 ) {
     val tokens = LocalUxjlTokens.current
     Surface(
         onClick = onClick,
-        color = tokens.bgSurface,
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(
-            width = if (selected) 1.3.dp else 0.5.dp,
-            color = if (selected) tokens.accent else tokens.borderHairline
-        ),
+        color = if (selected) tokens.bgSurface else Color.Transparent,
+        shape = RoundedCornerShape(12.dp),
+        border = if (selected) BorderStroke(0.5.dp, tokens.borderHairline) else null,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 10.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            leadingIcon()
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = title,
-                        color = tokens.textPrimary,
-                        fontSize = 14.sp,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    if (timeStr.isNotEmpty()) {
-                        Text(
-                            text = timeStr,
-                            color = tokens.textMuted,
-                            fontSize = 11.sp,
-                            modifier = Modifier.padding(start = 6.dp)
-                        )
-                    }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = subtitle,
-                        color = tokens.textSecondary,
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    if (count > 0) {
-                        Surface(
-                            color = if (selected) tokens.accentSoft else tokens.bgSubtle,
-                            shape = CircleShape,
-                            modifier = Modifier.padding(start = 6.dp)
-                        ) {
-                            Text(
-                                text = if (count > 99) "99+" else count.toString(),
-                                color = if (selected) tokens.accent else tokens.textMuted,
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
-                            )
-                        }
-                    }
-                }
-            }
+            AppIconBadge(packageName = entry.packageName, appName = entry.appName, sizeDp = 26)
+            Text(
+                text = entry.appName,
+                color = if (selected) tokens.textPrimary else tokens.textSecondary,
+                fontSize = 13.5.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = if (entry.count > 99) "99+" else entry.count.toString(),
+                color = if (selected) tokens.accent else tokens.textMuted,
+                fontSize = 11.5.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+            )
         }
     }
 }
@@ -2490,7 +2536,7 @@ private fun AppDirectoryRowCard(
 @Composable
 private fun LargeScreenContentFeedPane(
     state: UiState,
-    selectedAppPkg: String?,
+    selectedAppKey: String?,
     viewModel: EchoViewModel,
     onOpenDetail: (NotificationEntity) -> Unit,
     onOpenThread: (NotificationThread) -> Unit,
@@ -2500,27 +2546,31 @@ private fun LargeScreenContentFeedPane(
     modifier: Modifier = Modifier
 ) {
     val tokens = LocalUxjlTokens.current
-    val visibleItems = remember(state.filteredItems, selectedAppPkg) {
-        if (selectedAppPkg == null) state.filteredItems
-        else state.filteredItems.filter { it.packageName == selectedAppPkg }
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val visibleItems = remember(state.filteredItems, selectedAppKey) {
+        if (selectedAppKey == null) state.filteredItems
+        else state.filteredItems.filter { "${it.packageName}::${if (it.isCloneApp) 1 else 0}" == selectedAppKey }
     }
-    val visibleThreads = remember(state.threads, selectedAppPkg) {
-        if (selectedAppPkg == null) state.threads
-        else state.threads.filter { it.packageName == selectedAppPkg }
+    val selectedAppPkg = remember(selectedAppKey) {
+        selectedAppKey?.substringBefore("::")
     }
-    val selectedAppName = remember(state.allItems, selectedAppPkg) {
-        selectedAppPkg?.let { pkg -> state.allItems.firstOrNull { it.packageName == pkg }?.appName }
+    val visibleThreads = remember(state.threads, selectedAppKey) {
+        if (selectedAppKey == null) state.threads
+        else state.threads.filter { "${it.packageName}::${if (it.latestItem.isCloneApp) 1 else 0}" == selectedAppKey }
+    }
+    val selectedAppName = remember(state.allItems, selectedAppKey) {
+        selectedAppKey?.let { key ->
+            state.allItems.firstOrNull { "${it.packageName}::${if (it.isCloneApp) 1 else 0}" == key }?.appName
+        }
     }
     val isAppMuted = selectedAppPkg != null && state.mutedApps.any { it.packageName == selectedAppPkg }
 
-    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Column(
         modifier = modifier
             .background(tokens.bgCanvas)
-            .padding(start = 8.dp, end = 16.dp, top = 12.dp),
+            .padding(start = 4.dp, end = 16.dp, top = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Context header for selected app or global feed
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -2555,9 +2605,9 @@ private fun LargeScreenContentFeedPane(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    val countNum = if (state.view == NavView.THREADS) visibleThreads.size else visibleItems.size
+                    val countNum = if (state.view == NavView.THREADS && selectedAppKey == null) visibleThreads.size else visibleItems.size
                     Text(
-                        text = if (state.view == NavView.THREADS) "$countNum 个会话" else "$countNum 条记录",
+                        text = if (state.view == NavView.THREADS && selectedAppKey == null) "$countNum 个会话" else "$countNum 条记录",
                         color = tokens.textMuted,
                         fontSize = 11.5.sp
                     )
@@ -2582,11 +2632,11 @@ private fun LargeScreenContentFeedPane(
             }
         }
 
-        if (state.view == NavView.BILLS) {
+        if (state.view == NavView.BILLS && selectedAppKey == null) {
             BillSummaryCard(summary = state.billSummary)
         }
 
-        val isEmpty = if (state.view == NavView.THREADS) visibleThreads.isEmpty() else visibleItems.isEmpty()
+        val isEmpty = if (state.view == NavView.THREADS && selectedAppKey == null) visibleThreads.isEmpty() else visibleItems.isEmpty()
         if (isEmpty) {
             Box(
                 modifier = Modifier
@@ -2606,7 +2656,7 @@ private fun LargeScreenContentFeedPane(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 contentPadding = PaddingValues(top = 2.dp, bottom = navBottom + 24.dp)
             ) {
-                if (state.view == NavView.THREADS) {
+                if (state.view == NavView.THREADS && selectedAppKey == null) {
                     items(visibleThreads, key = { it.key }) { thread ->
                         ThreadSummaryCard(
                             thread = thread,
