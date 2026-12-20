@@ -102,7 +102,7 @@ class MainActivity : FragmentActivity() {
                 } else {
                     MainScreen(
                         viewModel = vm,
-                        widthSizeClass = windowSizeClass.widthSizeClass,
+                        windowSizeClass = windowSizeClass,
                         hasListenerPermission = listenerGranted
                     )
                 }

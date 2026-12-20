@@ -26,7 +26,7 @@ object CsvExporter {
                 // UTF-8 BOM for clean Chinese display in Excel / WPS
                 stream.write(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()))
                 BufferedWriter(OutputStreamWriter(stream, Charsets.UTF_8)).use { w ->
-                    w.write("时间,应用名称,包名,分类,标题,正文,验证码,是否拦截,命中规则,是否标星")
+                    w.write("时间,应用名称,包名,分类,标题,正文,验证码,取件码,收支金额,是否拦截,命中规则,是否标星")
                     w.newLine()
                     for (item in items) {
                         val row = listOf(
@@ -37,6 +37,8 @@ object CsvExporter {
                             item.title,
                             item.content,
                             item.otpCode.orEmpty(),
+                            item.pickupCode.orEmpty(),
+                            item.billAmountCents?.let { c -> (if (item.billType == "INCOME") "+" else "-") + BillExtractor.formatYuan(c) }.orEmpty(),
                             if (item.wasFiltered) "是" else "否",
                             item.matchedRuleName.orEmpty(),
                             if (item.isStarred) "是" else "否"

@@ -20,6 +20,7 @@ import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -47,6 +48,8 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.windowsizeclass.WindowHeightSizeClass
+import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -87,6 +90,7 @@ import top.uxjl.echo.data.NotificationEntity
 import top.uxjl.echo.ui.theme.LocalUxjlTokens
 import top.uxjl.echo.util.AlertDispatcher
 import top.uxjl.echo.util.AppCategory
+import top.uxjl.echo.util.BillExtractor
 import top.uxjl.echo.util.NotificationActionCache
 import top.uxjl.echo.util.JumpOutcome
 import top.uxjl.echo.util.NotificationMediaStore
@@ -101,18 +105,24 @@ private val iconCache = mutableMapOf<String, ImageBitmap?>()
 @Composable
 fun MainScreen(
     viewModel: EchoViewModel,
-    widthSizeClass: WindowWidthSizeClass,
+    windowSizeClass: WindowSizeClass,
     hasListenerPermission: Boolean
 ) {
     val tokens = LocalUxjlTokens.current
     val context = LocalContext.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val isExpanded = widthSizeClass == WindowWidthSizeClass.Expanded
+
+    // Official Android & Samsung One UI large-screen rule:
+    // Width >= 600dp (Medium/Expanded) AND Height >= 480dp (excludes landscape slab phones & narrow split windows)
+    val isLargeWindow = windowSizeClass.widthSizeClass != WindowWidthSizeClass.Compact &&
+        windowSizeClass.heightSizeClass != WindowHeightSizeClass.Compact
+
     var activeDetailItem by remember { mutableStateOf<NotificationEntity?>(null) }
     var activeThreadKey by remember { mutableStateOf<String?>(null) }
     var previewImagePath by remember { mutableStateOf<String?>(null) }
     var showMutedSheet by remember { mutableStateOf(false) }
     var showRulesSheet by remember { mutableStateOf(false) }
+    var rulePrefill by remember { mutableStateOf<RulePrefill?>(null) }
 
     val handleJump: (NotificationEntity) -> Unit = { item ->
         if (!state.flags.enableDirectJump) {
@@ -136,49 +146,190 @@ fun MainScreen(
         }
     }
 
-    Box(
+    // Keep selected detail synced with latest DB state (e.g. star/pickup updates)
+    val syncedDetail = activeDetailItem?.let { cur ->
+        state.allItems.firstOrNull { it.id == cur.id } ?: cur
+    }
+    val effectiveLargeDetail = if (isLargeWindow && state.view != NavView.THREADS) {
+        syncedDetail ?: state.filteredItems.firstOrNull()
+    } else {
+        syncedDetail
+    }
+    val selectedThread = activeThreadKey?.let { key -> state.threads.firstOrNull { it.key == key } }
+    val effectiveLargeThread = if (isLargeWindow && state.view == NavView.THREADS) {
+        selectedThread ?: state.threads.firstOrNull()
+    } else {
+        selectedThread
+    }
+
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(tokens.bgCanvas)
             .statusBarsPadding()
     ) {
-        if (isExpanded) {
+        val isThreePane = isLargeWindow && maxWidth >= 960.dp
+        val ratio = maxOf(maxWidth.value, maxHeight.value) / minOf(maxWidth.value, maxHeight.value).coerceAtLeast(1f)
+        val isSquareFoldable = isLargeWindow && !isThreePane && maxWidth < 840.dp && ratio < 1.35f
+        // Samsung One UI official split ratios: 50:50 on Z Fold inner display (aligns with crease), 42:58 on tablets
+        val listWeight = if (isSquareFoldable) 0.50f else 0.42f
+        val detailWeight = if (isSquareFoldable) 0.50f else 0.58f
+
+        if (isLargeWindow) {
             Row(modifier = Modifier.fillMaxSize()) {
-                SidebarPane(
-                    state = state,
-                    onSelectView = viewModel::selectView,
-                    onToggleCategory = viewModel::toggleCategory,
-                    onTogglePackage = viewModel::togglePackage,
-                    onOpenMutedSheet = { showMutedSheet = true },
-                    onOpenRulesSheet = { showRulesSheet = true },
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .width(268.dp)
-                )
+                if (isThreePane) {
+                    SidebarPane(
+                        state = state,
+                        onSelectView = {
+                            viewModel.selectView(it)
+                            activeThreadKey = null
+                        },
+                        onToggleCategory = viewModel::toggleCategory,
+                        onTogglePackage = viewModel::togglePackage,
+                        onOpenMutedSheet = { showMutedSheet = true },
+                        onOpenRulesSheet = { showRulesSheet = true },
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .width(216.dp)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .width(0.5.dp)
+                            .background(tokens.borderHairline)
+                    )
+                }
+
                 FeedPane(
                     state = state,
-                    showCompactStrip = false,
+                    showCompactStrip = !isThreePane,
+                    isParallelMode = true,
+                    selectedItemId = if (effectiveLargeThread == null) effectiveLargeDetail?.id else null,
+                    selectedThreadKey = effectiveLargeThread?.key,
                     hasListenerPermission = hasListenerPermission,
                     viewModel = viewModel,
-                    onOpenDetail = { activeDetailItem = it },
-                onOpenThread = { activeThreadKey = it.key },
-                    onOpenThread = { activeThreadKey = it.key },
+                    onOpenDetail = {
+                        activeThreadKey = null
+                        activeDetailItem = it
+                    },
+                    onOpenThread = {
+                        activeDetailItem = null
+                        activeThreadKey = it.key
+                    },
                     onDirectJump = handleJump,
                     onOpenImage = { previewImagePath = it },
                     onOpenMutedSheet = { showMutedSheet = true },
                     onOpenRulesSheet = { showRulesSheet = true },
                     modifier = Modifier
-                        .weight(1f)
+                        .weight(listWeight)
                         .fillMaxHeight()
                 )
+
+                // Hairline crease-aligned divider
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .width(1.dp)
+                        .background(tokens.borderHairline)
+                )
+
+                // Right pane: Persistent Parallel Vision Detail / Thread Pane
+                Box(
+                    modifier = Modifier
+                        .weight(detailWeight)
+                        .fillMaxHeight()
+                        .background(tokens.bgSurface)
+                ) {
+                    when {
+                        effectiveLargeThread != null -> {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(top = 8.dp)
+                            ) {
+                                ThreadConversationSheet(
+                                    thread = effectiveLargeThread,
+                                    onDirectJump = { handleJump(effectiveLargeThread.latestItem) },
+                                    onOpenImage = { path -> previewImagePath = path }
+                                )
+                            }
+                        }
+                        effectiveLargeDetail != null -> {
+                            val detail = effectiveLargeDetail
+                            val isMuted = state.mutedApps.any { it.packageName == detail.packageName }
+                            val detailThreadKey = "${detail.packageName}::${detail.title.trim()}"
+                            val detailThreadCount = state.threads.firstOrNull { it.key == detailThreadKey }?.count ?: 0
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(top = 8.dp)
+                            ) {
+                                NotificationDetailSheet(
+                                    item = detail,
+                                    isMuted = isMuted,
+                                    threadCount = detailThreadCount,
+                                    onOpenThread = { activeThreadKey = detailThreadKey },
+                                    onCreateRuleFromItem = {
+                                        rulePrefill = RulePrefill(
+                                            name = "处理 ${detail.appName} 类似通知",
+                                            packageFilter = detail.packageName,
+                                            pattern = detail.title.take(18)
+                                        )
+                                        showRulesSheet = true
+                                    },
+                                    onDismiss = {},
+                                    onDirectJump = { handleJump(detail) },
+                                    onOpenImage = { path -> previewImagePath = path },
+                                    onToggleMute = {
+                                        if (isMuted) {
+                                            viewModel.unmuteApp(detail.packageName)
+                                            Toast.makeText(context, "已恢复记录 ${detail.appName}", Toast.LENGTH_SHORT).show()
+                                        } else {
+                                            viewModel.muteApp(detail.packageName, detail.appName)
+                                            Toast.makeText(context, "已屏蔽 ${detail.appName} 的后续通知", Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
+                                    onToggleStar = { viewModel.toggleStar(detail) },
+                                    onDelete = {
+                                        viewModel.deleteItem(detail)
+                                        activeDetailItem = null
+                                    }
+                                )
+                            }
+                        }
+                        else -> {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(32.dp),
+                                verticalArrangement = Arrangement.Center,
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text("Echo 平行视界", color = tokens.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = "点击左侧任意通知或会话，即可在此查看全文、快捷回复或无痕翻看历史记录",
+                                    color = tokens.textMuted,
+                                    fontSize = 13.sp,
+                                    modifier = Modifier.padding(top = 8.dp)
+                                )
+                            }
+                        }
+                    }
+                }
             }
         } else {
             FeedPane(
                 state = state,
                 showCompactStrip = true,
+                isParallelMode = false,
+                selectedItemId = null,
+                selectedThreadKey = null,
                 hasListenerPermission = hasListenerPermission,
                 viewModel = viewModel,
                 onOpenDetail = { activeDetailItem = it },
+                onOpenThread = { activeThreadKey = it.key },
                 onDirectJump = handleJump,
                 onOpenImage = { previewImagePath = it },
                 onOpenMutedSheet = { showMutedSheet = true },
@@ -188,8 +339,8 @@ fun MainScreen(
         }
     }
 
-    val detail = activeDetailItem
-    if (detail != null) {
+    if (!isLargeWindow && syncedDetail != null) {
+        val detail = syncedDetail
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         val isMuted = state.mutedApps.any { it.packageName == detail.packageName }
         ModalBottomSheet(
@@ -208,6 +359,15 @@ fun MainScreen(
                 onOpenThread = {
                     activeDetailItem = null
                     activeThreadKey = detailThreadKey
+                },
+                onCreateRuleFromItem = {
+                    rulePrefill = RulePrefill(
+                        name = "处理 ${detail.appName} 类似通知",
+                        packageFilter = detail.packageName,
+                        pattern = detail.title.take(18)
+                    )
+                    activeDetailItem = null
+                    showRulesSheet = true
                 },
                 onDismiss = { activeDetailItem = null },
                 onDirectJump = {
@@ -236,8 +396,7 @@ fun MainScreen(
         }
     }
 
-    val selectedThread = activeThreadKey?.let { key -> state.threads.firstOrNull { it.key == key } }
-    if (selectedThread != null) {
+    if (!isLargeWindow && selectedThread != null) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
             onDismissRequest = { activeThreadKey = null },
@@ -300,7 +459,10 @@ fun MainScreen(
                 onClearMediaCache = viewModel::clearMediaCache,
                 onExportCsv = viewModel::exportCsvToUri,
                 onExportBackup = viewModel::exportBackupToUri,
-                onImportBackup = viewModel::importBackupFromUri
+                onImportBackup = viewModel::importBackupFromUri,
+                onToggleLanMirror = viewModel::toggleLanMirror,
+                prefillRule = rulePrefill,
+                onClearPrefill = { rulePrefill = null }
             )
         }
     }
@@ -521,6 +683,7 @@ private fun NotificationDetailSheet(
     isMuted: Boolean,
     threadCount: Int,
     onOpenThread: () -> Unit,
+    onCreateRuleFromItem: () -> Unit,
     onDismiss: () -> Unit,
     onDirectJump: () -> Unit,
     onOpenImage: (String) -> Unit,
@@ -792,6 +955,19 @@ private fun NotificationDetailSheet(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                         )
                     }
+                    Surface(
+                        onClick = onCreateRuleFromItem,
+                        color = tokens.accentSoft,
+                        shape = CircleShape
+                    ) {
+                        Text(
+                            text = "按此条建规则",
+                            color = tokens.accent,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
                 }
             }
         }
@@ -1005,6 +1181,11 @@ private fun SidebarPane(
                     onSelectView(NavView.PICKUP)
                 }
             }
+            item(key = "nav_bills") {
+                SidebarNavItem("账单", state.allItems.count { it.billAmountCents != null }, state.view == NavView.BILLS) {
+                    onSelectView(NavView.BILLS)
+                }
+            }
             item(key = "nav_media") {
                 SidebarNavItem("截屏与图片", state.allItems.count { it.imagePath != null }, state.view == NavView.MEDIA) {
                     onSelectView(NavView.MEDIA)
@@ -1113,6 +1294,9 @@ private fun SidebarNavItem(
 private fun FeedPane(
     state: UiState,
     showCompactStrip: Boolean,
+    isParallelMode: Boolean,
+    selectedItemId: Long?,
+    selectedThreadKey: String?,
     hasListenerPermission: Boolean,
     viewModel: EchoViewModel,
     onOpenDetail: (NotificationEntity) -> Unit,
@@ -1240,6 +1424,9 @@ private fun FeedPane(
                     FilterChipPill("取件码", state.view == NavView.PICKUP) {
                         viewModel.selectView(NavView.PICKUP)
                     }
+                    FilterChipPill("账单", state.view == NavView.BILLS) {
+                        viewModel.selectView(NavView.BILLS)
+                    }
                     FilterChipPill("图片", state.view == NavView.MEDIA) {
                         viewModel.selectView(NavView.MEDIA)
                     }
@@ -1276,6 +1463,45 @@ private fun FeedPane(
                             )
                         }
                     )
+                }
+            }
+
+            if (state.view == NavView.BILLS) {
+                item(key = "bill_summary") {
+                    val b = state.billSummary
+                    Surface(
+                        color = tokens.bgSurface,
+                        shape = RoundedCornerShape(18.dp),
+                        border = BorderStroke(0.5.dp, tokens.borderHairline)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text("今日支出 / 收入", color = tokens.textMuted, fontSize = 11.5.sp)
+                                Text(
+                                    text = "-¥${BillExtractor.formatYuan(b.todayExpenseCents)}  +¥${BillExtractor.formatYuan(b.todayIncomeCents)}",
+                                    color = tokens.textPrimary,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                            }
+                            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text("本月支出 / 收入", color = tokens.textMuted, fontSize = 11.5.sp)
+                                Text(
+                                    text = "-¥${BillExtractor.formatYuan(b.monthExpenseCents)}  +¥${BillExtractor.formatYuan(b.monthIncomeCents)}",
+                                    color = tokens.accent,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
@@ -1344,6 +1570,7 @@ private fun FeedPane(
                     items(state.threads, key = { "thread_${it.key}" }) { thread ->
                         ThreadSummaryCard(
                             thread = thread,
+                            isSelected = thread.key == selectedThreadKey,
                             onClick = { onOpenThread(thread) }
                         )
                     }
@@ -1365,7 +1592,9 @@ private fun FeedPane(
                 items(state.filteredItems, key = { it.id }) { item ->
                     NotificationCard(
                         item = item,
-                        tapToOpenApp = state.flags.tapCardToOpenApp,
+                        tapToOpenApp = if (isParallelMode) false else state.flags.tapCardToOpenApp,
+                        isSelected = item.id == selectedItemId,
+                        isParallelMode = isParallelMode,
                         onOpenDetail = { onOpenDetail(item) },
                         onDirectJump = { onDirectJump(item) },
                         onOpenImage = { path -> onOpenImage(path) },
@@ -1436,6 +1665,8 @@ private fun PermissionBanner(onGrant: () -> Unit) {
 private fun NotificationCard(
     item: NotificationEntity,
     tapToOpenApp: Boolean,
+    isSelected: Boolean = false,
+    isParallelMode: Boolean = false,
     onOpenDetail: () -> Unit,
     onDirectJump: () -> Unit,
     onOpenImage: (String) -> Unit,
@@ -1464,7 +1695,7 @@ private fun NotificationCard(
     Surface(
         color = tokens.bgSurface,
         shape = cardShape,
-        border = BorderStroke(0.5.dp, tokens.borderHairline),
+        border = BorderStroke(if (isSelected) 1.4.dp else 0.5.dp, if (isSelected) tokens.accent else tokens.borderHairline),
         modifier = Modifier
             .clip(cardShape)
             .combinedClickable(
@@ -1497,7 +1728,15 @@ private fun NotificationCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    AppIconBadge(packageName = item.packageName, appName = item.appName, sizeDp = 30)
+                    Box(
+                        modifier = if (isParallelMode && !item.isClipboard) {
+                            Modifier.clickable(onClick = onDirectJump)
+                        } else {
+                            Modifier
+                        }
+                    ) {
+                        AppIconBadge(packageName = item.packageName, appName = item.appName, sizeDp = 30)
+                    }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = item.title,
@@ -1603,6 +1842,24 @@ private fun NotificationCard(
                     onClick = { onOpenImage(item.imagePath) },
                     modifier = Modifier.padding(start = 40.dp)
                 )
+            }
+
+            if (item.billAmountCents != null) {
+                val isIncome = item.billType == "INCOME"
+                Surface(
+                    color = if (isIncome) tokens.greenSoft else tokens.amberSoft,
+                    shape = CircleShape,
+                    modifier = Modifier.padding(start = 40.dp)
+                ) {
+                    Text(
+                        text = if (isIncome) "收入 +¥${BillExtractor.formatYuan(item.billAmountCents)}" else "支出 -¥${BillExtractor.formatYuan(item.billAmountCents)}",
+                        color = if (isIncome) tokens.green else tokens.amber,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                    )
+                }
             }
 
             if (!item.pickupCode.isNullOrBlank()) {
@@ -1719,6 +1976,7 @@ private fun copyToClipboard(context: Context, text: String) {
 @Composable
 private fun ThreadSummaryCard(
     thread: NotificationThread,
+    isSelected: Boolean = false,
     onClick: () -> Unit
 ) {
     val tokens = LocalUxjlTokens.current
@@ -1729,7 +1987,7 @@ private fun ThreadSummaryCard(
         onClick = onClick,
         color = tokens.bgSurface,
         shape = RoundedCornerShape(18.dp),
-        border = BorderStroke(0.5.dp, tokens.borderHairline)
+        border = BorderStroke(if (isSelected) 1.4.dp else 0.5.dp, if (isSelected) tokens.accent else tokens.borderHairline)
     ) {
         Row(
             modifier = Modifier

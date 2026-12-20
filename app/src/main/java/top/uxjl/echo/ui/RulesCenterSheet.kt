@@ -38,6 +38,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -76,7 +77,10 @@ fun RulesCenterSheet(
     onClearMediaCache: ((Int) -> Unit) -> Unit,
     onExportCsv: (Uri, (Boolean, String) -> Unit) -> Unit,
     onExportBackup: (Uri, (Boolean, String) -> Unit) -> Unit,
-    onImportBackup: (Uri, (Boolean, String) -> Unit) -> Unit
+    onImportBackup: (Uri, (Boolean, String) -> Unit) -> Unit,
+    onToggleLanMirror: () -> Unit,
+    prefillRule: RulePrefill? = null,
+    onClearPrefill: () -> Unit = {}
 ) {
     val tokens = LocalUxjlTokens.current
     val context = LocalContext.current
@@ -88,6 +92,18 @@ fun RulesCenterSheet(
     var draftScope by remember { mutableStateOf("*") }
     var draftPattern by remember { mutableStateOf("") }
     var draftTimeRange by remember { mutableStateOf("") }
+
+    LaunchedEffect(prefillRule) {
+        if (prefillRule != null) {
+            activeTab = 1
+            showAddForm = true
+            showImportBox = false
+            draftName = prefillRule.name
+            draftScope = prefillRule.packageFilter
+            draftPattern = prefillRule.pattern
+            onClearPrefill()
+        }
+    }
     var draftAction by remember { mutableStateOf(RuleAction.DISMISS_ARCHIVE) }
     var draftImportJson by remember { mutableStateOf("") }
     var draftRuleUrl by remember(state.flags.ruleSyncUrl) { mutableStateOf(state.flags.ruleSyncUrl) }
@@ -186,6 +202,18 @@ fun RulesCenterSheet(
                         onCheckedChange = { v -> onUpdateFlags { it.copy(enableSafetyGuard = v) } }
                     )
                     FeatureToggleRow(
+                        title = "过滤音乐/媒体切歌通知",
+                        subtitle = "自动忽略汽水音乐、网易云、QQ音乐等 MediaSession 播放控制条切歌刷新",
+                        checked = f.ignoreMediaPlayback,
+                        onCheckedChange = { v -> onUpdateFlags { it.copy(ignoreMediaPlayback = v) } }
+                    )
+                    FeatureToggleRow(
+                        title = "过滤电量/进度条等系统状态刷屏",
+                        subtitle = "自动忽略低电量每 1% 掉电提醒、充电、USB 及下载进度条（保留系统截屏）",
+                        checked = f.ignoreSystemStatusNoise,
+                        onCheckedChange = { v -> onUpdateFlags { it.copy(ignoreSystemStatusNoise = v) } }
+                    )
+                    FeatureToggleRow(
                         title = "应用智能分类（4 层防过期字典）",
                         subtitle = "按活跃表 → 系统实时分类 → 离线兜底表 → 前缀规则自动归类",
                         checked = f.enableAutoCategorize,
@@ -220,6 +248,24 @@ fun RulesCenterSheet(
                         subtitle = "自动提取菜鸟/丰巢/兔喜/顺丰等取件码，支持一键复制与标记已取件",
                         checked = f.enablePickupExtract,
                         onCheckedChange = { v -> onUpdateFlags { it.copy(enablePickupExtract = v) } }
+                    )
+                    FeatureToggleRow(
+                        title = "收支账单自动流水提取",
+                        subtitle = "本地正则识别微信/支付宝/银行收支通知，在「账单」视图汇总今日与本月收支",
+                        checked = f.enableBillExtract,
+                        onCheckedChange = { v -> onUpdateFlags { it.copy(enableBillExtract = v) } }
+                    )
+                    FeatureToggleRow(
+                        title = "通知语音播报（默认关闭）",
+                        subtitle = "调用系统原生 TTS 朗读未拦截通知，骑车/开车/做饭免掏手机",
+                        checked = f.enableVoiceReadout,
+                        onCheckedChange = { v -> onUpdateFlags { it.copy(enableVoiceReadout = v) } }
+                    )
+                    FeatureToggleRow(
+                        title = "仅连接蓝牙/耳机时语音播报",
+                        subtitle = "开启后仅在佩戴蓝牙/有线耳机或连接车载蓝牙时播报，避免公放社死",
+                        checked = f.voiceReadoutHeadsetOnly,
+                        onCheckedChange = { v -> onUpdateFlags { it.copy(voiceReadoutHeadsetOnly = v) } }
                     )
                     FeatureToggleRow(
                         title = "验证码自动静默复制（默认关闭）",
@@ -689,6 +735,63 @@ fun RulesCenterSheet(
                 }
 
                 4 -> {
+                    Surface(
+                        color = tokens.bgSubtle,
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(0.5.dp, tokens.borderHairline)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text("跨生态 · 局域网跨屏同步站", color = tokens.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                    Text("零云端、免装客户端，同 Wi-Fi 下 PC / Mac / iPad 浏览器直连看通知、复制验证码并反向推送剪贴板。", color = tokens.textMuted, fontSize = 11.5.sp, lineHeight = 16.sp)
+                                }
+                                Switch(
+                                    checked = state.lanMirror.running,
+                                    onCheckedChange = { onToggleLanMirror() },
+                                    colors = SwitchDefaults.colors(
+                                        checkedThumbColor = Color.White,
+                                        checkedTrackColor = tokens.accent
+                                    )
+                                )
+                            }
+                            if (state.lanMirror.running) {
+                                Surface(
+                                    color = tokens.bgSurface,
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(0.5.dp, tokens.borderHairline)
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column {
+                                            Text(state.lanMirror.url, color = tokens.accent, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                                            Text("配对 PIN：${state.lanMirror.pin}", color = tokens.textPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                                        }
+                                        SmallActionPill("复制地址", tokens.accentSoft, tokens.accent) {
+                                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                            cm?.setPrimaryClip(ClipData.newPlainText("Echo LAN", "${state.lanMirror.url} (PIN: ${state.lanMirror.pin})"))
+                                            Toast.makeText(context, "已复制地址与 PIN", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     Surface(
                         color = tokens.bgSubtle,
                         shape = RoundedCornerShape(16.dp),

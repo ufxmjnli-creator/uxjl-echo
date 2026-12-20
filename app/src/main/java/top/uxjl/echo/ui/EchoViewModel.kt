@@ -25,11 +25,14 @@ import top.uxjl.echo.util.OnlineRuleUpdater
 import top.uxjl.echo.util.PresetRules
 import top.uxjl.echo.util.CsvExporter
 import top.uxjl.echo.util.EchoBackupManager
+import top.uxjl.echo.util.LanMirrorServer
+import top.uxjl.echo.util.LanMirrorState
+import java.util.Calendar
 import top.uxjl.echo.util.NotificationActionCache
 import top.uxjl.echo.widget.EchoWidgetProvider
 import top.uxjl.echo.util.WebhookDispatcher
 
-enum class NavView { ALL, THREADS, OTP, PICKUP, MEDIA, FILTERED, CLIPBOARD, STARRED }
+enum class NavView { ALL, THREADS, OTP, PICKUP, BILLS, MEDIA, FILTERED, CLIPBOARD, STARRED }
 
 private data class FilterCriteria(
     val view: NavView,
@@ -43,6 +46,19 @@ data class AppNoiseStat(
     val appName: String,
     val totalCount: Int,
     val filteredCount: Int
+)
+
+data class BillSummary(
+    val todayExpenseCents: Long = 0L,
+    val todayIncomeCents: Long = 0L,
+    val monthExpenseCents: Long = 0L,
+    val monthIncomeCents: Long = 0L
+)
+
+data class RulePrefill(
+    val name: String,
+    val packageFilter: String,
+    val pattern: String
 )
 
 data class NotificationThread(
@@ -60,6 +76,8 @@ data class UiState(
     val allItems: List<NotificationEntity> = emptyList(),
     val filteredItems: List<NotificationEntity> = emptyList(),
     val threads: List<NotificationThread> = emptyList(),
+    val billSummary: BillSummary = BillSummary(),
+    val lanMirror: LanMirrorState = LanMirrorState(),
     val mutedApps: List<MutedAppEntity> = emptyList(),
     val rules: List<FilterRuleEntity> = emptyList(),
     val noiseStats: List<AppNoiseStat> = emptyList(),
@@ -100,13 +118,17 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
         FilterCriteria(view, category, pkg, query)
     }
 
+    private val metaState = combine(EchoFeatureConfig.flags, LanMirrorServer.state) { f, lan -> f to lan }
+
     val uiState: StateFlow<UiState> = combine(
         dao.observeAll(),
         dao.observeMutedApps(),
         dao.observeRules(),
-        EchoFeatureConfig.flags,
+        metaState,
         filterCriteria
-    ) { items, mutedApps, rules, flags, criteria ->
+    ) { items, mutedApps, rules, meta, criteria ->
+        val flags = meta.first
+        val lanMirror = meta.second
         val q = criteria.query.trim().lowercase()
         val effectiveCategory = if (flags.enableAutoCategorize) criteria.selectedCategory else null
         val rawFiltered = items.filter { item ->
@@ -115,6 +137,7 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
                 NavView.THREADS -> !item.isClipboard
                 NavView.OTP -> item.otpCode != null
                 NavView.PICKUP -> !item.pickupCode.isNullOrBlank()
+                NavView.BILLS -> item.billAmountCents != null
                 NavView.MEDIA -> item.imagePath != null
                 NavView.FILTERED -> item.wasFiltered
                 NavView.CLIPBOARD -> item.isClipboard
@@ -177,10 +200,31 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
             }
             .sortedByDescending { it.latestItem.timestamp }
 
+        val nowCal = Calendar.getInstance()
+        val curYear = nowCal.get(Calendar.YEAR)
+        val curMonth = nowCal.get(Calendar.MONTH)
+        val curDay = nowCal.get(Calendar.DAY_OF_YEAR)
+        var tExp = 0L; var tInc = 0L; var mExp = 0L; var mInc = 0L
+        val itemCal = Calendar.getInstance()
+        for (it in items) {
+            val cents = it.billAmountCents ?: continue
+            itemCal.timeInMillis = it.timestamp
+            if (itemCal.get(Calendar.YEAR) == curYear && itemCal.get(Calendar.MONTH) == curMonth) {
+                val isInc = it.billType == "INCOME"
+                if (isInc) mInc += cents else mExp += cents
+                if (itemCal.get(Calendar.DAY_OF_YEAR) == curDay) {
+                    if (isInc) tInc += cents else tExp += cents
+                }
+            }
+        }
+        val billSummary = BillSummary(tExp, tInc, mExp, mInc)
+
         UiState(
             allItems = items,
             filteredItems = filtered,
             threads = threads,
+            billSummary = billSummary,
+            lanMirror = lanMirror,
             mutedApps = mutedApps,
             rules = rules,
             noiseStats = stats,
@@ -439,6 +483,14 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
             val res = EchoBackupManager.importBackup(getApplication(), uri, dao, uiState.value.rules)
             EchoWidgetProvider.requestUpdate(getApplication())
             onDone(res.first, res.second)
+        }
+    }
+
+    fun toggleLanMirror() {
+        if (LanMirrorServer.state.value.running) {
+            LanMirrorServer.stop()
+        } else {
+            LanMirrorServer.start(getApplication())
         }
     }
 }

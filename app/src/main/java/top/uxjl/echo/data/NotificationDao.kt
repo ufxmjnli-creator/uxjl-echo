@@ -36,10 +36,10 @@ interface NotificationDao {
     @Query("DELETE FROM notifications WHERE id = :id")
     suspend fun deleteById(id: Long)
 
-    @Query("SELECT imagePath FROM notifications WHERE isStarred = 0 AND otpCode IS NULL AND timestamp < :cutoffMs AND imagePath IS NOT NULL")
+    @Query("SELECT imagePath FROM notifications WHERE isStarred = 0 AND otpCode IS NULL AND (pickupCode IS NULL OR isPickedUp = 1) AND timestamp < :cutoffMs AND imagePath IS NOT NULL")
     suspend fun getExpiredImagePaths(cutoffMs: Long): List<String>
 
-    @Query("DELETE FROM notifications WHERE isStarred = 0 AND otpCode IS NULL AND timestamp < :cutoffMs")
+    @Query("DELETE FROM notifications WHERE isStarred = 0 AND otpCode IS NULL AND (pickupCode IS NULL OR isPickedUp = 1) AND timestamp < :cutoffMs")
     suspend fun purgeOlderThan(cutoffMs: Long): Int
 
     @Query("UPDATE notifications SET imagePath = NULL WHERE imagePath IS NOT NULL")

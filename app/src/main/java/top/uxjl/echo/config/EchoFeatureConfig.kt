@@ -13,9 +13,14 @@ data class EchoFeatureFlags(
     val enableImageCapture: Boolean = true,
     val enableOtpExtract: Boolean = true,
     val enablePickupExtract: Boolean = true,
+    val enableBillExtract: Boolean = true,
+    val enableVoiceReadout: Boolean = false,
+    val voiceReadoutHeadsetOnly: Boolean = true,
     val enableAutoCopyOtp: Boolean = false,
     val enableAutoDismissOtp: Boolean = false,
     val enableSafetyGuard: Boolean = true,
+    val ignoreMediaPlayback: Boolean = true,
+    val ignoreSystemStatusNoise: Boolean = true,
     val enableBiometricLock: Boolean = false,
     val enableOnlineRuleSync: Boolean = false,
     val ruleSyncUrl: String = "",
@@ -36,9 +41,14 @@ object EchoFeatureConfig {
     private const val KEY_IMAGE_CAPTURE = "enable_image_capture"
     private const val KEY_OTP_EXTRACT = "enable_otp_extract"
     private const val KEY_PICKUP_EXTRACT = "enable_pickup_extract"
+    private const val KEY_BILL_EXTRACT = "enable_bill_extract"
+    private const val KEY_VOICE_READOUT = "enable_voice_readout"
+    private const val KEY_VOICE_HEADSET_ONLY = "voice_readout_headset_only"
     private const val KEY_AUTO_COPY_OTP = "enable_auto_copy_otp"
     private const val KEY_AUTO_DISMISS_OTP = "enable_auto_dismiss_otp"
     private const val KEY_SAFETY_GUARD = "enable_safety_guard"
+    private const val KEY_IGNORE_MEDIA = "ignore_media_playback"
+    private const val KEY_IGNORE_SYS_NOISE = "ignore_system_status_noise"
     private const val KEY_BIOMETRIC_LOCK = "enable_biometric_lock"
     private const val KEY_ONLINE_RULE_SYNC = "enable_online_rule_sync"
     private const val KEY_RULE_SYNC_URL = "rule_sync_url"
@@ -68,9 +78,14 @@ object EchoFeatureConfig {
                 enableImageCapture = prefs.getBoolean(KEY_IMAGE_CAPTURE, true),
                 enableOtpExtract = prefs.getBoolean(KEY_OTP_EXTRACT, true),
                 enablePickupExtract = prefs.getBoolean(KEY_PICKUP_EXTRACT, true),
+                enableBillExtract = prefs.getBoolean(KEY_BILL_EXTRACT, true),
+                enableVoiceReadout = prefs.getBoolean(KEY_VOICE_READOUT, false),
+                voiceReadoutHeadsetOnly = prefs.getBoolean(KEY_VOICE_HEADSET_ONLY, true),
                 enableAutoCopyOtp = prefs.getBoolean(KEY_AUTO_COPY_OTP, false),
                 enableAutoDismissOtp = prefs.getBoolean(KEY_AUTO_DISMISS_OTP, false),
                 enableSafetyGuard = prefs.getBoolean(KEY_SAFETY_GUARD, true),
+                ignoreMediaPlayback = prefs.getBoolean(KEY_IGNORE_MEDIA, true),
+                ignoreSystemStatusNoise = prefs.getBoolean(KEY_IGNORE_SYS_NOISE, true),
                 enableBiometricLock = prefs.getBoolean(KEY_BIOMETRIC_LOCK, false),
                 enableOnlineRuleSync = prefs.getBoolean(KEY_ONLINE_RULE_SYNC, false),
                 ruleSyncUrl = prefs.getString(KEY_RULE_SYNC_URL, "") ?: "",
@@ -103,9 +118,14 @@ object EchoFeatureConfig {
             .putBoolean(KEY_IMAGE_CAPTURE, next.enableImageCapture)
             .putBoolean(KEY_OTP_EXTRACT, next.enableOtpExtract)
             .putBoolean(KEY_PICKUP_EXTRACT, next.enablePickupExtract)
+            .putBoolean(KEY_BILL_EXTRACT, next.enableBillExtract)
+            .putBoolean(KEY_VOICE_READOUT, next.enableVoiceReadout)
+            .putBoolean(KEY_VOICE_HEADSET_ONLY, next.voiceReadoutHeadsetOnly)
             .putBoolean(KEY_AUTO_COPY_OTP, next.enableAutoCopyOtp)
             .putBoolean(KEY_AUTO_DISMISS_OTP, next.enableAutoDismissOtp)
             .putBoolean(KEY_SAFETY_GUARD, next.enableSafetyGuard)
+            .putBoolean(KEY_IGNORE_MEDIA, next.ignoreMediaPlayback)
+            .putBoolean(KEY_IGNORE_SYS_NOISE, next.ignoreSystemStatusNoise)
             .putBoolean(KEY_BIOMETRIC_LOCK, next.enableBiometricLock)
             .putBoolean(KEY_ONLINE_RULE_SYNC, next.enableOnlineRuleSync)
             .putString(KEY_RULE_SYNC_URL, next.ruleSyncUrl)

@@ -12,7 +12,7 @@ enum class AppCategory(val code: String, val label: String) {
     SOCIAL("SOCIAL", "社交"),
     FINANCE("FINANCE", "金融"),
     SHOPPING("SHOPPING", "购物出行"),
-    SYSTEM("SYSTEM", "系统截屏"),
+    SYSTEM("SYSTEM", "系统"),
     TOOLS("TOOLS", "效率工具"),
     NEWS("NEWS", "资讯影音"),
     OTHER("OTHER", "其他");

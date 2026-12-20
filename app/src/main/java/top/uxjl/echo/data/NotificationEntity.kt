@@ -29,5 +29,7 @@ data class NotificationEntity(
     val wasFiltered: Boolean = false,
     val matchedRuleName: String? = null,
     val pickupCode: String? = null,
-    val isPickedUp: Boolean = false
+    val isPickedUp: Boolean = false,
+    val billAmountCents: Long? = null,
+    val billType: String? = null
 )

@@ -34,6 +34,11 @@ object EchoBackupManager {
                     put("enableImageCapture", f.enableImageCapture)
                     put("enableOtpExtract", f.enableOtpExtract)
                     put("enablePickupExtract", f.enablePickupExtract)
+                    put("enableBillExtract", f.enableBillExtract)
+                    put("enableVoiceReadout", f.enableVoiceReadout)
+                    put("voiceReadoutHeadsetOnly", f.voiceReadoutHeadsetOnly)
+                    put("ignoreMediaPlayback", f.ignoreMediaPlayback)
+                    put("ignoreSystemStatusNoise", f.ignoreSystemStatusNoise)
                     put("enableAutoCopyOtp", f.enableAutoCopyOtp)
                     put("enableAutoDismissOtp", f.enableAutoDismissOtp)
                     put("enableSafetyGuard", f.enableSafetyGuard)
@@ -81,6 +86,8 @@ object EchoBackupManager {
                             put("otpCode", n.otpCode ?: JSONObject.NULL)
                             put("pickupCode", n.pickupCode ?: JSONObject.NULL)
                             put("isPickedUp", n.isPickedUp)
+                            put("billAmountCents", n.billAmountCents ?: JSONObject.NULL)
+                            put("billType", n.billType ?: JSONObject.NULL)
                             put("timestamp", n.timestamp)
                             put("isStarred", n.isStarred)
                             put("isClipboard", n.isClipboard)
@@ -128,6 +135,11 @@ object EchoBackupManager {
                         enableImageCapture = fj.optBoolean("enableImageCapture", cur.enableImageCapture),
                         enableOtpExtract = fj.optBoolean("enableOtpExtract", cur.enableOtpExtract),
                         enablePickupExtract = fj.optBoolean("enablePickupExtract", cur.enablePickupExtract),
+                        enableBillExtract = fj.optBoolean("enableBillExtract", cur.enableBillExtract),
+                        enableVoiceReadout = fj.optBoolean("enableVoiceReadout", cur.enableVoiceReadout),
+                        voiceReadoutHeadsetOnly = fj.optBoolean("voiceReadoutHeadsetOnly", cur.voiceReadoutHeadsetOnly),
+                        ignoreMediaPlayback = fj.optBoolean("ignoreMediaPlayback", cur.ignoreMediaPlayback),
+                        ignoreSystemStatusNoise = fj.optBoolean("ignoreSystemStatusNoise", cur.ignoreSystemStatusNoise),
                         enableAutoCopyOtp = fj.optBoolean("enableAutoCopyOtp", cur.enableAutoCopyOtp),
                         enableAutoDismissOtp = fj.optBoolean("enableAutoDismissOtp", cur.enableAutoDismissOtp),
                         enableSafetyGuard = fj.optBoolean("enableSafetyGuard", cur.enableSafetyGuard),
@@ -208,6 +220,8 @@ object EchoBackupManager {
                             otpCode = if (o.isNull("otpCode")) null else o.optString("otpCode").ifBlank { null },
                             pickupCode = if (o.isNull("pickupCode")) null else o.optString("pickupCode").ifBlank { null },
                             isPickedUp = o.optBoolean("isPickedUp", false),
+                            billAmountCents = if (o.isNull("billAmountCents")) null else o.optLong("billAmountCents"),
+                            billType = if (o.isNull("billType")) null else o.optString("billType").ifBlank { null },
                             timestamp = ts,
                             isStarred = o.optBoolean("isStarred", false),
                             isClipboard = o.optBoolean("isClipboard", false),
