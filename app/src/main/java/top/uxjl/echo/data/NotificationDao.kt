@@ -27,8 +27,14 @@ interface NotificationDao {
     @Query("DELETE FROM notifications WHERE id = :id")
     suspend fun deleteById(id: Long)
 
-    @Query("DELETE FROM notifications WHERE isStarred = 0 AND timestamp < :cutoffMs")
-    suspend fun purgeOlderThan(cutoffMs: Long)
+    @Query("SELECT imagePath FROM notifications WHERE isStarred = 0 AND otpCode IS NULL AND timestamp < :cutoffMs AND imagePath IS NOT NULL")
+    suspend fun getExpiredImagePaths(cutoffMs: Long): List<String>
+
+    @Query("DELETE FROM notifications WHERE isStarred = 0 AND otpCode IS NULL AND timestamp < :cutoffMs")
+    suspend fun purgeOlderThan(cutoffMs: Long): Int
+
+    @Query("UPDATE notifications SET imagePath = NULL WHERE imagePath IS NOT NULL")
+    suspend fun clearAllImagePaths()
 
     // Muted app rules
     @Query("SELECT * FROM muted_apps ORDER BY createdAt DESC")

@@ -5,6 +5,11 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
@@ -65,7 +70,11 @@ fun RulesCenterSheet(
     onImportJson: (String, (Int, String?) -> Unit) -> Unit,
     onSyncRulesOnline: (String, (Boolean, String) -> Unit) -> Unit,
     onSyncDictOnline: (String, (Boolean, String) -> Unit) -> Unit,
-    onTestWebhook: (String, String, Boolean, (Boolean, String) -> Unit) -> Unit
+    onTestWebhook: (String, String, Boolean, (Boolean, String) -> Unit) -> Unit,
+    onRunRetentionCleanup: (Int, (String) -> Unit) -> Unit,
+    onGetMediaCacheBytes: () -> Long,
+    onClearMediaCache: ((Int) -> Unit) -> Unit,
+    onExportCsv: (Uri, (Boolean, String) -> Unit) -> Unit
 ) {
     val tokens = LocalUxjlTokens.current
     val context = LocalContext.current
@@ -85,6 +94,12 @@ fun RulesCenterSheet(
     var draftWebhookMethod by remember(state.flags.webhookMethod) { mutableStateOf(state.flags.webhookMethod) }
     var draftWebhookOnlyOtp by remember(state.flags.webhookOnlyOtp) { mutableStateOf(state.flags.webhookOnlyOtp) }
     var syncing by remember { mutableStateOf(false) }
+    var mediaCacheBytes by remember { mutableStateOf(onGetMediaCacheBytes()) }
+    val csvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if (uri != null) {
+            onExportCsv(uri) { _, msg -> Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() }
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -130,6 +145,10 @@ fun RulesCenterSheet(
             TabPill("过滤规则 (${state.rules.count { it.enabled }})", activeTab == 1) { activeTab = 1 }
             TabPill("噪音统计", activeTab == 2) { activeTab = 2 }
             TabPill("国产ROM保活", activeTab == 3) { activeTab = 3 }
+            TabPill("数据与导出", activeTab == 4) {
+                mediaCacheBytes = onGetMediaCacheBytes()
+                activeTab = 4
+            }
         }
 
         Column(
@@ -647,6 +666,117 @@ fun RulesCenterSheet(
                                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
                                 )
                             }
+                        }
+                    }
+                }
+
+                4 -> {
+                    Surface(
+                        color = tokens.bgSubtle,
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(0.5.dp, tokens.borderHairline)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text("自动过期清理周期", color = tokens.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            Text("已标星通知与验证码将永久豁免，不会被自动清理。", color = tokens.textMuted, fontSize = 12.sp)
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                listOf(0 to "永久保留", 7 to "7 天", 30 to "30 天", 90 to "90 天").forEach { (days, label) ->
+                                    val active = state.flags.retentionDays == days
+                                    Surface(
+                                        onClick = {
+                                            onRunRetentionCleanup(days) { msg ->
+                                                mediaCacheBytes = onGetMediaCacheBytes()
+                                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                            }
+                                        },
+                                        color = if (active) tokens.textPrimary else tokens.bgSurface,
+                                        shape = CircleShape,
+                                        border = BorderStroke(0.5.dp, tokens.borderHairline)
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            color = if (active) tokens.bgSurface else tokens.textSecondary,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Surface(
+                        color = tokens.bgSubtle,
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(0.5.dp, tokens.borderHairline)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text("本地图片缩略图缓存", color = tokens.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                val sizeLabel = if (mediaCacheBytes < 1024 * 1024) {
+                                    String.format(Locale.getDefault(), "%.1f KB", mediaCacheBytes / 1024.0)
+                                } else {
+                                    String.format(Locale.getDefault(), "%.2f MB", mediaCacheBytes / (1024.0 * 1024.0))
+                                }
+                                Text("当前占用 $sizeLabel", color = tokens.textMuted, fontSize = 12.sp)
+                            }
+                            SmallActionPill("清理图片缓存", tokens.bgSurface, tokens.textPrimary) {
+                                onClearMediaCache { removed ->
+                                    mediaCacheBytes = onGetMediaCacheBytes()
+                                    Toast.makeText(context, "已清理 $removed 张本地图片缓存", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        }
+                    }
+
+                    Surface(
+                        color = tokens.bgSubtle,
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(0.5.dp, tokens.borderHairline)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text("零权限导出历史记录 (CSV)", color = tokens.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            Text("带 UTF-8 BOM 编码，Excel / WPS 直接打开不乱码，支持留存账单、取件码与聊天记录。", color = tokens.textMuted, fontSize = 12.sp, lineHeight = 17.sp)
+                            SmallActionPill("导出全部 ${state.allItems.size} 条为 CSV", tokens.accent, Color.White) {
+                                val stamp = SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(Date())
+                                csvLauncher.launch("echo-history-$stamp.csv")
+                            }
+                        }
+                    }
+
+                    Surface(
+                        color = tokens.bgSubtle,
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(0.5.dp, tokens.borderHairline)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text("下拉快捷开关磁贴已就绪", color = tokens.textPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                            Text("在手机系统下拉控制中心点击「编辑」，即可添加「Echo 降噪」磁贴，一键切换主动降噪 / 纯记录模式。", color = tokens.textMuted, fontSize = 12.sp, lineHeight = 17.sp)
                         }
                     }
                 }

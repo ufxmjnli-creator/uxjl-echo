@@ -22,7 +22,8 @@ data class EchoFeatureFlags(
     val enableWebhook: Boolean = false,
     val webhookUrl: String = "",
     val webhookMethod: String = "POST",
-    val webhookOnlyOtp: Boolean = false
+    val webhookOnlyOtp: Boolean = false,
+    val retentionDays: Int = 0
 )
 
 object EchoFeatureConfig {
@@ -44,6 +45,7 @@ object EchoFeatureConfig {
     private const val KEY_WEBHOOK_URL = "webhook_url"
     private const val KEY_WEBHOOK_METHOD = "webhook_method"
     private const val KEY_WEBHOOK_ONLY_OTP = "webhook_only_otp"
+    private const val KEY_RETENTION_DAYS = "retention_days"
 
     private val _flags = MutableStateFlow(EchoFeatureFlags())
     val flags: StateFlow<EchoFeatureFlags> = _flags.asStateFlow()
@@ -73,7 +75,8 @@ object EchoFeatureConfig {
                 enableWebhook = prefs.getBoolean(KEY_WEBHOOK, false),
                 webhookUrl = prefs.getString(KEY_WEBHOOK_URL, "") ?: "",
                 webhookMethod = prefs.getString(KEY_WEBHOOK_METHOD, "POST") ?: "POST",
-                webhookOnlyOtp = prefs.getBoolean(KEY_WEBHOOK_ONLY_OTP, false)
+                webhookOnlyOtp = prefs.getBoolean(KEY_WEBHOOK_ONLY_OTP, false),
+                retentionDays = prefs.getInt(KEY_RETENTION_DAYS, 0)
             )
             initialized = true
         }
@@ -107,6 +110,7 @@ object EchoFeatureConfig {
             .putString(KEY_WEBHOOK_URL, next.webhookUrl)
             .putString(KEY_WEBHOOK_METHOD, next.webhookMethod)
             .putBoolean(KEY_WEBHOOK_ONLY_OTP, next.webhookOnlyOtp)
+            .putInt(KEY_RETENTION_DAYS, next.retentionDays)
             .apply()
     }
 }

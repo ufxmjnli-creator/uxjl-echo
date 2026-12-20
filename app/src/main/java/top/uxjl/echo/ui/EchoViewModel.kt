@@ -1,6 +1,7 @@
 package top.uxjl.echo.ui
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
@@ -22,9 +23,10 @@ import top.uxjl.echo.util.NotificationMediaStore
 import top.uxjl.echo.util.PendingIntentCache
 import top.uxjl.echo.util.OnlineRuleUpdater
 import top.uxjl.echo.util.PresetRules
+import top.uxjl.echo.util.CsvExporter
 import top.uxjl.echo.util.WebhookDispatcher
 
-enum class NavView { ALL, OTP, MEDIA, FILTERED, CLIPBOARD, STARRED }
+enum class NavView { ALL, THREADS, OTP, MEDIA, FILTERED, CLIPBOARD, STARRED }
 
 private data class FilterCriteria(
     val view: NavView,
@@ -40,9 +42,21 @@ data class AppNoiseStat(
     val filteredCount: Int
 )
 
+data class NotificationThread(
+    val key: String,
+    val packageName: String,
+    val appName: String,
+    val title: String,
+    val category: String,
+    val latestItem: NotificationEntity,
+    val count: Int,
+    val items: List<NotificationEntity>
+)
+
 data class UiState(
     val allItems: List<NotificationEntity> = emptyList(),
     val filteredItems: List<NotificationEntity> = emptyList(),
+    val threads: List<NotificationThread> = emptyList(),
     val mutedApps: List<MutedAppEntity> = emptyList(),
     val rules: List<FilterRuleEntity> = emptyList(),
     val noiseStats: List<AppNoiseStat> = emptyList(),
@@ -66,6 +80,10 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             if (dao.countRules() == 0) {
                 dao.insertRules(PresetRules.defaults())
+            }
+            val days = EchoFeatureConfig.current(application).retentionDays
+            if (days > 0) {
+                purgeExpiredInternal(days)
             }
         }
     }
@@ -91,6 +109,7 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
         val filtered = items.filter { item ->
             val matchView = when (criteria.view) {
                 NavView.ALL -> true
+                NavView.THREADS -> !item.isClipboard
                 NavView.OTP -> item.otpCode != null
                 NavView.MEDIA -> item.imagePath != null
                 NavView.FILTERED -> item.wasFiltered
@@ -123,9 +142,35 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
             .sortedByDescending { it.totalCount }
             .take(10)
 
+        val threads = items
+            .filter { !it.isClipboard }
+            .filter { item ->
+                q.isEmpty() ||
+                    item.title.lowercase().contains(q) ||
+                    item.content.lowercase().contains(q) ||
+                    item.appName.lowercase().contains(q)
+            }
+            .groupBy { "${it.packageName}::${it.title.trim()}" }
+            .map { (key, list) ->
+                val chrono = list.sortedBy { it.timestamp }
+                val latest = chrono.last()
+                NotificationThread(
+                    key = key,
+                    packageName = latest.packageName,
+                    appName = latest.appName,
+                    title = latest.title,
+                    category = latest.category,
+                    latestItem = latest,
+                    count = chrono.size,
+                    items = chrono
+                )
+            }
+            .sortedByDescending { it.latestItem.timestamp }
+
         UiState(
             allItems = items,
             filteredItems = filtered,
+            threads = threads,
             mutedApps = mutedApps,
             rules = rules,
             noiseStats = stats,
@@ -320,6 +365,46 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
                     category = AppCategory.TOOLS.code
                 )
             )
+        }
+    }
+
+    private suspend fun purgeExpiredInternal(days: Int): Int {
+        val cutoff = System.currentTimeMillis() - days * 86_400_000L
+        val expiredImages = dao.getExpiredImagePaths(cutoff)
+        expiredImages.forEach { path ->
+            NotificationMediaStore.deleteFile(getApplication(), path)
+        }
+        return dao.purgeOlderThan(cutoff)
+    }
+
+    fun runRetentionCleanup(days: Int, onDone: (String) -> Unit) {
+        updateFeatureFlags { it.copy(retentionDays = days) }
+        if (days <= 0) {
+            onDone("已设为永久保留")
+            return
+        }
+        viewModelScope.launch {
+            val removed = purgeExpiredInternal(days)
+            onDone("已清理 $days 天前非标星/非验证码记录：$removed 条")
+        }
+    }
+
+    fun getMediaCacheBytes(): Long {
+        return NotificationMediaStore.totalCacheBytes(getApplication())
+    }
+
+    fun clearMediaCache(onDone: (Int) -> Unit) {
+        viewModelScope.launch {
+            val count = NotificationMediaStore.clearAllCache(getApplication())
+            dao.clearAllImagePaths()
+            onDone(count)
+        }
+    }
+
+    fun exportCsvToUri(uri: Uri, onDone: (Boolean, String) -> Unit) {
+        viewModelScope.launch {
+            val res = CsvExporter.exportToUri(getApplication(), uri, uiState.value.allItems)
+            onDone(res.first, res.second)
         }
     }
 }

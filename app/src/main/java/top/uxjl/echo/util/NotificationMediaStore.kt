@@ -58,6 +58,23 @@ object NotificationMediaStore {
         }
     }
 
+
+    fun totalCacheBytes(context: Context): Long {
+        val dir = File(context.filesDir, MEDIA_DIR)
+        if (!dir.exists() || !dir.isDirectory) return 0L
+        return dir.listFiles()?.sumOf { if (it.isFile) it.length() else 0L } ?: 0L
+    }
+
+    fun clearAllCache(context: Context): Int {
+        val dir = File(context.filesDir, MEDIA_DIR)
+        if (!dir.exists() || !dir.isDirectory) return 0
+        var removed = 0
+        dir.listFiles()?.forEach { f ->
+            if (f.isFile && f.delete()) removed++
+        }
+        return removed
+    }
+
     fun decodeSampledBitmap(file: File, maxEdge: Int): Bitmap? {
         return try {
             val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }

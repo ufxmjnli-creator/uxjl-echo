@@ -107,6 +107,7 @@ fun MainScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val isExpanded = widthSizeClass == WindowWidthSizeClass.Expanded
     var activeDetailItem by remember { mutableStateOf<NotificationEntity?>(null) }
+    var activeThreadKey by remember { mutableStateOf<String?>(null) }
     var previewImagePath by remember { mutableStateOf<String?>(null) }
     var showMutedSheet by remember { mutableStateOf(false) }
     var showRulesSheet by remember { mutableStateOf(false) }
@@ -158,6 +159,8 @@ fun MainScreen(
                     hasListenerPermission = hasListenerPermission,
                     viewModel = viewModel,
                     onOpenDetail = { activeDetailItem = it },
+                onOpenThread = { activeThreadKey = it.key },
+                    onOpenThread = { activeThreadKey = it.key },
                     onDirectJump = handleJump,
                     onOpenImage = { previewImagePath = it },
                     onOpenMutedSheet = { showMutedSheet = true },
@@ -194,9 +197,16 @@ fun MainScreen(
             contentColor = tokens.textPrimary,
             shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
         ) {
+            val detailThreadKey = "${detail.packageName}::${detail.title.trim()}"
+            val detailThreadCount = state.threads.firstOrNull { it.key == detailThreadKey }?.count ?: 0
             NotificationDetailSheet(
                 item = detail,
                 isMuted = isMuted,
+                threadCount = detailThreadCount,
+                onOpenThread = {
+                    activeDetailItem = null
+                    activeThreadKey = detailThreadKey
+                },
                 onDismiss = { activeDetailItem = null },
                 onDirectJump = {
                     handleJump(detail)
@@ -220,6 +230,27 @@ fun MainScreen(
                     viewModel.deleteItem(detail)
                     activeDetailItem = null
                 }
+            )
+        }
+    }
+
+    val selectedThread = activeThreadKey?.let { key -> state.threads.firstOrNull { it.key == key } }
+    if (selectedThread != null) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { activeThreadKey = null },
+            sheetState = sheetState,
+            containerColor = tokens.bgSurface,
+            contentColor = tokens.textPrimary,
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+        ) {
+            ThreadConversationSheet(
+                thread = selectedThread,
+                onDirectJump = {
+                    handleJump(selectedThread.latestItem)
+                    activeThreadKey = null
+                },
+                onOpenImage = { path -> previewImagePath = path }
             )
         }
     }
@@ -261,7 +292,11 @@ fun MainScreen(
                 onImportJson = viewModel::importRulesFromJson,
                 onSyncRulesOnline = viewModel::syncRulesOnline,
                 onSyncDictOnline = viewModel::syncDictOnline,
-                onTestWebhook = viewModel::testWebhook
+                onTestWebhook = viewModel::testWebhook,
+                onRunRetentionCleanup = viewModel::runRetentionCleanup,
+                onGetMediaCacheBytes = viewModel::getMediaCacheBytes,
+                onClearMediaCache = viewModel::clearMediaCache,
+                onExportCsv = viewModel::exportCsvToUri
             )
         }
     }
@@ -480,6 +515,8 @@ private fun MutedAppsSheet(
 private fun NotificationDetailSheet(
     item: NotificationEntity,
     isMuted: Boolean,
+    threadCount: Int,
+    onOpenThread: () -> Unit,
     onDismiss: () -> Unit,
     onDirectJump: () -> Unit,
     onOpenImage: (String) -> Unit,
@@ -557,6 +594,26 @@ private fun NotificationDetailSheet(
                     tint = tokens.textMuted,
                     modifier = Modifier.size(18.dp)
                 )
+            }
+        }
+
+        if (!item.isClipboard && threadCount >= 2) {
+            Surface(
+                onClick = onOpenThread,
+                color = tokens.accentSoft,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("无痕查看同会话上下文（防撤回连贯视图）", color = tokens.accent, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
+                    Text("共 $threadCount 条 ›", color = tokens.accent, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                }
             }
         }
 
@@ -813,6 +870,11 @@ private fun SidebarPane(
                     onSelectView(NavView.ALL)
                 }
             }
+            item(key = "nav_threads") {
+                SidebarNavItem("会话聚合", state.threads.size, state.view == NavView.THREADS) {
+                    onSelectView(NavView.THREADS)
+                }
+            }
             item(key = "nav_otp") {
                 SidebarNavItem("验证码", state.allItems.count { it.otpCode != null }, state.view == NavView.OTP) {
                     onSelectView(NavView.OTP)
@@ -929,6 +991,7 @@ private fun FeedPane(
     hasListenerPermission: Boolean,
     viewModel: EchoViewModel,
     onOpenDetail: (NotificationEntity) -> Unit,
+    onOpenThread: (NotificationThread) -> Unit,
     onDirectJump: (NotificationEntity) -> Unit,
     onOpenImage: (String) -> Unit,
     onOpenMutedSheet: () -> Unit,
@@ -1043,6 +1106,9 @@ private fun FeedPane(
                     FilterChipPill("全部", state.view == NavView.ALL && state.selectedCategory == null && state.selectedPackage == null) {
                         viewModel.selectView(NavView.ALL)
                     }
+                    FilterChipPill("会话", state.view == NavView.THREADS) {
+                        viewModel.selectView(NavView.THREADS)
+                    }
                     FilterChipPill("验证码", state.view == NavView.OTP) {
                         viewModel.selectView(NavView.OTP)
                     }
@@ -1132,7 +1198,29 @@ private fun FeedPane(
                 }
             }
 
-            if (state.filteredItems.isEmpty()) {
+            if (state.view == NavView.THREADS) {
+                if (state.threads.isEmpty()) {
+                    item(key = "empty_threads") {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 48.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text("暂无会话聚合记录", color = tokens.textSecondary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text("同一联系人或群聊的多条通知将自动归拢于此", color = tokens.textMuted, fontSize = 12.5.sp)
+                        }
+                    }
+                } else {
+                    items(state.threads, key = { "thread_${it.key}" }) { thread ->
+                        ThreadSummaryCard(
+                            thread = thread,
+                            onClick = { onOpenThread(thread) }
+                        )
+                    }
+                }
+            } else if (state.filteredItems.isEmpty()) {
                 item(key = "empty") {
                     Column(
                         modifier = Modifier
@@ -1451,4 +1539,185 @@ private fun NotificationCard(
 private fun copyToClipboard(context: Context, text: String) {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
     cm.setPrimaryClip(ClipData.newPlainText("Echo", text))
+}
+
+
+@Composable
+private fun ThreadSummaryCard(
+    thread: NotificationThread,
+    onClick: () -> Unit
+) {
+    val tokens = LocalUxjlTokens.current
+    val timeStr = remember(thread.latestItem.timestamp) {
+        SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(thread.latestItem.timestamp))
+    }
+    Surface(
+        onClick = onClick,
+        color = tokens.bgSurface,
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(0.5.dp, tokens.borderHairline)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            AppIconBadge(packageName = thread.packageName, appName = thread.appName, sizeDp = 36)
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = thread.title,
+                        color = tokens.textPrimary,
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(text = timeStr, color = tokens.textMuted, fontSize = 11.5.sp)
+                }
+                Text(
+                    text = thread.latestItem.content,
+                    color = tokens.textSecondary,
+                    fontSize = 13.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(text = thread.appName, color = tokens.textMuted, fontSize = 11.5.sp)
+                    Surface(color = tokens.accentSoft, shape = CircleShape) {
+                        Text(
+                            text = "${thread.count} 条消息",
+                            color = tokens.accent,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThreadConversationSheet(
+    thread: NotificationThread,
+    onDirectJump: () -> Unit,
+    onOpenImage: (String) -> Unit
+) {
+    val tokens = LocalUxjlTokens.current
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val timeFmt = remember { SimpleDateFormat("MM-dd HH:mm:ss", Locale.getDefault()) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 18.dp, vertical = 8.dp)
+            .padding(bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            AppIconBadge(packageName = thread.packageName, appName = thread.appName, sizeDp = 36)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = thread.title,
+                    color = tokens.textPrimary,
+                    fontSize = 16.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "${thread.appName} · 共 ${thread.count} 条无痕留档",
+                    color = tokens.textMuted,
+                    fontSize = 12.sp
+                )
+            }
+            Surface(onClick = onDirectJump, color = tokens.accent, shape = CircleShape) {
+                Text(
+                    text = "打开原对话",
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                )
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 460.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            thread.items.forEach { msg ->
+                Surface(
+                    color = tokens.bgSubtle,
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(0.5.dp, tokens.borderHairline),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable {
+                            copyToClipboard(context, msg.content)
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            Toast.makeText(context, "已复制该条内容", Toast.LENGTH_SHORT).show()
+                        }
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 13.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = timeFmt.format(Date(msg.timestamp)),
+                                color = tokens.textMuted,
+                                fontSize = 11.sp
+                            )
+                            if (msg.wasFiltered) {
+                                Text("已降噪", color = tokens.amber, fontSize = 10.5.sp, fontWeight = FontWeight.Medium)
+                            }
+                        }
+                        if (msg.imagePath != null) {
+                            NotificationThumbnail(
+                                relativePath = msg.imagePath,
+                                maxHeightDp = 160,
+                                onClick = { onOpenImage(msg.imagePath) }
+                            )
+                        }
+                        Text(
+                            text = msg.content.ifEmpty { "(无正文)" },
+                            color = tokens.textPrimary,
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
