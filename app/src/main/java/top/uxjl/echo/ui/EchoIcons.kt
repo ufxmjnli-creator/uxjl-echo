@@ -442,20 +442,4 @@ object EchoIcons {
             }
         }.build()
     }
-
-    val Close: ImageVector by lazy {
-        ImageVector.Builder("Close", 24.dp, 24.dp, 24f, 24f).apply {
-            path(
-                stroke = SolidColor(Color.Black),
-                strokeLineWidth = 1.9f,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round
-            ) {
-                moveTo(6f, 6f)
-                lineTo(18f, 18f)
-                moveTo(18f, 6f)
-                lineTo(6f, 18f)
-            }
-        }.build()
-    }
 }
