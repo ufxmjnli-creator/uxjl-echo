@@ -30,6 +30,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.tappableElement
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -239,6 +242,20 @@ fun MainScreen(
                     modifier = Modifier.fillMaxSize()
                 )
             }
+        }
+
+        // Adaptive 3-button navigation protection strip:
+        // Gesture pill (tappableElement.bottom == 0dp) stays 100% transparent;
+        // 3-button nav (tappableElement.bottom > 0dp) gets a unified-canvas translucent backdrop so icons stay crisp.
+        val tappableBottom = WindowInsets.tappableElement.asPaddingValues().calculateBottomPadding()
+        if (tappableBottom > 0.dp) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(tappableBottom)
+                    .background(tokens.bgCanvas.copy(alpha = 0.92f))
+            )
         }
     }
 
@@ -1385,7 +1402,7 @@ private fun FeedPane(
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             if (!hasListenerPermission) {
@@ -2197,11 +2214,11 @@ private fun LargeScreenAppDirectoryPane(
         state.allItems.firstOrNull { !it.isClipboard }
     }
 
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Column(
         modifier = modifier
             .background(tokens.bgCanvas)
-            .padding(start = 16.dp, end = 6.dp, top = 12.dp)
-            .navigationBarsPadding(),
+            .padding(start = 16.dp, end = 6.dp, top = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(
@@ -2326,7 +2343,7 @@ private fun LargeScreenAppDirectoryPane(
         LazyColumn(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(top = 2.dp, bottom = 20.dp)
+            contentPadding = PaddingValues(top = 2.dp, bottom = navBottom + 20.dp)
         ) {
             item(key = "__all_apps__") {
                 val selected = selectedAppPkg == null
@@ -2494,11 +2511,11 @@ private fun LargeScreenContentFeedPane(
     }
     val isAppMuted = selectedAppPkg != null && state.mutedApps.any { it.packageName == selectedAppPkg }
 
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Column(
         modifier = modifier
             .background(tokens.bgCanvas)
-            .padding(start = 8.dp, end = 16.dp, top = 12.dp)
-            .navigationBarsPadding(),
+            .padding(start = 8.dp, end = 16.dp, top = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         // Context header for selected app or global feed
@@ -2585,15 +2602,14 @@ private fun LargeScreenContentFeedPane(
             LazyColumn(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(top = 2.dp, bottom = 24.dp)
+                contentPadding = PaddingValues(top = 2.dp, bottom = navBottom + 24.dp)
             ) {
                 if (state.view == NavView.THREADS) {
                     items(visibleThreads, key = { it.key }) { thread ->
                         ThreadSummaryCard(
                             thread = thread,
                             isSelected = false,
-                            onClick = { onOpenThread(thread) },
-                            onDirectJump = { onDirectJump(thread.latestItem) }
+                            onClick = { onOpenThread(thread) }
                         )
                     }
                 } else {
@@ -2612,6 +2628,45 @@ private fun LargeScreenContentFeedPane(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BillSummaryCard(summary: BillSummary) {
+    val tokens = LocalUxjlTokens.current
+    Surface(
+        color = tokens.bgSurface,
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(0.5.dp, tokens.borderHairline),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("今日支出 / 收入", color = tokens.textMuted, fontSize = 11.5.sp)
+                Text(
+                    text = "-¥${BillExtractor.formatYuan(summary.todayExpenseCents)}  +¥${BillExtractor.formatYuan(summary.todayIncomeCents)}",
+                    color = tokens.textPrimary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("本月支出 / 收入", color = tokens.textMuted, fontSize = 11.5.sp)
+                Text(
+                    text = "-¥${BillExtractor.formatYuan(summary.monthExpenseCents)}  +¥${BillExtractor.formatYuan(summary.monthIncomeCents)}",
+                    color = tokens.accent,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace
+                )
             }
         }
     }
