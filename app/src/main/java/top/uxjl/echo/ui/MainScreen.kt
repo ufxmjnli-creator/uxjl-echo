@@ -103,6 +103,8 @@ import top.uxjl.echo.util.PendingIntentCache
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 
 private val iconCache = mutableMapOf<String, ImageBitmap?>()
 
