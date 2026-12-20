@@ -24,9 +24,12 @@ import top.uxjl.echo.util.PendingIntentCache
 import top.uxjl.echo.util.OnlineRuleUpdater
 import top.uxjl.echo.util.PresetRules
 import top.uxjl.echo.util.CsvExporter
+import top.uxjl.echo.util.EchoBackupManager
+import top.uxjl.echo.util.NotificationActionCache
+import top.uxjl.echo.widget.EchoWidgetProvider
 import top.uxjl.echo.util.WebhookDispatcher
 
-enum class NavView { ALL, THREADS, OTP, MEDIA, FILTERED, CLIPBOARD, STARRED }
+enum class NavView { ALL, THREADS, OTP, PICKUP, MEDIA, FILTERED, CLIPBOARD, STARRED }
 
 private data class FilterCriteria(
     val view: NavView,
@@ -106,11 +109,12 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
     ) { items, mutedApps, rules, flags, criteria ->
         val q = criteria.query.trim().lowercase()
         val effectiveCategory = if (flags.enableAutoCategorize) criteria.selectedCategory else null
-        val filtered = items.filter { item ->
+        val rawFiltered = items.filter { item ->
             val matchView = when (criteria.view) {
                 NavView.ALL -> true
                 NavView.THREADS -> !item.isClipboard
                 NavView.OTP -> item.otpCode != null
+                NavView.PICKUP -> !item.pickupCode.isNullOrBlank()
                 NavView.MEDIA -> item.imagePath != null
                 NavView.FILTERED -> item.wasFiltered
                 NavView.CLIPBOARD -> item.isClipboard
@@ -124,8 +128,14 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
                 item.title.lowercase().contains(q) ||
                 item.content.lowercase().contains(q) ||
                 item.appName.lowercase().contains(q) ||
-                (item.otpCode?.contains(q) == true)
+                (item.otpCode?.contains(q) == true) ||
+                (item.pickupCode?.lowercase()?.contains(q) == true)
             matchView && matchCategory && matchPkg && matchQuery
+        }
+        val filtered = if (criteria.view == NavView.PICKUP) {
+            rawFiltered.sortedWith(compareBy<NotificationEntity> { it.isPickedUp }.thenByDescending { it.timestamp })
+        } else {
+            rawFiltered
         }
 
         val stats = items
@@ -218,6 +228,7 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             dao.deleteById(item.id)
             PendingIntentCache.remove(item.id)
+            NotificationActionCache.remove(item.id)
             NotificationMediaStore.deleteFile(getApplication(), item.imagePath)
         }
     }
@@ -404,6 +415,29 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
     fun exportCsvToUri(uri: Uri, onDone: (Boolean, String) -> Unit) {
         viewModelScope.launch {
             val res = CsvExporter.exportToUri(getApplication(), uri, uiState.value.allItems)
+            onDone(res.first, res.second)
+        }
+    }
+
+    fun togglePickedUp(item: NotificationEntity) {
+        viewModelScope.launch {
+            dao.setPickedUp(item.id, !item.isPickedUp)
+            EchoWidgetProvider.requestUpdate(getApplication())
+        }
+    }
+
+    fun exportBackupToUri(uri: Uri, onDone: (Boolean, String) -> Unit) {
+        viewModelScope.launch {
+            val s = uiState.value
+            val res = EchoBackupManager.exportBackup(getApplication(), uri, s.allItems, s.rules, s.mutedApps)
+            onDone(res.first, res.second)
+        }
+    }
+
+    fun importBackupFromUri(uri: Uri, onDone: (Boolean, String) -> Unit) {
+        viewModelScope.launch {
+            val res = EchoBackupManager.importBackup(getApplication(), uri, dao, uiState.value.rules)
+            EchoWidgetProvider.requestUpdate(getApplication())
             onDone(res.first, res.second)
         }
     }

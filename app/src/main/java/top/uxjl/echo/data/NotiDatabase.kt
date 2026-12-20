@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [NotificationEntity::class, MutedAppEntity::class, FilterRuleEntity::class],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class NotiDatabase : RoomDatabase() {
@@ -59,6 +59,14 @@ abstract class NotiDatabase : RoomDatabase() {
             }
         }
 
+
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE notifications ADD COLUMN pickupCode TEXT")
+                db.execSQL("ALTER TABLE notifications ADD COLUMN isPickedUp INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         fun getInstance(context: Context): NotiDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -66,7 +74,7 @@ abstract class NotiDatabase : RoomDatabase() {
                     NotiDatabase::class.java,
                     "uxjl_echo.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .fallbackToDestructiveMigration()
                     .build()
                     .also { INSTANCE = it }

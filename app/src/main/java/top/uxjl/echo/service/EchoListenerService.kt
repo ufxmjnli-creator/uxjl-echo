@@ -23,7 +23,10 @@ import top.uxjl.echo.util.AlertDispatcher
 import top.uxjl.echo.util.AppCategorizer
 import top.uxjl.echo.util.AppCategory
 import top.uxjl.echo.util.NotificationMediaStore
+import top.uxjl.echo.util.NotificationActionCache
 import top.uxjl.echo.util.OtpExtractor
+import top.uxjl.echo.util.PickupCodeExtractor
+import top.uxjl.echo.widget.EchoWidgetProvider
 import top.uxjl.echo.util.PendingIntentCache
 import top.uxjl.echo.util.PresetRules
 import top.uxjl.echo.util.RuleEngine
@@ -57,6 +60,7 @@ class EchoListenerService : NotificationListenerService() {
         val sbnKey = statusBarNoti.key
         val appName = resolveAppName(pkg)
         val otp = if (featureFlags.enableOtpExtract) OtpExtractor.extract(title, content) else null
+        val pickupCode = if (featureFlags.enablePickupExtract) PickupCodeExtractor.extract(title, content) else null
         val category = if (featureFlags.enableAutoCategorize) {
             AppCategorizer.resolve(applicationContext, pkg, appName, title, content)
         } else {
@@ -80,6 +84,7 @@ class EchoListenerService : NotificationListenerService() {
                     title = title,
                     content = content,
                     otpCode = otp,
+                    pickupCode = pickupCode,
                     nowMs = now,
                     enableSafetyGuard = featureFlags.enableSafetyGuard
                 )
@@ -138,6 +143,8 @@ class EchoListenerService : NotificationListenerService() {
             if (featureFlags.enableDirectJump) {
                 PendingIntentCache.put(insertedId, contentIntent)
             }
+            NotificationActionCache.putFromNotification(insertedId, notification)
+            EchoWidgetProvider.requestUpdate(applicationContext)
 
             // Feature: Auto-copy OTP to clipboard
             if (otp != null && featureFlags.enableAutoCopyOtp) {

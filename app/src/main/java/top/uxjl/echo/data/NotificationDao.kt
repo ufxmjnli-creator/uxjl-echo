@@ -24,6 +24,15 @@ interface NotificationDao {
     @Query("UPDATE notifications SET isStarred = :starred WHERE id = :id")
     suspend fun setStarred(id: Long, starred: Boolean)
 
+    @Query("UPDATE notifications SET isPickedUp = :pickedUp WHERE id = :id")
+    suspend fun setPickedUp(id: Long, pickedUp: Boolean)
+
+    @Query("SELECT * FROM notifications WHERE isClipboard = 0 ORDER BY timestamp DESC LIMIT :limit")
+    suspend fun getRecentForWidget(limit: Int): List<NotificationEntity>
+
+    @Query("SELECT COUNT(*) FROM notifications WHERE packageName = :pkg AND title = :title AND timestamp = :ts")
+    suspend fun countExactNotification(pkg: String, title: String, ts: Long): Int
+
     @Query("DELETE FROM notifications WHERE id = :id")
     suspend fun deleteById(id: Long)
 

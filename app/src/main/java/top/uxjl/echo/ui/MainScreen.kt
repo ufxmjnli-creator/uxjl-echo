@@ -85,7 +85,9 @@ import kotlinx.coroutines.withContext
 import top.uxjl.echo.data.MutedAppEntity
 import top.uxjl.echo.data.NotificationEntity
 import top.uxjl.echo.ui.theme.LocalUxjlTokens
+import top.uxjl.echo.util.AlertDispatcher
 import top.uxjl.echo.util.AppCategory
+import top.uxjl.echo.util.NotificationActionCache
 import top.uxjl.echo.util.JumpOutcome
 import top.uxjl.echo.util.NotificationMediaStore
 import top.uxjl.echo.util.PendingIntentCache
@@ -296,7 +298,9 @@ fun MainScreen(
                 onRunRetentionCleanup = viewModel::runRetentionCleanup,
                 onGetMediaCacheBytes = viewModel::getMediaCacheBytes,
                 onClearMediaCache = viewModel::clearMediaCache,
-                onExportCsv = viewModel::exportCsvToUri
+                onExportCsv = viewModel::exportCsvToUri,
+                onExportBackup = viewModel::exportBackupToUri,
+                onImportBackup = viewModel::importBackupFromUri
             )
         }
     }
@@ -522,6 +526,7 @@ private fun NotificationDetailSheet(
     onOpenImage: (String) -> Unit,
     onToggleMute: () -> Unit,
     onToggleStar: () -> Unit,
+    onTogglePickedUp: () -> Unit,
     onDelete: () -> Unit
 ) {
     val tokens = LocalUxjlTokens.current
@@ -672,6 +677,121 @@ private fun NotificationDetailSheet(
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace
                     )
+                }
+            }
+        }
+
+        val cachedActions = remember(item.id) { NotificationActionCache.get(item.id) }
+        val replyAction = remember(cachedActions) { cachedActions.firstOrNull { it.remoteInput != null } }
+        val buttonActions = remember(cachedActions) { cachedActions.filter { it.remoteInput == null } }
+        var replyDraft by remember(item.id) { mutableStateOf("") }
+
+        if (replyAction != null) {
+            Surface(
+                color = tokens.bgSubtle,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(0.5.dp, tokens.borderHairline),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(modifier = Modifier.weight(1f)) {
+                        if (replyDraft.isEmpty()) {
+                            Text("直接快捷回复（无需打开原应用）…", color = tokens.textMuted, fontSize = 13.sp)
+                        }
+                        BasicTextField(
+                            value = replyDraft,
+                            onValueChange = { replyDraft = it },
+                            singleLine = true,
+                            textStyle = TextStyle(color = tokens.textPrimary, fontSize = 13.5.sp),
+                            cursorBrush = SolidColor(tokens.accent),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    Surface(
+                        onClick = {
+                            if (replyDraft.isNotBlank()) {
+                                val ok = NotificationActionCache.sendReply(context, replyAction, replyDraft)
+                                if (ok) {
+                                    Toast.makeText(context, "快捷回复已发送", Toast.LENGTH_SHORT).show()
+                                    replyDraft = ""
+                                } else {
+                                    Toast.makeText(context, "快捷回复通道已过期，请直接打开原对话", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        },
+                        color = tokens.accent,
+                        shape = CircleShape
+                    ) {
+                        Text(
+                            text = "发送",
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        if (buttonActions.isNotEmpty() || !item.isClipboard) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                buttonActions.forEach { act ->
+                    Surface(
+                        onClick = {
+                            val ok = NotificationActionCache.triggerAction(act)
+                            Toast.makeText(
+                                context,
+                                if (ok) "已执行：${act.title}" else "原通知动作已过期",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        },
+                        color = tokens.bgSubtle,
+                        shape = CircleShape,
+                        border = BorderStroke(0.5.dp, tokens.borderHairline)
+                    ) {
+                        Text(
+                            text = act.title,
+                            color = tokens.textPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+                if (!item.isClipboard) {
+                    Surface(
+                        onClick = {
+                            val ok = AlertDispatcher.restoreToShade(context, item)
+                            Toast.makeText(
+                                context,
+                                if (ok) "已重新挂回系统通知栏" else "请先在系统设置中开启 Echo 通知权限",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        },
+                        color = tokens.bgSubtle,
+                        shape = CircleShape,
+                        border = BorderStroke(0.5.dp, tokens.borderHairline)
+                    ) {
+                        Text(
+                            text = "挂回通知栏",
+                            color = tokens.textPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
                 }
             }
         }
@@ -878,6 +998,11 @@ private fun SidebarPane(
             item(key = "nav_otp") {
                 SidebarNavItem("验证码", state.allItems.count { it.otpCode != null }, state.view == NavView.OTP) {
                     onSelectView(NavView.OTP)
+                }
+            }
+            item(key = "nav_pickup") {
+                SidebarNavItem("取件码", state.allItems.count { !it.pickupCode.isNullOrBlank() && !it.isPickedUp }, state.view == NavView.PICKUP) {
+                    onSelectView(NavView.PICKUP)
                 }
             }
             item(key = "nav_media") {
@@ -1112,6 +1237,9 @@ private fun FeedPane(
                     FilterChipPill("验证码", state.view == NavView.OTP) {
                         viewModel.selectView(NavView.OTP)
                     }
+                    FilterChipPill("取件码", state.view == NavView.PICKUP) {
+                        viewModel.selectView(NavView.PICKUP)
+                    }
                     FilterChipPill("图片", state.view == NavView.MEDIA) {
                         viewModel.selectView(NavView.MEDIA)
                     }
@@ -1242,6 +1370,7 @@ private fun FeedPane(
                         onDirectJump = { onDirectJump(item) },
                         onOpenImage = { path -> onOpenImage(path) },
                         onToggleStar = { viewModel.toggleStar(item) },
+                        onTogglePickedUp = { viewModel.togglePickedUp(item) },
                         onDelete = { viewModel.deleteItem(item) }
                     )
                 }
@@ -1474,6 +1603,51 @@ private fun NotificationCard(
                     onClick = { onOpenImage(item.imagePath) },
                     modifier = Modifier.padding(start = 40.dp)
                 )
+            }
+
+            if (!item.pickupCode.isNullOrBlank()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 40.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        color = if (item.isPickedUp) tokens.bgSubtle else tokens.amberSoft,
+                        shape = CircleShape,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable {
+                                copyToClipboard(context, item.pickupCode)
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                Toast.makeText(context, "已复制取件码: ${item.pickupCode}", Toast.LENGTH_SHORT).show()
+                            }
+                    ) {
+                        Text(
+                            text = "取件码 ${item.pickupCode}",
+                            color = if (item.isPickedUp) tokens.textMuted else tokens.amber,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                    Surface(
+                        onClick = onTogglePickedUp,
+                        color = if (item.isPickedUp) tokens.greenSoft else tokens.bgSubtle,
+                        shape = CircleShape,
+                        border = BorderStroke(0.5.dp, tokens.borderHairline)
+                    ) {
+                        Text(
+                            text = if (item.isPickedUp) "✓ 已取件" else "标记已取",
+                            color = if (item.isPickedUp) tokens.green else tokens.textSecondary,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                        )
+                    }
+                }
             }
 
             Row(

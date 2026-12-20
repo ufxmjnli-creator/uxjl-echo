@@ -74,7 +74,9 @@ fun RulesCenterSheet(
     onRunRetentionCleanup: (Int, (String) -> Unit) -> Unit,
     onGetMediaCacheBytes: () -> Long,
     onClearMediaCache: ((Int) -> Unit) -> Unit,
-    onExportCsv: (Uri, (Boolean, String) -> Unit) -> Unit
+    onExportCsv: (Uri, (Boolean, String) -> Unit) -> Unit,
+    onExportBackup: (Uri, (Boolean, String) -> Unit) -> Unit,
+    onImportBackup: (Uri, (Boolean, String) -> Unit) -> Unit
 ) {
     val tokens = LocalUxjlTokens.current
     val context = LocalContext.current
@@ -98,6 +100,16 @@ fun RulesCenterSheet(
     val csvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if (uri != null) {
             onExportCsv(uri) { _, msg -> Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() }
+        }
+    }
+    val backupExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) {
+            onExportBackup(uri) { _, msg -> Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() }
+        }
+    }
+    val backupImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            onImportBackup(uri) { _, msg -> Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() }
         }
     }
 
@@ -202,6 +214,12 @@ fun RulesCenterSheet(
                         subtitle = "自动提取 4~8 位短信/应用验证码并在卡片上提供一键复制",
                         checked = f.enableOtpExtract,
                         onCheckedChange = { v -> onUpdateFlags { it.copy(enableOtpExtract = v) } }
+                    )
+                    FeatureToggleRow(
+                        title = "快递取件码专享提取",
+                        subtitle = "自动提取菜鸟/丰巢/兔喜/顺丰等取件码，支持一键复制与标记已取件",
+                        checked = f.enablePickupExtract,
+                        onCheckedChange = { v -> onUpdateFlags { it.copy(enablePickupExtract = v) } }
                     )
                     FeatureToggleRow(
                         title = "验证码自动静默复制（默认关闭）",
@@ -773,9 +791,34 @@ fun RulesCenterSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text("全量换机备份与恢复 (.json)", color = tokens.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            Text("一键打包历史通知、自定义规则、屏蔽名单与全部开关配置，换手机零权限无损迁移。", color = tokens.textMuted, fontSize = 12.sp, lineHeight = 17.sp)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                SmallActionPill("导出全量备份", tokens.accent, Color.White) {
+                                    val stamp = SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(Date())
+                                    backupExportLauncher.launch("echo-backup-$stamp.json")
+                                }
+                                SmallActionPill("从备份恢复", tokens.bgSurface, tokens.textPrimary) {
+                                    backupImportLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                                }
+                            }
+                        }
+                    }
+
+                    Surface(
+                        color = tokens.bgSubtle,
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(0.5.dp, tokens.borderHairline)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Text("下拉快捷开关磁贴已就绪", color = tokens.textPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                            Text("下拉磁贴 & 桌面小组件已就绪", color = tokens.textPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
                             Text("在手机系统下拉控制中心点击「编辑」，即可添加「Echo 降噪」磁贴，一键切换主动降噪 / 纯记录模式。", color = tokens.textMuted, fontSize = 12.sp, lineHeight = 17.sp)
                         }
                     }

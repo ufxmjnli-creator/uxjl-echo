@@ -27,5 +27,7 @@ data class NotificationEntity(
     val category: String = "OTHER",
     val imagePath: String? = null,
     val wasFiltered: Boolean = false,
-    val matchedRuleName: String? = null
+    val matchedRuleName: String? = null,
+    val pickupCode: String? = null,
+    val isPickedUp: Boolean = false
 )

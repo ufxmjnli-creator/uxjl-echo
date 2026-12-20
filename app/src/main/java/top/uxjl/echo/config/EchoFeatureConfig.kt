@@ -12,6 +12,7 @@ data class EchoFeatureFlags(
     val tapCardToOpenApp: Boolean = true,
     val enableImageCapture: Boolean = true,
     val enableOtpExtract: Boolean = true,
+    val enablePickupExtract: Boolean = true,
     val enableAutoCopyOtp: Boolean = false,
     val enableAutoDismissOtp: Boolean = false,
     val enableSafetyGuard: Boolean = true,
@@ -34,6 +35,7 @@ object EchoFeatureConfig {
     private const val KEY_TAP_CARD_TO_OPEN_APP = "tap_card_to_open_app"
     private const val KEY_IMAGE_CAPTURE = "enable_image_capture"
     private const val KEY_OTP_EXTRACT = "enable_otp_extract"
+    private const val KEY_PICKUP_EXTRACT = "enable_pickup_extract"
     private const val KEY_AUTO_COPY_OTP = "enable_auto_copy_otp"
     private const val KEY_AUTO_DISMISS_OTP = "enable_auto_dismiss_otp"
     private const val KEY_SAFETY_GUARD = "enable_safety_guard"
@@ -65,6 +67,7 @@ object EchoFeatureConfig {
                 tapCardToOpenApp = prefs.getBoolean(KEY_TAP_CARD_TO_OPEN_APP, true),
                 enableImageCapture = prefs.getBoolean(KEY_IMAGE_CAPTURE, true),
                 enableOtpExtract = prefs.getBoolean(KEY_OTP_EXTRACT, true),
+                enablePickupExtract = prefs.getBoolean(KEY_PICKUP_EXTRACT, true),
                 enableAutoCopyOtp = prefs.getBoolean(KEY_AUTO_COPY_OTP, false),
                 enableAutoDismissOtp = prefs.getBoolean(KEY_AUTO_DISMISS_OTP, false),
                 enableSafetyGuard = prefs.getBoolean(KEY_SAFETY_GUARD, true),
@@ -99,6 +102,7 @@ object EchoFeatureConfig {
             .putBoolean(KEY_TAP_CARD_TO_OPEN_APP, next.tapCardToOpenApp)
             .putBoolean(KEY_IMAGE_CAPTURE, next.enableImageCapture)
             .putBoolean(KEY_OTP_EXTRACT, next.enableOtpExtract)
+            .putBoolean(KEY_PICKUP_EXTRACT, next.enablePickupExtract)
             .putBoolean(KEY_AUTO_COPY_OTP, next.enableAutoCopyOtp)
             .putBoolean(KEY_AUTO_DISMISS_OTP, next.enableAutoDismissOtp)
             .putBoolean(KEY_SAFETY_GUARD, next.enableSafetyGuard)

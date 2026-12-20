@@ -14,10 +14,12 @@ import android.os.VibratorManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import top.uxjl.echo.MainActivity
+import top.uxjl.echo.data.NotificationEntity
 
 object AlertDispatcher {
     private const val CHANNEL_PRIORITY = "echo_priority_alert"
     private const val CHANNEL_MASK = "echo_privacy_mask"
+    private const val CHANNEL_RESTORED = "echo_restored"
 
     private fun ensureChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -53,6 +55,17 @@ object AlertDispatcher {
                 description = "命中隐私脱敏规则时替换展示的通用安全提示"
             }
             nm.createNotificationChannel(maskChannel)
+        }
+
+        if (nm.getNotificationChannel(CHANNEL_RESTORED) == null) {
+            val restoredChannel = NotificationChannel(
+                CHANNEL_RESTORED,
+                "Echo 还原通知",
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = "从 Echo 手动重新挂回系统通知栏的待办/历史通知"
+            }
+            nm.createNotificationChannel(restoredChannel)
         }
     }
 
@@ -125,6 +138,40 @@ object AlertDispatcher {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
             nm.notify(300000 + (notificationId % 50000).toInt(), builder.build())
         } catch (_: Throwable) {
+        }
+    }
+
+
+    fun restoreToShade(context: Context, item: NotificationEntity): Boolean {
+        return try {
+            ensureChannels(context)
+            if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
+            val cachedPi = PendingIntentCache.get(item.id)
+            val targetPi = cachedPi ?: run {
+                val launch = context.packageManager.getLaunchIntentForPackage(item.packageName)
+                    ?: Intent(context, MainActivity::class.java)
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                PendingIntent.getActivity(
+                    context,
+                    (item.id and 0x7FFFFFFFL).toInt(),
+                    launch,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+            }
+            val builder = NotificationCompat.Builder(context, CHANNEL_RESTORED)
+                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setContentTitle("${item.appName} · ${item.title}")
+                .setContentText(item.content.ifBlank { "(无正文)" })
+                .setStyle(NotificationCompat.BigTextStyle().bigText(item.content.ifBlank { "(无正文)" }))
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .setAutoCancel(true)
+                .setContentIntent(targetPi)
+
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return false
+            nm.notify(400000 + (item.id % 50000).toInt(), builder.build())
+            true
+        } catch (_: Throwable) {
+            false
         }
     }
 
