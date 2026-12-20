@@ -22,6 +22,7 @@ import top.uxjl.echo.util.NotificationMediaStore
 import top.uxjl.echo.util.PendingIntentCache
 import top.uxjl.echo.util.OnlineRuleUpdater
 import top.uxjl.echo.util.PresetRules
+import top.uxjl.echo.util.WebhookDispatcher
 
 enum class NavView { ALL, OTP, MEDIA, FILTERED, CLIPBOARD, STARRED }
 
@@ -199,7 +200,8 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
         packageFilter: String,
         pattern: String,
         action: String,
-        cooldownSec: Int
+        cooldownSec: Int,
+        activeTimeRange: String = ""
     ) {
         val cleanName = name.trim()
         if (cleanName.isEmpty()) return
@@ -213,9 +215,34 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
                     isRegex = true,
                     action = action.ifBlank { RuleAction.DISMISS_ARCHIVE },
                     cooldownSec = cooldownSec.coerceAtLeast(0),
-                    isPreset = false
+                    isPreset = false,
+                    activeTimeRange = activeTimeRange.trim()
                 )
             )
+        }
+    }
+
+    fun testWebhook(url: String, method: String, onlyOtp: Boolean, onDone: (Boolean, String) -> Unit) {
+        updateFeatureFlags {
+            it.copy(
+                webhookUrl = url.trim(),
+                webhookMethod = method,
+                webhookOnlyOtp = onlyOtp
+            )
+        }
+        viewModelScope.launch {
+            val res = WebhookDispatcher.dispatch(
+                rawUrl = url,
+                method = method,
+                appName = "Echo 回声",
+                packageName = "top.uxjl.echo",
+                title = "Webhook 测试通知",
+                content = "你的验证码是 849201，这是一条来自 Echo v1.6.0 的转发测试。",
+                otpCode = "849201",
+                category = AppCategory.TOOLS.code,
+                timestamp = System.currentTimeMillis()
+            )
+            onDone(res.ok, res.message)
         }
     }
 

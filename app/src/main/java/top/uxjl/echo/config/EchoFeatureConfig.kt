@@ -9,12 +9,20 @@ data class EchoFeatureFlags(
     val enableActiveRules: Boolean = true,
     val enableAutoCategorize: Boolean = true,
     val enableDirectJump: Boolean = true,
+    val tapCardToOpenApp: Boolean = true,
     val enableImageCapture: Boolean = true,
     val enableOtpExtract: Boolean = true,
+    val enableAutoCopyOtp: Boolean = false,
+    val enableAutoDismissOtp: Boolean = false,
     val enableSafetyGuard: Boolean = true,
+    val enableBiometricLock: Boolean = false,
     val enableOnlineRuleSync: Boolean = false,
     val ruleSyncUrl: String = "",
-    val dictSyncUrl: String = ""
+    val dictSyncUrl: String = "",
+    val enableWebhook: Boolean = false,
+    val webhookUrl: String = "",
+    val webhookMethod: String = "POST",
+    val webhookOnlyOtp: Boolean = false
 )
 
 object EchoFeatureConfig {
@@ -22,12 +30,20 @@ object EchoFeatureConfig {
     private const val KEY_ACTIVE_RULES = "enable_active_rules"
     private const val KEY_AUTO_CATEGORIZE = "enable_auto_categorize"
     private const val KEY_DIRECT_JUMP = "enable_direct_jump"
+    private const val KEY_TAP_CARD_TO_OPEN_APP = "tap_card_to_open_app"
     private const val KEY_IMAGE_CAPTURE = "enable_image_capture"
     private const val KEY_OTP_EXTRACT = "enable_otp_extract"
+    private const val KEY_AUTO_COPY_OTP = "enable_auto_copy_otp"
+    private const val KEY_AUTO_DISMISS_OTP = "enable_auto_dismiss_otp"
     private const val KEY_SAFETY_GUARD = "enable_safety_guard"
+    private const val KEY_BIOMETRIC_LOCK = "enable_biometric_lock"
     private const val KEY_ONLINE_RULE_SYNC = "enable_online_rule_sync"
     private const val KEY_RULE_SYNC_URL = "rule_sync_url"
     private const val KEY_DICT_SYNC_URL = "dict_sync_url"
+    private const val KEY_WEBHOOK = "enable_webhook"
+    private const val KEY_WEBHOOK_URL = "webhook_url"
+    private const val KEY_WEBHOOK_METHOD = "webhook_method"
+    private const val KEY_WEBHOOK_ONLY_OTP = "webhook_only_otp"
 
     private val _flags = MutableStateFlow(EchoFeatureFlags())
     val flags: StateFlow<EchoFeatureFlags> = _flags.asStateFlow()
@@ -44,12 +60,20 @@ object EchoFeatureConfig {
                 enableActiveRules = prefs.getBoolean(KEY_ACTIVE_RULES, true),
                 enableAutoCategorize = prefs.getBoolean(KEY_AUTO_CATEGORIZE, true),
                 enableDirectJump = prefs.getBoolean(KEY_DIRECT_JUMP, true),
+                tapCardToOpenApp = prefs.getBoolean(KEY_TAP_CARD_TO_OPEN_APP, true),
                 enableImageCapture = prefs.getBoolean(KEY_IMAGE_CAPTURE, true),
                 enableOtpExtract = prefs.getBoolean(KEY_OTP_EXTRACT, true),
+                enableAutoCopyOtp = prefs.getBoolean(KEY_AUTO_COPY_OTP, false),
+                enableAutoDismissOtp = prefs.getBoolean(KEY_AUTO_DISMISS_OTP, false),
                 enableSafetyGuard = prefs.getBoolean(KEY_SAFETY_GUARD, true),
+                enableBiometricLock = prefs.getBoolean(KEY_BIOMETRIC_LOCK, false),
                 enableOnlineRuleSync = prefs.getBoolean(KEY_ONLINE_RULE_SYNC, false),
                 ruleSyncUrl = prefs.getString(KEY_RULE_SYNC_URL, "") ?: "",
-                dictSyncUrl = prefs.getString(KEY_DICT_SYNC_URL, "") ?: ""
+                dictSyncUrl = prefs.getString(KEY_DICT_SYNC_URL, "") ?: "",
+                enableWebhook = prefs.getBoolean(KEY_WEBHOOK, false),
+                webhookUrl = prefs.getString(KEY_WEBHOOK_URL, "") ?: "",
+                webhookMethod = prefs.getString(KEY_WEBHOOK_METHOD, "POST") ?: "POST",
+                webhookOnlyOtp = prefs.getBoolean(KEY_WEBHOOK_ONLY_OTP, false)
             )
             initialized = true
         }
@@ -69,12 +93,20 @@ object EchoFeatureConfig {
             .putBoolean(KEY_ACTIVE_RULES, next.enableActiveRules)
             .putBoolean(KEY_AUTO_CATEGORIZE, next.enableAutoCategorize)
             .putBoolean(KEY_DIRECT_JUMP, next.enableDirectJump)
+            .putBoolean(KEY_TAP_CARD_TO_OPEN_APP, next.tapCardToOpenApp)
             .putBoolean(KEY_IMAGE_CAPTURE, next.enableImageCapture)
             .putBoolean(KEY_OTP_EXTRACT, next.enableOtpExtract)
+            .putBoolean(KEY_AUTO_COPY_OTP, next.enableAutoCopyOtp)
+            .putBoolean(KEY_AUTO_DISMISS_OTP, next.enableAutoDismissOtp)
             .putBoolean(KEY_SAFETY_GUARD, next.enableSafetyGuard)
+            .putBoolean(KEY_BIOMETRIC_LOCK, next.enableBiometricLock)
             .putBoolean(KEY_ONLINE_RULE_SYNC, next.enableOnlineRuleSync)
             .putString(KEY_RULE_SYNC_URL, next.ruleSyncUrl)
             .putString(KEY_DICT_SYNC_URL, next.dictSyncUrl)
+            .putBoolean(KEY_WEBHOOK, next.enableWebhook)
+            .putString(KEY_WEBHOOK_URL, next.webhookUrl)
+            .putString(KEY_WEBHOOK_METHOD, next.webhookMethod)
+            .putBoolean(KEY_WEBHOOK_ONLY_OTP, next.webhookOnlyOtp)
             .apply()
     }
 }

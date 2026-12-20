@@ -4,6 +4,9 @@
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
     <!-- Strictly used only when user manually enables & triggers one-way HTTPS rule/dict sync -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Optional: used only when user creates Priority Alert or Privacy Mask rules -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <application
         android:name=".EchoApp"

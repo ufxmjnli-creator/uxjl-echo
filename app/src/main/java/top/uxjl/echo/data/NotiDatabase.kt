@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [NotificationEntity::class, MutedAppEntity::class, FilterRuleEntity::class],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class NotiDatabase : RoomDatabase() {
@@ -52,6 +52,13 @@ abstract class NotiDatabase : RoomDatabase() {
             }
         }
 
+
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE filter_rules ADD COLUMN activeTimeRange TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun getInstance(context: Context): NotiDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -59,7 +66,7 @@ abstract class NotiDatabase : RoomDatabase() {
                     NotiDatabase::class.java,
                     "uxjl_echo.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .fallbackToDestructiveMigration()
                     .build()
                     .also { INSTANCE = it }

@@ -199,4 +199,23 @@ object EchoIcons {
             }
         }.build()
     }
+
+    val MoreHoriz: ImageVector by lazy {
+        ImageVector.Builder("MoreHoriz", 24.dp, 24.dp, 24f, 24f).apply {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(6f, 12f)
+                moveToRelative(-1.6f, 0f)
+                arcToRelative(1.6f, 1.6f, 0f, true, true, 3.2f, 0f)
+                arcToRelative(1.6f, 1.6f, 0f, true, true, -3.2f, 0f)
+                moveTo(12f, 12f)
+                moveToRelative(-1.6f, 0f)
+                arcToRelative(1.6f, 1.6f, 0f, true, true, 3.2f, 0f)
+                arcToRelative(1.6f, 1.6f, 0f, true, true, -3.2f, 0f)
+                moveTo(18f, 12f)
+                moveToRelative(-1.6f, 0f)
+                arcToRelative(1.6f, 1.6f, 0f, true, true, 3.2f, 0f)
+                arcToRelative(1.6f, 1.6f, 0f, true, true, -3.2f, 0f)
+            }
+        }.build()
+    }
 }

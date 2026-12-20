@@ -13,7 +13,9 @@ import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -258,7 +260,8 @@ fun MainScreen(
                 onExportJson = viewModel::exportRulesJson,
                 onImportJson = viewModel::importRulesFromJson,
                 onSyncRulesOnline = viewModel::syncRulesOnline,
-                onSyncDictOnline = viewModel::syncDictOnline
+                onSyncDictOnline = viewModel::syncDictOnline,
+                onTestWebhook = viewModel::testWebhook
             )
         }
     }
@@ -423,7 +426,7 @@ private fun MutedAppsSheet(
         )
         if (mutedApps.isEmpty()) {
             Text(
-                text = "暂无屏蔽规则。点开任意通知卡片后可一键屏蔽对应应用。",
+                text = "暂无屏蔽规则。长按通知卡片或点「···」展开详情后可一键屏蔽对应应用。",
                 color = tokens.textMuted,
                 fontSize = 13.sp,
                 modifier = Modifier.padding(vertical = 12.dp)
@@ -1146,6 +1149,7 @@ private fun FeedPane(
                 items(state.filteredItems, key = { it.id }) { item ->
                     NotificationCard(
                         item = item,
+                        tapToOpenApp = state.flags.tapCardToOpenApp,
                         onOpenDetail = { onOpenDetail(item) },
                         onDirectJump = { onDirectJump(item) },
                         onOpenImage = { path -> onOpenImage(path) },
@@ -1210,9 +1214,11 @@ private fun PermissionBanner(onGrant: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun NotificationCard(
     item: NotificationEntity,
+    tapToOpenApp: Boolean,
     onOpenDetail: () -> Unit,
     onDirectJump: () -> Unit,
     onOpenImage: (String) -> Unit,
@@ -1237,11 +1243,26 @@ private fun NotificationCard(
         SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(item.timestamp))
     }
 
+    val cardShape = RoundedCornerShape(18.dp)
     Surface(
-        onClick = onOpenDetail,
         color = tokens.bgSurface,
-        shape = RoundedCornerShape(18.dp),
-        border = BorderStroke(0.5.dp, tokens.borderHairline)
+        shape = cardShape,
+        border = BorderStroke(0.5.dp, tokens.borderHairline),
+        modifier = Modifier
+            .clip(cardShape)
+            .combinedClickable(
+                onClick = {
+                    if (!item.isClipboard && tapToOpenApp) {
+                        onDirectJump()
+                    } else {
+                        onOpenDetail()
+                    }
+                },
+                onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onOpenDetail()
+                }
+            )
     ) {
         Column(
             modifier = Modifier
@@ -1287,13 +1308,24 @@ private fun NotificationCard(
                         modifier = Modifier.padding(end = 4.dp)
                     )
                     if (!item.isClipboard) {
-                        IconButton(onClick = onDirectJump, modifier = Modifier.size(30.dp)) {
-                            Icon(
-                                imageVector = EchoIcons.ExternalLink,
-                                contentDescription = if (hasDirect) "直达原对话" else "打开原应用",
-                                tint = if (hasDirect) tokens.accent else tokens.textMuted,
-                                modifier = Modifier.size(15.dp)
-                            )
+                        if (tapToOpenApp) {
+                            IconButton(onClick = onOpenDetail, modifier = Modifier.size(30.dp)) {
+                                Icon(
+                                    imageVector = EchoIcons.MoreHoriz,
+                                    contentDescription = "查看详情与规则",
+                                    tint = if (hasDirect) tokens.accent else tokens.textMuted,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        } else {
+                            IconButton(onClick = onDirectJump, modifier = Modifier.size(30.dp)) {
+                                Icon(
+                                    imageVector = EchoIcons.ExternalLink,
+                                    contentDescription = if (hasDirect) "直达原对话" else "打开原应用",
+                                    tint = if (hasDirect) tokens.accent else tokens.textMuted,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
                         }
                     }
                     IconButton(

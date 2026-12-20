@@ -1,10 +1,16 @@
 package top.uxjl.echo.service
 
 import android.app.Notification
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import android.widget.Toast
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -13,6 +19,7 @@ import kotlinx.coroutines.launch
 import top.uxjl.echo.EchoApp
 import top.uxjl.echo.config.EchoFeatureConfig
 import top.uxjl.echo.data.NotificationEntity
+import top.uxjl.echo.util.AlertDispatcher
 import top.uxjl.echo.util.AppCategorizer
 import top.uxjl.echo.util.AppCategory
 import top.uxjl.echo.util.NotificationMediaStore
@@ -21,10 +28,12 @@ import top.uxjl.echo.util.PendingIntentCache
 import top.uxjl.echo.util.PresetRules
 import top.uxjl.echo.util.RuleEngine
 import top.uxjl.echo.util.RuleEvaluation
+import top.uxjl.echo.util.WebhookDispatcher
 
 class EchoListenerService : NotificationListenerService() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         val statusBarNoti = sbn ?: return
@@ -78,7 +87,8 @@ class EchoListenerService : NotificationListenerService() {
                 RuleEvaluation()
             }
 
-            if (evaluation.shouldCancelFromShade) {
+            val autoDismissOtp = otp != null && featureFlags.enableAutoCopyOtp && featureFlags.enableAutoDismissOtp
+            if (evaluation.shouldCancelFromShade || autoDismissOtp) {
                 try {
                     cancelNotification(sbnKey)
                 } catch (_: Throwable) {
@@ -127,6 +137,54 @@ class EchoListenerService : NotificationListenerService() {
 
             if (featureFlags.enableDirectJump) {
                 PendingIntentCache.put(insertedId, contentIntent)
+            }
+
+            // Feature: Auto-copy OTP to clipboard
+            if (otp != null && featureFlags.enableAutoCopyOtp) {
+                mainHandler.post {
+                    try {
+                        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        cm?.setPrimaryClip(ClipData.newPlainText("Echo OTP", otp))
+                        Toast.makeText(applicationContext, "Echo 已复制验证码: $otp", Toast.LENGTH_SHORT).show()
+                    } catch (_: Throwable) {
+                    }
+                }
+            }
+
+            // Feature: Priority Alert / Privacy Mask
+            if (evaluation.shouldPriorityAlert) {
+                AlertDispatcher.triggerPriorityAlert(
+                    context = applicationContext,
+                    appName = appName,
+                    title = effectiveTitle,
+                    content = effectiveContent,
+                    notificationId = insertedId
+                )
+            } else if (evaluation.shouldPrivacyMask) {
+                AlertDispatcher.postMaskedNotification(
+                    context = applicationContext,
+                    appName = appName,
+                    notificationId = insertedId
+                )
+            }
+
+            // Feature: Opt-in HTTPS Webhook forwarding
+            if (featureFlags.enableWebhook &&
+                featureFlags.webhookUrl.startsWith("https://", ignoreCase = true) &&
+                (!evaluation.shouldCancelFromShade || evaluation.shouldPrivacyMask || otp != null) &&
+                (!featureFlags.webhookOnlyOtp || otp != null)
+            ) {
+                WebhookDispatcher.dispatch(
+                    rawUrl = featureFlags.webhookUrl,
+                    method = featureFlags.webhookMethod,
+                    appName = appName,
+                    packageName = pkg,
+                    title = effectiveTitle,
+                    content = effectiveContent,
+                    otpCode = otp,
+                    category = category.code,
+                    timestamp = now
+                )
             }
         }
     }

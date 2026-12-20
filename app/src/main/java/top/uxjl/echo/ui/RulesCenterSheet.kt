@@ -59,12 +59,13 @@ fun RulesCenterSheet(
     state: UiState,
     onUpdateFlags: ((EchoFeatureFlags) -> EchoFeatureFlags) -> Unit,
     onToggleRule: (FilterRuleEntity) -> Unit,
-    onAddRule: (name: String, packageFilter: String, pattern: String, action: String, cooldownSec: Int) -> Unit,
+    onAddRule: (name: String, packageFilter: String, pattern: String, action: String, cooldownSec: Int, activeTimeRange: String) -> Unit,
     onDeleteRule: (Long) -> Unit,
     onExportJson: () -> String,
     onImportJson: (String, (Int, String?) -> Unit) -> Unit,
     onSyncRulesOnline: (String, (Boolean, String) -> Unit) -> Unit,
-    onSyncDictOnline: (String, (Boolean, String) -> Unit) -> Unit
+    onSyncDictOnline: (String, (Boolean, String) -> Unit) -> Unit,
+    onTestWebhook: (String, String, Boolean, (Boolean, String) -> Unit) -> Unit
 ) {
     val tokens = LocalUxjlTokens.current
     val context = LocalContext.current
@@ -75,10 +76,14 @@ fun RulesCenterSheet(
     var draftName by remember { mutableStateOf("") }
     var draftScope by remember { mutableStateOf("*") }
     var draftPattern by remember { mutableStateOf("") }
+    var draftTimeRange by remember { mutableStateOf("") }
     var draftAction by remember { mutableStateOf(RuleAction.DISMISS_ARCHIVE) }
     var draftImportJson by remember { mutableStateOf("") }
     var draftRuleUrl by remember(state.flags.ruleSyncUrl) { mutableStateOf(state.flags.ruleSyncUrl) }
     var draftDictUrl by remember(state.flags.dictSyncUrl) { mutableStateOf(state.flags.dictSyncUrl) }
+    var draftWebhookUrl by remember(state.flags.webhookUrl) { mutableStateOf(state.flags.webhookUrl) }
+    var draftWebhookMethod by remember(state.flags.webhookMethod) { mutableStateOf(state.flags.webhookMethod) }
+    var draftWebhookOnlyOtp by remember(state.flags.webhookOnlyOtp) { mutableStateOf(state.flags.webhookOnlyOtp) }
     var syncing by remember { mutableStateOf(false) }
 
     Column(
@@ -156,6 +161,12 @@ fun RulesCenterSheet(
                         onCheckedChange = { v -> onUpdateFlags { it.copy(enableAutoCategorize = v) } }
                     )
                     FeatureToggleRow(
+                        title = "单击通知卡片直接打开应用",
+                        subtitle = "开启后单击卡片直达原对话/应用，长按卡片或点右侧「···」看全文与屏蔽；关闭后单击先展开详情",
+                        checked = f.tapCardToOpenApp,
+                        onCheckedChange = { v -> onUpdateFlags { it.copy(tapCardToOpenApp = v) } }
+                    )
+                    FeatureToggleRow(
                         title = "点击直达原对话（PendingIntent）",
                         subtitle = "内存缓存会话跳转令牌；关闭后不再缓存，仅支持打开原应用",
                         checked = f.enableDirectJump,
@@ -172,6 +183,30 @@ fun RulesCenterSheet(
                         subtitle = "自动提取 4~8 位短信/应用验证码并在卡片上提供一键复制",
                         checked = f.enableOtpExtract,
                         onCheckedChange = { v -> onUpdateFlags { it.copy(enableOtpExtract = v) } }
+                    )
+                    FeatureToggleRow(
+                        title = "验证码自动静默复制（默认关闭）",
+                        subtitle = "收到验证码时自动写入系统剪贴板，免手动点开复制",
+                        checked = f.enableAutoCopyOtp,
+                        onCheckedChange = { v -> onUpdateFlags { it.copy(enableAutoCopyOtp = v) } }
+                    )
+                    FeatureToggleRow(
+                        title = "自动复制后划掉原验证码通知（默认关闭）",
+                        subtitle = "配合自动复制使用，复制完成后顺手清理系统通知栏（Echo 内仍完整留档）",
+                        checked = f.enableAutoDismissOtp,
+                        onCheckedChange = { v -> onUpdateFlags { it.copy(enableAutoDismissOtp = v) } }
+                    )
+                    FeatureToggleRow(
+                        title = "指纹 / 面容隐私锁（默认关闭）",
+                        subtitle = "打开 Echo 或切回后台超过 30 秒需验证指纹/面容/锁屏密码",
+                        checked = f.enableBiometricLock,
+                        onCheckedChange = { v -> onUpdateFlags { it.copy(enableBiometricLock = v) } }
+                    )
+                    FeatureToggleRow(
+                        title = "Webhook 通知转发（默认关闭）",
+                        subtitle = "仅限 HTTPS；开启后可在「过滤规则」页配置 Bark / 飞书 / Telegram 转发，支持仅转发验证码",
+                        checked = f.enableWebhook,
+                        onCheckedChange = { v -> onUpdateFlags { it.copy(enableWebhook = v) } }
                     )
                     FeatureToggleRow(
                         title = "在线规则/字典单向拉取（默认关闭）",
@@ -222,6 +257,84 @@ fun RulesCenterSheet(
                             }
                         }
                     }
+                    if (state.flags.enableWebhook) {
+                        Surface(
+                            color = tokens.bgSubtle,
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(0.5.dp, tokens.borderHairline)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text("Webhook 转发（仅限 HTTPS · 支持 Bark / 飞书 / Telegram）", color = tokens.textPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                                CompactInput(draftWebhookUrl, { draftWebhookUrl = it }, "https://...（GET 支持 {title} {content} {app} {otp}）")
+                                Row(
+                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    listOf("POST" to "POST JSON", "GET" to "GET 模板").forEach { (m, label) ->
+                                        val selected = draftWebhookMethod == m
+                                        Surface(
+                                            onClick = {
+                                                draftWebhookMethod = m
+                                                onUpdateFlags { it.copy(webhookUrl = draftWebhookUrl.trim(), webhookMethod = m) }
+                                            },
+                                            color = if (selected) tokens.textPrimary else tokens.bgSurface,
+                                            shape = CircleShape,
+                                            border = BorderStroke(0.5.dp, tokens.borderHairline)
+                                        ) {
+                                            Text(
+                                                text = label,
+                                                color = if (selected) tokens.bgSurface else tokens.textSecondary,
+                                                fontSize = 11.5.sp,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                            )
+                                        }
+                                    }
+                                    Surface(
+                                        onClick = {
+                                            draftWebhookOnlyOtp = !draftWebhookOnlyOtp
+                                            onUpdateFlags { it.copy(webhookUrl = draftWebhookUrl.trim(), webhookOnlyOtp = draftWebhookOnlyOtp) }
+                                        },
+                                        color = if (draftWebhookOnlyOtp) tokens.accentSoft else tokens.bgSurface,
+                                        shape = CircleShape,
+                                        border = BorderStroke(0.5.dp, tokens.borderHairline)
+                                    ) {
+                                        Text(
+                                            text = if (draftWebhookOnlyOtp) "仅转发验证码：开" else "转发全部通知",
+                                            color = if (draftWebhookOnlyOtp) tokens.accent else tokens.textSecondary,
+                                            fontSize = 11.5.sp,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                        )
+                                    }
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    SmallActionPill("保存配置", tokens.bgSurface, tokens.textPrimary) {
+                                        onUpdateFlags {
+                                            it.copy(
+                                                webhookUrl = draftWebhookUrl.trim(),
+                                                webhookMethod = draftWebhookMethod,
+                                                webhookOnlyOtp = draftWebhookOnlyOtp
+                                            )
+                                        }
+                                        Toast.makeText(context, "Webhook 配置已保存", Toast.LENGTH_SHORT).show()
+                                    }
+                                    SmallActionPill(if (syncing) "发送中…" else "发送测试", tokens.accent, Color.White) {
+                                        if (!syncing) {
+                                            syncing = true
+                                            onTestWebhook(draftWebhookUrl, draftWebhookMethod, draftWebhookOnlyOtp) { _, msg ->
+                                                syncing = false
+                                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -258,11 +371,17 @@ fun RulesCenterSheet(
                                 CompactInput(draftName, { draftName = it }, "规则名称（如：屏蔽外卖优惠）")
                                 CompactInput(draftScope, { draftScope = it }, "范围：* 或 CAT:SHOPPING 或包名")
                                 CompactInput(draftPattern, { draftPattern = it }, "关键词或正则（如：满减|红包|立减）")
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                CompactInput(draftTimeRange, { draftTimeRange = it }, "生效时段（可选，如 22:00-08:00，留空全天）")
+                                Row(
+                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
                                     listOf(
                                         RuleAction.DISMISS_ARCHIVE to "划掉并归档",
                                         RuleAction.COOLDOWN to "90秒冷却",
-                                        RuleAction.STAR to "自动标星"
+                                        RuleAction.STAR to "自动标星",
+                                        RuleAction.PRIORITY_ALERT to "强提醒告警",
+                                        RuleAction.PRIVACY_MASK to "隐私脱敏"
                                     ).forEach { (act, label) ->
                                         val selected = draftAction == act
                                         Surface(
@@ -290,11 +409,13 @@ fun RulesCenterSheet(
                                                 draftScope,
                                                 draftPattern,
                                                 draftAction,
-                                                if (draftAction == RuleAction.COOLDOWN) 90 else 0
+                                                if (draftAction == RuleAction.COOLDOWN) 90 else 0,
+                                                draftTimeRange
                                             )
                                             draftName = ""
                                             draftScope = "*"
                                             draftPattern = ""
+                                            draftTimeRange = ""
                                             showAddForm = false
                                             Toast.makeText(context, "规则已保存并生效", Toast.LENGTH_SHORT).show()
                                         }
@@ -376,7 +497,10 @@ fun RulesCenterSheet(
                                         fontWeight = FontWeight.SemiBold
                                     )
                                     Text(
-                                        text = "${RuleAction.label(rule.action)} · 范围 ${rule.packageFilter}",
+                                        text = buildString {
+                                            append("${RuleAction.label(rule.action)} · 范围 ${rule.packageFilter}")
+                                            if (rule.activeTimeRange.isNotBlank()) append(" · 时段 ${rule.activeTimeRange}")
+                                        },
                                         color = tokens.accent,
                                         fontSize = 11.5.sp
                                     )
