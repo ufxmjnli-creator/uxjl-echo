@@ -314,8 +314,7 @@ class EchoListenerService : NotificationListenerService() {
                 }
                 if (sender.isNotEmpty()) "$sender: $body" else body
             }
-            if (formatted.isNotEmpty()) return formatted.joinToString("
-")
+            if (formatted.isNotEmpty()) return formatted.joinToString("\n")
         }
 
         // 2. BigTextStyle
@@ -326,8 +325,7 @@ class EchoListenerService : NotificationListenerService() {
         val lines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
             ?.mapNotNull { it?.toString()?.trim()?.takeIf { s -> s.isNotEmpty() } }
             .orEmpty()
-        if (lines.isNotEmpty()) return lines.joinToString("
-")
+        if (lines.isNotEmpty()) return lines.joinToString("\n")
 
         // 4. Standard EXTRA_TEXT
         val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
