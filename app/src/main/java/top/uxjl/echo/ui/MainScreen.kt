@@ -292,6 +292,7 @@ fun MainScreen(
                                         }
                                     },
                                     onToggleStar = { viewModel.toggleStar(detail) },
+                                    onTogglePickedUp = { viewModel.togglePickedUp(detail) },
                                     onDelete = {
                                         viewModel.deleteItem(detail)
                                         activeDetailItem = null
@@ -387,6 +388,10 @@ fun MainScreen(
                 onToggleStar = {
                     viewModel.toggleStar(detail)
                     activeDetailItem = detail.copy(isStarred = !detail.isStarred)
+                },
+                onTogglePickedUp = {
+                    viewModel.togglePickedUp(detail)
+                    activeDetailItem = detail.copy(isPickedUp = !detail.isPickedUp)
                 },
                 onDelete = {
                     viewModel.deleteItem(detail)
@@ -1671,6 +1676,7 @@ private fun NotificationCard(
     onDirectJump: () -> Unit,
     onOpenImage: (String) -> Unit,
     onToggleStar: () -> Unit,
+    onTogglePickedUp: () -> Unit,
     onDelete: () -> Unit
 ) {
     val tokens = LocalUxjlTokens.current
