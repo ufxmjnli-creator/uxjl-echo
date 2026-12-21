@@ -28,11 +28,23 @@ import androidx.compose.ui.unit.dp
 import top.uxjl.echo.R
 import kotlin.math.pow
 
+// Slender, warm literary serif inspired by Claude's Anthropic Serif (Newsreader 400/500/600)
 val EchoSerifFontFamily: FontFamily = FontFamily(
-    Font(R.font.source_serif_4_semibold, FontWeight.SemiBold),
-    Font(R.font.source_serif_4_bold, FontWeight.Bold)
+    Font(R.font.newsreader_regular, FontWeight.Normal),
+    Font(R.font.newsreader_medium, FontWeight.Medium),
+    Font(R.font.newsreader_semibold, FontWeight.SemiBold),
+    Font(R.font.newsreader_semibold, FontWeight.Bold)
 )
 
+// PingFang-inspired open-source Glow Sans SC subset strictly for fixed Chinese UI labels/headings
+val EchoUiZhFontFamily: FontFamily = FontFamily(
+    Font(R.font.glow_sans_medium, FontWeight.Normal),
+    Font(R.font.glow_sans_medium, FontWeight.Medium),
+    Font(R.font.glow_sans_bold, FontWeight.SemiBold),
+    Font(R.font.glow_sans_bold, FontWeight.Bold)
+)
+
+// Clean UI sans-serif with tabular digits (Inter 400/500/600/700)
 val EchoSansFontFamily: FontFamily = FontFamily(
     Font(R.font.inter_regular, FontWeight.Normal),
     Font(R.font.inter_medium, FontWeight.Medium),
@@ -85,15 +97,15 @@ data class UxjlTokens(
 )
 
 // Arc / Dia inspired "Morning Mist Luminous" palette:
-// Cool-air alabaster base + twin off-center pastel sky/lavender blooms + frosted milk-white surfaces
+// Cool-air alabaster base + twin off-center pastel sky/lavender blooms + crisp pure-white floating surfaces
 val LightUxjlTokens = UxjlTokens(
-    bgCanvas = Color(0xFFF7F8FC),
-    bgSurface = Color(0xEBFFFFFF),
+    bgCanvas = Color(0xFFF6F8FC),
+    bgSurface = Color(0xFFFFFFFF),
     bgSurfaceSolid = Color(0xFFFFFFFF),
-    bgSubtle = Color(0xCCEDF1F8),
-    borderHairline = Color(0x0E0F172A),
-    borderSpecularTop = Color(0xFAFFFFFF),
-    borderSpecularBottom = Color(0x120F172A),
+    bgSubtle = Color(0xFFEFF2F8),
+    borderHairline = Color(0x110F172A),
+    borderSpecularTop = Color(0xFFFFFFFF),
+    borderSpecularBottom = Color(0x140F172A),
     textPrimary = Color(0xFF151821),
     textSecondary = Color(0xFF535B6E),
     textMuted = Color(0xFF7D8597),
@@ -113,12 +125,12 @@ val LightUxjlTokens = UxjlTokens(
 // Cool Obsidian + subtle Aurora Twilight ambient bloom for Dark Mode
 val DarkUxjlTokens = UxjlTokens(
     bgCanvas = Color(0xFF0B0D12),
-    bgSurface = Color(0xD9151923),
+    bgSurface = Color(0xFF151923),
     bgSurfaceSolid = Color(0xFF151923),
-    bgSubtle = Color(0xCC1E2433),
-    borderHairline = Color(0x14FFFFFF),
+    bgSubtle = Color(0xFF1E2433),
+    borderHairline = Color(0x16FFFFFF),
     borderSpecularTop = Color(0x28FFFFFF),
-    borderSpecularBottom = Color(0x08FFFFFF),
+    borderSpecularBottom = Color(0x0AFFFFFF),
     textPrimary = Color(0xFFF3F5F9),
     textSecondary = Color(0xFFA0A8BA),
     textMuted = Color(0xFF6F778A),
@@ -137,23 +149,14 @@ val DarkUxjlTokens = UxjlTokens(
 
 val LocalUxjlTokens = staticCompositionLocalOf { LightUxjlTokens }
 
-/**
- * Generates smooth cubic-eased color stops from [color] to transparent,
- * preventing hard linear edges and OLED gradient banding.
- */
 private fun easedRadialStops(color: Color, maxAlpha: Float, steps: Int = 12): Array<Pair<Float, Color>> {
     return Array(steps) { idx ->
         val t = idx.toFloat() / (steps - 1).toFloat()
-        // Smooth cubic falloff: (1 - t)^2.4 for natural atmospheric light diffusion
         val alpha = maxAlpha * (1f - t).pow(2.4f)
         t to color.copy(alpha = alpha.coerceIn(0f, 1f))
     }
 }
 
-/**
- * Arc / Dia inspired multi-point ambient luminous canvas cached on GPU via drawWithCache.
- * Zero per-frame allocation, silky 120Hz scrolling.
- */
 fun Modifier.arcAmbientCanvas(tokens: UxjlTokens): Modifier = this.drawWithCache {
     val w = size.width.coerceAtLeast(1f)
     val h = size.height.coerceAtLeast(1f)
@@ -185,26 +188,21 @@ fun Modifier.arcAmbientCanvas(tokens: UxjlTokens): Modifier = this.drawWithCache
 }
 
 /**
- * Top-lit specular glass border (1dp bright top rim -> ultra-fine hairline -> cool lower edge).
+ * Crisp Arc hairline border without muddy shadow-bleed halos.
  */
 fun arcGlassBorder(tokens: UxjlTokens, isSelected: Boolean = false): BorderStroke {
     if (isSelected) {
         return BorderStroke(1.2.dp, tokens.accent.copy(alpha = 0.75f))
     }
     return BorderStroke(
-        width = 0.85.dp,
+        width = 0.75.dp,
         brush = Brush.verticalGradient(
-            0.0f to tokens.borderSpecularTop,
-            0.35f to tokens.borderHairline,
+            0.0f to tokens.borderHairline,
             1.0f to tokens.borderSpecularBottom
         )
     )
 }
 
-/**
- * True alpha-channel non-linear fading edge (DstIn) for scrollable lists over ambient gradients.
- * Seamlessly blends with any dynamic light/dark background without color seams.
- */
 fun Modifier.verticalFadingEdge(
     topFade: Dp = 0.dp,
     bottomFade: Dp = 0.dp

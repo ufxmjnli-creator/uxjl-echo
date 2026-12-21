@@ -1,5 +1,6 @@
 package top.uxjl.echo.ui
 
+import androidx.annotation.DrawableRes
 import androidx.compose.ui.res.painterResource
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
@@ -110,7 +111,11 @@ import kotlinx.coroutines.withContext
 import top.uxjl.echo.data.MutedAppEntity
 import top.uxjl.echo.data.NotificationEntity
 import top.uxjl.echo.service.EchoListenerService
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import top.uxjl.echo.ui.theme.EchoSerifFontFamily
+import top.uxjl.echo.ui.theme.EchoUiZhFontFamily
 import top.uxjl.echo.ui.theme.LocalUxjlTokens
 import top.uxjl.echo.ui.theme.arcAmbientCanvas
 import top.uxjl.echo.ui.theme.arcGlassBorder
@@ -176,6 +181,7 @@ fun MainScreen(
     var previewImagePath by remember { mutableStateOf<String?>(null) }
     var showMutedSheet by remember { mutableStateOf(false) }
     var showRulesSheet by remember { mutableStateOf(false) }
+    var showSettingsPane by remember { mutableStateOf(false) }
     var rulePrefill by remember { mutableStateOf<RulePrefill?>(null) }
     var browseWithoutPermission by remember { mutableStateOf(false) }
 
@@ -247,9 +253,11 @@ fun MainScreen(
                         state = state,
                         selectedAppKey = selectedAppPkg,
                         hasListenerPermission = hasListenerPermission,
+                        settingsActive = showSettingsPane,
                         compactRows = compactSidebarRows,
                         allowWholeScroll = allowWholeSidebarScroll,
                         onSelectAppKey = { appKey ->
+                            showSettingsPane = false
                             selectedAppPkg = appKey
                             if (appKey != null && state.view == NavView.CLIPBOARD) {
                                 viewModel.selectView(NavView.ALL)
@@ -257,7 +265,7 @@ fun MainScreen(
                         },
                         onGrantPermission = { openNotificationListenerSettings(context) },
                         viewModel = viewModel,
-                        onOpenRulesSheet = { showRulesSheet = true },
+                        onOpenRulesSheet = { showSettingsPane = !showSettingsPane },
                         modifier = leftMod
                     )
 
@@ -267,32 +275,63 @@ fun MainScreen(
                         Spacer(modifier = Modifier.width(if (isTabletLandscape3Pane) 16.dp else 20.dp))
                     }
 
-                    val feedMod = when {
-                        isFoldablePortrait -> Modifier.weight(0.50f).fillMaxHeight()
-                        isTabletLandscape3Pane -> Modifier.width(380.dp).fillMaxHeight()
-                        else -> Modifier.weight(1f).fillMaxHeight()
-                    }
-                    LargeScreenContentFeedPane(
-                        state = state,
-                        selectedAppKey = selectedAppPkg,
-                        viewModel = viewModel,
-                        onOpenDetail = { activeDetailItem = it },
-                        onOpenThread = { activeThreadKey = it.key },
-                        onDirectJump = handleJump,
-                        onOpenImage = { previewImagePath = it },
-                        onToggleMuteApp = { pkg, appName, currentlyMuted ->
-                            if (currentlyMuted) {
-                                viewModel.unmuteApp(pkg)
-                                Toast.makeText(context, "已恢复记录 $appName", Toast.LENGTH_SHORT).show()
-                            } else {
-                                viewModel.muteApp(pkg, appName)
-                                Toast.makeText(context, "已屏蔽 $appName 的后续通知", Toast.LENGTH_SHORT).show()
-                            }
-                        },
-                        modifier = feedMod
-                    )
+                    if (showSettingsPane) {
+                        val settingsMod = if (isFoldablePortrait) {
+                            Modifier.weight(0.50f).fillMaxHeight()
+                        } else {
+                            Modifier.weight(1f).fillMaxHeight()
+                        }
+                        Box(modifier = settingsMod) {
+                            RulesCenterSheet(
+                                state = state,
+                                onUpdateFlags = viewModel::updateFeatureFlags,
+                                onToggleRule = viewModel::toggleRule,
+                                onAddRule = viewModel::addCustomRule,
+                                onDeleteRule = viewModel::deleteRule,
+                                onExportJson = viewModel::exportRulesJson,
+                                onImportJson = viewModel::importRulesFromJson,
+                                onSyncRulesOnline = viewModel::syncRulesOnline,
+                                onSyncDictOnline = viewModel::syncDictOnline,
+                                onTestWebhook = viewModel::testWebhook,
+                                onRunRetentionCleanup = viewModel::runRetentionCleanup,
+                                onGetMediaCacheBytes = viewModel::getMediaCacheBytes,
+                                onClearMediaCache = viewModel::clearMediaCache,
+                                onExportCsv = viewModel::exportCsvToUri,
+                                onExportBackup = viewModel::exportBackupToUri,
+                                onImportBackup = viewModel::importBackupFromUri,
+                                onToggleLanMirror = viewModel::toggleLanMirror,
+                                prefillRule = rulePrefill,
+                                onClearPrefill = { rulePrefill = null },
+                                embedded = true
+                            )
+                        }
+                    } else {
+                        val feedMod = when {
+                            isFoldablePortrait -> Modifier.weight(0.50f).fillMaxHeight()
+                            isTabletLandscape3Pane -> Modifier.width(380.dp).fillMaxHeight()
+                            else -> Modifier.weight(1f).fillMaxHeight()
+                        }
+                        LargeScreenContentFeedPane(
+                            state = state,
+                            selectedAppKey = selectedAppPkg,
+                            viewModel = viewModel,
+                            onOpenDetail = { activeDetailItem = it },
+                            onOpenThread = { activeThreadKey = it.key },
+                            onDirectJump = handleJump,
+                            onOpenImage = { previewImagePath = it },
+                            onToggleMuteApp = { pkg, appName, currentlyMuted ->
+                                if (currentlyMuted) {
+                                    viewModel.unmuteApp(pkg)
+                                    Toast.makeText(context, "已恢复记录 $appName", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    viewModel.muteApp(pkg, appName)
+                                    Toast.makeText(context, "已屏蔽 $appName 的后续通知", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            modifier = feedMod
+                        )
 
-                    if (isTabletLandscape3Pane) {
+                        if (isTabletLandscape3Pane) {
                         Spacer(modifier = Modifier.width(16.dp))
                         val paneDetail = syncedDetail ?: state.filteredItems.firstOrNull {
                             selectedAppPkg == null || "${it.packageName}::${if (it.isCloneApp) 1 else 0}" == selectedAppPkg
@@ -311,8 +350,7 @@ fun MainScreen(
                                     color = tokens.bgSurface,
                                     shape = RoundedCornerShape(22.dp),
                                     border = arcGlassBorder(tokens),
-                                    shadowElevation = if (!tokens.isDark) 1.5.dp else 0.dp,
-                                    modifier = Modifier.fillMaxSize()
+                                                                        modifier = Modifier.fillMaxSize()
                                 ) {
                                     Column(
                                         modifier = Modifier
@@ -331,7 +369,7 @@ fun MainScreen(
                                                     packageFilter = paneDetail.packageName,
                                                     pattern = paneDetail.title.take(18)
                                                 )
-                                                showRulesSheet = true
+                                                showSettingsPane = true
                                             },
                                             onDismiss = {},
                                             onDirectJump = { handleJump(paneDetail) },
@@ -356,10 +394,11 @@ fun MainScreen(
                                 }
                             } else {
                                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    Text("暂无记录", color = tokens.textMuted, fontSize = 13.5.sp)
+                                    Text("暂无记录", color = tokens.textMuted, fontSize = 13.5.sp, fontFamily = EchoUiZhFontFamily)
                                 }
                             }
                         }
+                    }
                     }
                 }
             }
@@ -1420,10 +1459,10 @@ private fun FeedPane(
                 ) {
                     Text(
                         text = "Echo",
-                        fontSize = 21.sp,
+                        fontSize = 23.sp,
                         fontFamily = EchoSerifFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.3).sp,
+                        fontWeight = FontWeight.Medium,
+                        letterSpacing = (-0.4).sp,
                         color = tokens.textPrimary
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1763,12 +1802,17 @@ private fun PermissionOnboardingScreen(
             Spacer(modifier = Modifier.height(20.dp))
 
             Text(
-                text = "欢迎使用 Echo",
+                text = buildAnnotatedString {
+                    withStyle(SpanStyle(fontFamily = EchoUiZhFontFamily, fontWeight = FontWeight.SemiBold)) {
+                        append("欢迎使用 ")
+                    }
+                    withStyle(SpanStyle(fontFamily = EchoSerifFontFamily, fontWeight = FontWeight.Medium)) {
+                        append("Echo")
+                    }
+                },
                 color = tokens.textPrimary,
-                fontSize = 28.sp,
-                fontFamily = EchoSerifFontFamily,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.4).sp,
+                fontSize = 27.sp,
+                letterSpacing = (-0.3).sp,
                 textAlign = TextAlign.Center
             )
 
@@ -1778,6 +1822,7 @@ private fun PermissionOnboardingScreen(
                 text = "极简本地通知归档与主动降噪工具",
                 color = tokens.textMuted,
                 fontSize = 14.sp,
+                fontFamily = EchoUiZhFontFamily,
                 textAlign = TextAlign.Center
             )
 
@@ -1788,19 +1833,19 @@ private fun PermissionOnboardingScreen(
                 verticalArrangement = Arrangement.spacedBy(22.dp)
             ) {
                 OnboardingValueRow(
-                    icon = EchoIcons.Inbox,
+                    iconRes = top.uxjl.echo.R.drawable.ic_ph_inbox,
                     tint = Color(0xFF2563EB),
                     title = "自动归档，不再错过",
                     subtitle = "静默留存各应用通知与会话脉络，重要消息随时回溯"
                 )
                 OnboardingValueRow(
-                    icon = EchoIcons.KeyCode,
+                    iconRes = top.uxjl.echo.R.drawable.ic_ph_key,
                     tint = Color(0xFF10B981),
                     title = "智能提取验证码与取件码",
                     subtitle = "自动识别验证码、快递取件码与账单，一键复制省心省力"
                 )
                 OnboardingValueRow(
-                    icon = EchoIcons.ShieldOff,
+                    iconRes = top.uxjl.echo.R.drawable.ic_ph_shield_off,
                     tint = Color(0xFFF59E0B),
                     title = "主动拦截与本地隐私",
                     subtitle = "按规则屏蔽垃圾推送，所有数据仅存于本机、零联网上传"
@@ -1820,6 +1865,7 @@ private fun PermissionOnboardingScreen(
                     text = "开启通知使用权",
                     color = tokens.bgCanvas,
                     fontSize = 15.5.sp,
+                    fontFamily = EchoUiZhFontFamily,
                     fontWeight = FontWeight.SemiBold,
                     textAlign = TextAlign.Center,
                     modifier = Modifier
@@ -1834,6 +1880,7 @@ private fun PermissionOnboardingScreen(
                 text = "暂不开启，先逛逛",
                 color = tokens.textSecondary,
                 fontSize = 14.sp,
+                fontFamily = EchoUiZhFontFamily,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier
                     .clip(CircleShape)
@@ -1902,7 +1949,7 @@ private fun PermissionOnboardingScreen(
 
 @Composable
 private fun OnboardingValueRow(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    @DrawableRes iconRes: Int,
     tint: Color,
     title: String,
     subtitle: String
@@ -1914,7 +1961,7 @@ private fun OnboardingValueRow(
         horizontalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Icon(
-            imageVector = icon,
+            painter = painterResource(id = iconRes),
             contentDescription = null,
             tint = tint,
             modifier = Modifier
@@ -1929,12 +1976,14 @@ private fun OnboardingValueRow(
                 text = title,
                 color = tokens.textPrimary,
                 fontSize = 15.sp,
+                fontFamily = EchoUiZhFontFamily,
                 fontWeight = FontWeight.SemiBold
             )
             Text(
                 text = subtitle,
                 color = tokens.textSecondary,
                 fontSize = 13.sp,
+                fontFamily = EchoUiZhFontFamily,
                 lineHeight = 18.5.sp
             )
         }
@@ -2011,8 +2060,7 @@ private fun NotificationCard(
         color = tokens.bgSurface,
         shape = cardShape,
         border = arcGlassBorder(tokens, isSelected = isSelected),
-        shadowElevation = if (!tokens.isDark) 1.dp else 0.dp,
-        modifier = Modifier
+                modifier = Modifier
             .clip(cardShape)
             .combinedClickable(
                 onClick = {
@@ -2042,7 +2090,7 @@ private fun NotificationCard(
                 Row(
                     modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Box(
                         modifier = if (isParallelMode && !item.isClipboard) {
@@ -2051,13 +2099,14 @@ private fun NotificationCard(
                             Modifier
                         }
                     ) {
-                        AppIconBadge(packageName = item.packageName, appName = item.appName, sizeDp = 30)
+                        AppIconBadge(packageName = item.packageName, appName = item.appName, sizeDp = 34)
                     }
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                         Text(
                             text = item.title,
                             color = tokens.textPrimary,
-                            fontSize = 14.sp,
+                            fontSize = 14.5.sp,
+                            fontFamily = EchoSerifFontFamily,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -2105,7 +2154,7 @@ private fun NotificationCard(
                 Surface(
                     color = tokens.amberSoft,
                     shape = CircleShape,
-                    modifier = Modifier.padding(start = 40.dp)
+                    modifier = Modifier.padding(start = 46.dp)
                 ) {
                     Text(
                         text = "已自动划掉 · ${item.matchedRuleName}",
@@ -2124,7 +2173,7 @@ private fun NotificationCard(
                     relativePath = item.imagePath,
                     maxHeightDp = 168,
                     onClick = { onOpenImage(item.imagePath) },
-                    modifier = Modifier.padding(start = 40.dp)
+                    modifier = Modifier.padding(start = 46.dp)
                 )
             }
 
@@ -2133,7 +2182,7 @@ private fun NotificationCard(
                 Surface(
                     color = if (isIncome) tokens.greenSoft else tokens.amberSoft,
                     shape = CircleShape,
-                    modifier = Modifier.padding(start = 40.dp)
+                    modifier = Modifier.padding(start = 46.dp)
                 ) {
                     Text(
                         text = if (isIncome) "收入 +¥${BillExtractor.formatYuan(item.billAmountCents)}" else "支出 -¥${BillExtractor.formatYuan(item.billAmountCents)}",
@@ -2150,7 +2199,7 @@ private fun NotificationCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 40.dp),
+                        .padding(start = 46.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -2194,15 +2243,17 @@ private fun NotificationCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 40.dp),
+                    .padding(start = 46.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = item.content,
                     color = tokens.textSecondary,
-                    fontSize = 13.5.sp,
-                    lineHeight = 20.sp,
+                    fontSize = 14.sp,
+                    fontFamily = EchoSerifFontFamily,
+                    fontWeight = FontWeight.Normal,
+                    lineHeight = 21.sp,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
@@ -2265,64 +2316,88 @@ private fun ThreadSummaryCard(
 ) {
     val tokens = LocalUxjlTokens.current
     val timeStr = remember(thread.latestItem.timestamp) {
-        SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(thread.latestItem.timestamp))
+        val nowCal = java.util.Calendar.getInstance()
+        val itemCal = java.util.Calendar.getInstance().apply { timeInMillis = thread.latestItem.timestamp }
+        val sameDay = nowCal.get(java.util.Calendar.YEAR) == itemCal.get(java.util.Calendar.YEAR) &&
+            nowCal.get(java.util.Calendar.DAY_OF_YEAR) == itemCal.get(java.util.Calendar.DAY_OF_YEAR)
+        val pattern = if (sameDay) "HH:mm" else "MM-dd HH:mm"
+        SimpleDateFormat(pattern, Locale.getDefault()).format(Date(thread.latestItem.timestamp))
     }
     Surface(
         onClick = onClick,
         color = tokens.bgSurface,
         shape = RoundedCornerShape(18.dp),
-        border = arcGlassBorder(tokens, isSelected = isSelected),
-        shadowElevation = if (!tokens.isDark) 1.dp else 0.dp
+        border = arcGlassBorder(tokens, isSelected = isSelected)
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            AppIconBadge(packageName = thread.packageName, appName = thread.appName, sizeDp = 36)
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = thread.title,
-                        color = tokens.textPrimary,
-                        fontSize = 14.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(text = timeStr, color = tokens.textMuted, fontSize = 11.5.sp)
-                }
-                Text(
-                    text = thread.latestItem.content,
-                    color = tokens.textSecondary,
-                    fontSize = 13.sp,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Row(
+                    modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text(text = thread.appName, color = tokens.textMuted, fontSize = 11.5.sp)
-                    Surface(color = tokens.accentSoft, shape = CircleShape) {
+                    AppIconBadge(packageName = thread.packageName, appName = thread.appName, sizeDp = 34)
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                         Text(
-                            text = "${thread.count} 条消息",
-                            color = tokens.accent,
-                            fontSize = 10.5.sp,
+                            text = thread.title,
+                            color = tokens.textPrimary,
+                            fontSize = 14.5.sp,
+                            fontFamily = EchoSerifFontFamily,
                             fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = thread.appName,
+                                color = tokens.textMuted,
+                                fontSize = 11.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Surface(color = tokens.accentSoft, shape = CircleShape) {
+                                Text(
+                                    text = "${thread.count} 条",
+                                    color = tokens.accent,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp)
+                                )
+                            }
+                        }
                     }
                 }
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = timeStr,
+                    color = tokens.textMuted,
+                    fontSize = 11.5.sp
+                )
             }
+
+            Text(
+                text = thread.latestItem.content,
+                color = tokens.textSecondary,
+                fontSize = 14.sp,
+                fontFamily = EchoSerifFontFamily,
+                fontWeight = FontWeight.Normal,
+                lineHeight = 21.sp,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 46.dp)
+            )
         }
     }
 }
@@ -2451,7 +2526,7 @@ private data class AppDirectoryEntry(
 private data class SidebarViewDef(
     val nav: NavView,
     val label: String,
-    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    @DrawableRes val iconRes: Int,
     val badgeColor: Color,
     val count: Int
 )
@@ -2461,6 +2536,7 @@ private fun LargeScreenAppDirectoryPane(
     state: UiState,
     selectedAppKey: String?,
     hasListenerPermission: Boolean,
+    settingsActive: Boolean,
     compactRows: Boolean,
     allowWholeScroll: Boolean,
     onSelectAppKey: (String?) -> Unit,
@@ -2499,21 +2575,21 @@ private fun LargeScreenAppDirectoryPane(
     val primaryViews = remember(state.allItems, state.threads) {
         val nonClip = state.allItems.filter { !it.isClipboard }
         listOf(
-            SidebarViewDef(NavView.ALL, "全部", EchoIcons.Inbox, Color(0xFF2563EB), nonClip.count { !it.wasFiltered }),
-            SidebarViewDef(NavView.THREADS, "会话", EchoIcons.ChatBubble, Color(0xFF10B981), state.threads.size),
-            SidebarViewDef(NavView.PICKUP, "取件码", EchoIcons.PackageBox, Color(0xFFF59E0B), nonClip.count { it.pickupCode != null }),
-            SidebarViewDef(NavView.BILLS, "账单", EchoIcons.Receipt, Color(0xFFEF4444), nonClip.count { it.billAmountCents != null })
+            SidebarViewDef(NavView.ALL, "全部", top.uxjl.echo.R.drawable.ic_ph_inbox, Color(0xFF2563EB), nonClip.count { !it.wasFiltered }),
+            SidebarViewDef(NavView.THREADS, "会话", top.uxjl.echo.R.drawable.ic_ph_chat, Color(0xFF10B981), state.threads.size),
+            SidebarViewDef(NavView.PICKUP, "取件码", top.uxjl.echo.R.drawable.ic_ph_package, Color(0xFFF59E0B), nonClip.count { it.pickupCode != null }),
+            SidebarViewDef(NavView.BILLS, "账单", top.uxjl.echo.R.drawable.ic_ph_receipt, Color(0xFFEF4444), nonClip.count { it.billAmountCents != null })
         )
     }
 
     val secondaryViews = remember(state.allItems) {
         val nonClip = state.allItems.filter { !it.isClipboard }
         listOf(
-            SidebarViewDef(NavView.OTP, "验证码", EchoIcons.KeyCode, Color(0xFF6366F1), nonClip.count { it.otpCode != null }),
-            SidebarViewDef(NavView.STARRED, "标星", EchoIcons.StarDuotone, Color(0xFFEAB308), state.allItems.count { it.isStarred }),
-            SidebarViewDef(NavView.MEDIA, "图片", EchoIcons.ImageFrame, Color(0xFF0EA5E9), nonClip.count { it.imagePath != null }),
-            SidebarViewDef(NavView.CLIPBOARD, "剪贴板", EchoIcons.ClipboardNote, Color(0xFF8B5CF6), state.allItems.count { it.isClipboard }),
-            SidebarViewDef(NavView.FILTERED, "已拦截", EchoIcons.ShieldOff, Color(0xFF64748B), nonClip.count { it.wasFiltered })
+            SidebarViewDef(NavView.OTP, "验证码", top.uxjl.echo.R.drawable.ic_ph_key, Color(0xFF6366F1), nonClip.count { it.otpCode != null }),
+            SidebarViewDef(NavView.STARRED, "标星", top.uxjl.echo.R.drawable.ic_ph_star, Color(0xFFEAB308), state.allItems.count { it.isStarred }),
+            SidebarViewDef(NavView.MEDIA, "图片", top.uxjl.echo.R.drawable.ic_ph_image, Color(0xFF0EA5E9), nonClip.count { it.imagePath != null }),
+            SidebarViewDef(NavView.CLIPBOARD, "剪贴板", top.uxjl.echo.R.drawable.ic_ph_clipboard, Color(0xFF8B5CF6), state.allItems.count { it.isClipboard }),
+            SidebarViewDef(NavView.FILTERED, "已拦截", top.uxjl.echo.R.drawable.ic_ph_shield_off, Color(0xFF64748B), nonClip.count { it.wasFiltered })
         )
     }
 
@@ -2547,10 +2623,10 @@ private fun LargeScreenAppDirectoryPane(
             Text(
                 text = "Echo",
                 color = tokens.textPrimary,
-                fontSize = 23.sp,
+                fontSize = 25.sp,
                 fontFamily = EchoSerifFontFamily,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.4).sp
+                fontWeight = FontWeight.Medium,
+                letterSpacing = (-0.5).sp
             )
             Row(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -2565,6 +2641,7 @@ private fun LargeScreenAppDirectoryPane(
                         text = if (hasListenerPermission) "监听中" else "未开启",
                         color = if (hasListenerPermission) tokens.green else tokens.amber,
                         fontSize = 11.sp,
+                        fontFamily = EchoUiZhFontFamily,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                     )
@@ -2578,12 +2655,21 @@ private fun LargeScreenAppDirectoryPane(
                     },
                     modifier = Modifier.size(36.dp)
                 ) {
-                    Icon(
-                        imageVector = if (searchExpanded || state.query.isNotEmpty()) EchoIcons.Close else EchoIcons.Search,
-                        contentDescription = "搜索",
-                        tint = if (searchExpanded || state.query.isNotEmpty()) tokens.accent else tokens.textSecondary,
-                        modifier = Modifier.size(19.dp)
-                    )
+                    if (searchExpanded || state.query.isNotEmpty()) {
+                        Icon(
+                            imageVector = EchoIcons.Close,
+                            contentDescription = "关闭搜索",
+                            tint = tokens.accent,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    } else {
+                        Icon(
+                            painter = painterResource(id = top.uxjl.echo.R.drawable.ic_ph_search),
+                            contentDescription = "搜索",
+                            tint = tokens.iconDefault,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
             }
         }
@@ -2638,10 +2724,10 @@ private fun LargeScreenAppDirectoryPane(
             contentPadding = PaddingValues(top = 2.dp, bottom = 14.dp)
         ) {
             items(primaryViews, key = { it.nav.name }) { def ->
-                val isSelected = selectedAppKey == null && state.view == def.nav
+                val isSelected = !settingsActive && selectedAppKey == null && state.view == def.nav
                 SidebarNavItemRow(
                     label = def.label,
-                    icon = def.icon,
+                    iconRes = def.iconRes,
                     accentColor = def.badgeColor,
                     count = def.count,
                     selected = isSelected,
@@ -2673,10 +2759,10 @@ private fun LargeScreenAppDirectoryPane(
                         verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
                         secondaryViews.forEach { def ->
-                            val isSelected = selectedAppKey == null && state.view == def.nav
+                            val isSelected = !settingsActive && selectedAppKey == null && state.view == def.nav
                             SidebarNavItemRow(
                                 label = def.label,
-                                icon = def.icon,
+                                iconRes = def.iconRes,
                                 accentColor = def.badgeColor,
                                 count = def.count,
                                 selected = isSelected,
@@ -2698,6 +2784,7 @@ private fun LargeScreenAppDirectoryPane(
                         text = "应用",
                         color = tokens.textMuted,
                         fontSize = 12.sp,
+                        fontFamily = EchoUiZhFontFamily,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.padding(start = 10.dp, top = 14.dp, bottom = 4.dp)
                     )
@@ -2705,7 +2792,7 @@ private fun LargeScreenAppDirectoryPane(
                 items(appEntries, key = { it.appKey }) { entry ->
                     SidebarAppItemRow(
                         entry = entry,
-                        selected = selectedAppKey == entry.appKey,
+                        selected = !settingsActive && selectedAppKey == entry.appKey,
                         onClick = { onSelectAppKey(entry.appKey) }
                     )
                 }
@@ -2720,16 +2807,21 @@ private fun LargeScreenAppDirectoryPane(
             horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(
+            Surface(
                 onClick = onOpenRulesSheet,
+                color = if (settingsActive) tokens.bgSurface else Color.Transparent,
+                shape = CircleShape,
+                border = if (settingsActive) arcGlassBorder(tokens) else null,
                 modifier = Modifier.size(40.dp)
             ) {
-                Icon(
-                    imageVector = EchoIcons.Settings,
-                    contentDescription = "设置与控制中心",
-                    tint = tokens.iconDefault,
-                    modifier = Modifier.size(22.dp)
-                )
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                    Icon(
+                        painter = painterResource(id = top.uxjl.echo.R.drawable.ic_ph_settings),
+                        contentDescription = "设置与控制中心",
+                        tint = if (settingsActive) tokens.accent else tokens.iconDefault,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
             }
         }
     }
@@ -2738,7 +2830,7 @@ private fun LargeScreenAppDirectoryPane(
 @Composable
 private fun SidebarNavItemRow(
     label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    @DrawableRes iconRes: Int,
     accentColor: Color,
     count: Int,
     selected: Boolean,
@@ -2765,8 +2857,7 @@ private fun SidebarNavItemRow(
         color = if (selected) tokens.bgSurface else Color.Transparent,
         shape = RoundedCornerShape(13.dp),
         border = if (selected) arcGlassBorder(tokens) else null,
-        shadowElevation = if (selected && !tokens.isDark) 1.5.dp else 0.dp,
-        modifier = Modifier
+                modifier = Modifier
             .fillMaxWidth()
             .padding(start = if (indented) 10.dp else 0.dp)
     ) {
@@ -2778,7 +2869,7 @@ private fun SidebarNavItemRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Icon(
-                imageVector = icon,
+                painter = painterResource(id = iconRes),
                 contentDescription = null,
                 tint = iconTint,
                 modifier = Modifier
@@ -2792,6 +2883,7 @@ private fun SidebarNavItemRow(
                 text = label,
                 color = if (selected) accentColor else tokens.textPrimary,
                 fontSize = 14.sp,
+                fontFamily = EchoUiZhFontFamily,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -2832,8 +2924,7 @@ private fun SidebarOthersToggleRow(
         color = if (hasActiveChild) tokens.bgSurface else Color.Transparent,
         shape = RoundedCornerShape(13.dp),
         border = if (hasActiveChild) arcGlassBorder(tokens) else null,
-        shadowElevation = if (hasActiveChild && !tokens.isDark) 1.5.dp else 0.dp,
-        modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
@@ -2843,15 +2934,16 @@ private fun SidebarOthersToggleRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Icon(
-                imageVector = EchoIcons.MoreGrid,
+                painter = painterResource(id = top.uxjl.echo.R.drawable.ic_ph_more_grid),
                 contentDescription = null,
                 tint = iconTint,
                 modifier = Modifier.size(22.dp)
             )
             Text(
                 text = "其他",
-                color = if (hasActiveChild || expanded) tokens.textPrimary else tokens.textPrimary,
+                color = tokens.textPrimary,
                 fontSize = 14.sp,
+                fontFamily = EchoUiZhFontFamily,
                 fontWeight = if (hasActiveChild || expanded) FontWeight.SemiBold else FontWeight.Medium,
                 maxLines = 1,
                 modifier = Modifier.weight(1f)
@@ -2880,8 +2972,7 @@ private fun SidebarAppItemRow(
         color = if (selected) tokens.bgSurface else Color.Transparent,
         shape = RoundedCornerShape(13.dp),
         border = if (selected) arcGlassBorder(tokens) else null,
-        shadowElevation = if (selected && !tokens.isDark) 1.5.dp else 0.dp,
-        modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
@@ -2976,8 +3067,9 @@ private fun LargeScreenContentFeedPane(
                             NavView.FILTERED -> "已拦截"
                         },
                         color = tokens.textPrimary,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp,
+                        fontFamily = if (selectedAppName == null) EchoUiZhFontFamily else null,
+                        fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )

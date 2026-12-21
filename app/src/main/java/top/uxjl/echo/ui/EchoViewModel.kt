@@ -176,7 +176,7 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
             .take(10)
 
         val threads = items
-            .filter { !it.isClipboard }
+            .filter { !it.isClipboard && !it.wasFiltered }
             .filter { item ->
                 q.isEmpty() ||
                     item.title.lowercase().contains(q) ||
@@ -184,6 +184,9 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
                     item.appName.lowercase().contains(q)
             }
             .groupBy { "${it.packageName}::${it.title.trim()}" }
+            .filter { (_, list) ->
+                list.size >= 2 || list.any { it.category == AppCategory.SOCIAL.code }
+            }
             .map { (key, list) ->
                 val chrono = list.sortedBy { it.timestamp }
                 val latest = chrono.last()

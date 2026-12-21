@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -58,6 +59,7 @@ import androidx.compose.ui.unit.sp
 import top.uxjl.echo.config.EchoFeatureFlags
 import top.uxjl.echo.data.FilterRuleEntity
 import top.uxjl.echo.data.RuleAction
+import top.uxjl.echo.ui.theme.EchoUiZhFontFamily
 import top.uxjl.echo.ui.theme.LocalUxjlTokens
 
 @Composable
@@ -80,7 +82,8 @@ fun RulesCenterSheet(
     onImportBackup: (Uri, (Boolean, String) -> Unit) -> Unit,
     onToggleLanMirror: () -> Unit,
     prefillRule: RulePrefill? = null,
-    onClearPrefill: () -> Unit = {}
+    onClearPrefill: () -> Unit = {},
+    embedded: Boolean = false
 ) {
     val tokens = LocalUxjlTokens.current
     val context = LocalContext.current
@@ -130,11 +133,18 @@ fun RulesCenterSheet(
     }
 
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 18.dp, vertical = 6.dp)
-            .padding(bottom = 18.dp),
+        modifier = if (embedded) {
+            Modifier
+                .fillMaxSize()
+                .navigationBarsPadding()
+                .padding(start = 4.dp, end = 16.dp, top = 12.dp, bottom = 12.dp)
+        } else {
+            Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 18.dp, vertical = 6.dp)
+                .padding(bottom = 18.dp)
+        },
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Row(
@@ -146,7 +156,8 @@ fun RulesCenterSheet(
                 text = "控制中心与规则",
                 color = tokens.textPrimary,
                 fontSize = 18.sp,
-                fontWeight = FontWeight.Bold
+                fontFamily = EchoUiZhFontFamily,
+                fontWeight = FontWeight.SemiBold
             )
             Surface(
                 color = if (state.flags.enableActiveRules) tokens.greenSoft else tokens.bgSubtle,
@@ -156,6 +167,7 @@ fun RulesCenterSheet(
                     text = if (state.flags.enableActiveRules) "主动降噪运行中" else "纯被动记录模式",
                     color = if (state.flags.enableActiveRules) tokens.green else tokens.textMuted,
                     fontSize = 11.sp,
+                    fontFamily = EchoUiZhFontFamily,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                 )
@@ -180,9 +192,7 @@ fun RulesCenterSheet(
         }
 
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 460.dp)
+            modifier = (if (embedded) Modifier.weight(1f).fillMaxWidth() else Modifier.fillMaxWidth().heightIn(max = 460.dp))
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -979,6 +989,7 @@ private fun TabPill(label: String, active: Boolean, onClick: () -> Unit) {
             text = label,
             color = if (active) tokens.bgSurface else tokens.textSecondary,
             fontSize = 12.sp,
+            fontFamily = EchoUiZhFontFamily,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp)
