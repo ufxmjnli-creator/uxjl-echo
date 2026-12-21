@@ -1,5 +1,17 @@
 package top.uxjl.echo.ui
 
+import android.net.Uri
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -1677,12 +1689,15 @@ private fun PermissionOnboardingScreen(
     onGrantPermission: () -> Unit
 ) {
     val tokens = LocalUxjlTokens.current
+    val context = LocalContext.current
+    var showRestrictedTip by remember { mutableStateOf(false) }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(tokens.bgCanvas)
             .navigationBarsPadding()
-            .padding(horizontal = 24.dp, vertical = 20.dp)
+            .padding(horizontal = 24.dp, vertical = 16.dp)
     ) {
         IconButton(
             onClick = onOpenRulesSheet,
@@ -1701,38 +1716,187 @@ private fun PermissionOnboardingScreen(
         Column(
             modifier = Modifier
                 .align(Alignment.Center)
-                .widthIn(max = 360.dp),
+                .widthIn(max = 420.dp)
+                .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
-            Text(
-                text = "Echo",
-                color = tokens.textPrimary,
-                fontSize = 32.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.8).sp
-            )
-            Text(
-                text = "仅在本地记录通知、验证码与取件码，不上传任何数据。",
-                color = tokens.textMuted,
-                fontSize = 14.sp,
-                textAlign = TextAlign.Center,
-                lineHeight = 21.sp
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Surface(
-                onClick = onGrantPermission,
-                color = tokens.accent,
-                shape = CircleShape
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .background(Color(0xFF111318), RoundedCornerShape(16.dp)),
+                contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = "开启通知使用权",
-                    color = Color.White,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(horizontal = 28.dp, vertical = 13.dp)
+                Icon(
+                    imageVector = EchoIcons.BrandMark,
+                    contentDescription = "Echo",
+                    tint = Color.White,
+                    modifier = Modifier.size(32.dp)
                 )
             }
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = "欢迎使用 Echo",
+                    color = tokens.textPrimary,
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.5).sp
+                )
+                Text(
+                    text = "只需三步开启通知使用权，所有数据仅保存在本机",
+                    color = tokens.textMuted,
+                    fontSize = 13.5.sp,
+                    textAlign = TextAlign.Center
+                )
+            }
+
+            Surface(
+                color = tokens.bgSurface,
+                shape = RoundedCornerShape(20.dp),
+                border = BorderStroke(0.5.dp, tokens.borderHairline),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    OnboardingStepRow(
+                        step = "1",
+                        title = "进入系统「通知使用权」",
+                        subtitle = "点击下方按钮，自动跳转到系统通知权限列表"
+                    )
+                    OnboardingStepRow(
+                        step = "2",
+                        title = "找到 Echo 并开启开关",
+                        subtitle = "部分机型位于「已下载的应用 / 更多服务」内"
+                    )
+                    OnboardingStepRow(
+                        step = "3",
+                        title = "返回即可静默归档",
+                        subtitle = "自动整理会话、验证码、取件码与账单，零联网上传"
+                    )
+                }
+            }
+
+            Surface(
+                onClick = onGrantPermission,
+                color = tokens.textPrimary,
+                shape = CircleShape,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "前往开启通知使用权",
+                    color = tokens.bgCanvas,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 14.dp)
+                )
+            }
+
+            Text(
+                text = if (showRestrictedTip) "收起受限设置说明" else "开关呈灰色无法开启？点此查看解锁步骤",
+                color = tokens.textMuted,
+                fontSize = 12.5.sp,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { showRestrictedTip = !showRestrictedTip }
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+            )
+
+            AnimatedVisibility(
+                visible = showRestrictedTip,
+                enter = expandVertically(tween(220, easing = FastOutSlowInEasing)) + fadeIn(tween(180)),
+                exit = shrinkVertically(tween(180, easing = FastOutSlowInEasing)) + fadeOut(tween(140))
+            ) {
+                Surface(
+                    color = tokens.bgSurface,
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(0.5.dp, tokens.borderHairline),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Android 13 及以上系统对侧载应用默认开启「受限设置」保护：请进入 Echo 应用详情 → 点击右上角「⋮」→ 选择「允许受限设置」，验证锁屏密码后再返回开启即可。",
+                            color = tokens.textSecondary,
+                            fontSize = 12.5.sp,
+                            lineHeight = 19.sp
+                        )
+                        Text(
+                            text = "前往 Echo 应用详情 →",
+                            color = tokens.accent,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    context.startActivity(
+                                        Intent(
+                                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                            Uri.fromParts("package", context.packageName, null)
+                                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    )
+                                }
+                                .padding(vertical = 2.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OnboardingStepRow(
+    step: String,
+    title: String,
+    subtitle: String
+) {
+    val tokens = LocalUxjlTokens.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .padding(top = 1.dp)
+                .size(22.dp)
+                .background(tokens.textPrimary, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = step,
+                color = tokens.bgCanvas,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = title,
+                color = tokens.textPrimary,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = subtitle,
+                color = tokens.textMuted,
+                fontSize = 12.sp,
+                lineHeight = 17.sp
+            )
         }
     }
 }
@@ -2406,7 +2570,7 @@ private fun LargeScreenAppDirectoryPane(
             }
         }
 
-        // 2. Unified Smooth Scrollable Sidebar (Views + Collapsible "其他" + Apps)
+        // 2. Unified Smooth Scrollable Sidebar (Views + Animated Collapsible "其他" + Apps)
         LazyColumn(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(3.dp),
@@ -2417,7 +2581,7 @@ private fun LargeScreenAppDirectoryPane(
                 SidebarNavItemRow(
                     label = def.label,
                     icon = def.icon,
-                    badgeColor = def.badgeColor,
+                    accentColor = def.badgeColor,
                     count = def.count,
                     selected = isSelected,
                     verticalPad = rowVerticalPad,
@@ -2437,22 +2601,33 @@ private fun LargeScreenAppDirectoryPane(
                 )
             }
 
-            if (othersExpanded) {
-                items(secondaryViews, key = { it.nav.name }) { def ->
-                    val isSelected = selectedAppKey == null && state.view == def.nav
-                    SidebarNavItemRow(
-                        label = def.label,
-                        icon = def.icon,
-                        badgeColor = def.badgeColor,
-                        count = def.count,
-                        selected = isSelected,
-                        verticalPad = rowVerticalPad,
-                        indented = true,
-                        onClick = {
-                            onSelectAppKey(null)
-                            viewModel.selectView(def.nav)
+            item(key = "__others_expanded_group__") {
+                AnimatedVisibility(
+                    visible = othersExpanded,
+                    enter = expandVertically(tween(240, easing = FastOutSlowInEasing)) + fadeIn(tween(200)),
+                    exit = shrinkVertically(tween(200, easing = FastOutSlowInEasing)) + fadeOut(tween(150))
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        secondaryViews.forEach { def ->
+                            val isSelected = selectedAppKey == null && state.view == def.nav
+                            SidebarNavItemRow(
+                                label = def.label,
+                                icon = def.icon,
+                                accentColor = def.badgeColor,
+                                count = def.count,
+                                selected = isSelected,
+                                verticalPad = rowVerticalPad,
+                                indented = true,
+                                onClick = {
+                                    onSelectAppKey(null)
+                                    viewModel.selectView(def.nav)
+                                }
+                            )
                         }
-                    )
+                    }
                 }
             }
 
@@ -2484,23 +2659,16 @@ private fun LargeScreenAppDirectoryPane(
             horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Surface(
+            IconButton(
                 onClick = onOpenRulesSheet,
-                color = tokens.bgSurface,
-                shape = CircleShape,
-                border = BorderStroke(0.5.dp, tokens.borderHairline)
+                modifier = Modifier.size(40.dp)
             ) {
-                Box(
-                    modifier = Modifier.size(40.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = EchoIcons.Settings,
-                        contentDescription = "设置与控制中心",
-                        tint = tokens.textSecondary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
+                Icon(
+                    imageVector = EchoIcons.Settings,
+                    contentDescription = "设置与控制中心",
+                    tint = tokens.textPrimary,
+                    modifier = Modifier.size(22.dp)
+                )
             }
         }
     }
@@ -2510,7 +2678,7 @@ private fun LargeScreenAppDirectoryPane(
 private fun SidebarNavItemRow(
     label: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
-    badgeColor: Color,
+    accentColor: Color,
     count: Int,
     selected: Boolean,
     verticalPad: androidx.compose.ui.unit.Dp,
@@ -2518,8 +2686,19 @@ private fun SidebarNavItemRow(
     onClick: () -> Unit
 ) {
     val tokens = LocalUxjlTokens.current
-    val badgeSize = if (indented) 28.dp else 30.dp
-    val glyphSize = if (indented) 16.5.dp else 18.dp
+    val iconTint by animateColorAsState(
+        targetValue = if (selected) accentColor else tokens.textPrimary,
+        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        label = "sidebar_icon_tint"
+    )
+    val iconScale by animateFloatAsState(
+        targetValue = if (selected) 1.12f else 1.0f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "sidebar_icon_scale"
+    )
     Surface(
         onClick = onClick,
         color = if (selected) tokens.bgSurface else Color.Transparent,
@@ -2527,34 +2706,29 @@ private fun SidebarNavItemRow(
         border = if (selected) BorderStroke(0.5.dp, tokens.borderHairline) else null,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = if (indented) 8.dp else 0.dp)
+            .padding(start = if (indented) 10.dp else 0.dp)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 9.dp, vertical = verticalPad),
+                .padding(horizontal = 10.dp, vertical = verticalPad + 1.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(11.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Box(
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = iconTint,
                 modifier = Modifier
-                    .size(badgeSize)
-                    .background(
-                        color = if (selected) badgeColor else badgeColor.copy(alpha = 0.13f),
-                        shape = RoundedCornerShape(9.dp)
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = if (selected) Color.White else badgeColor,
-                    modifier = Modifier.size(glyphSize)
-                )
-            }
+                    .size(if (indented) 20.5.dp else 22.dp)
+                    .graphicsLayer {
+                        scaleX = iconScale
+                        scaleY = iconScale
+                    }
+            )
             Text(
                 text = label,
-                color = if (selected) tokens.textPrimary else tokens.textSecondary,
+                color = if (selected) accentColor else tokens.textPrimary,
                 fontSize = 14.sp,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 maxLines = 1,
@@ -2564,7 +2738,7 @@ private fun SidebarNavItemRow(
             if (count > 0) {
                 Text(
                     text = if (count > 99) "99+" else count.toString(),
-                    color = if (selected) badgeColor else tokens.textMuted,
+                    color = if (selected) accentColor else tokens.textMuted,
                     fontSize = 12.sp,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                 )
@@ -2581,7 +2755,16 @@ private fun SidebarOthersToggleRow(
     onClick: () -> Unit
 ) {
     val tokens = LocalUxjlTokens.current
-    val neutralTint = Color(0xFF64748B)
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 90f else 0f,
+        animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+        label = "others_chevron_rotation"
+    )
+    val iconTint by animateColorAsState(
+        targetValue = if (hasActiveChild || expanded) tokens.accent else tokens.textPrimary,
+        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        label = "others_icon_tint"
+    )
     Surface(
         onClick = onClick,
         color = if (hasActiveChild) tokens.bgSurface else Color.Transparent,
@@ -2592,39 +2775,31 @@ private fun SidebarOthersToggleRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 9.dp, vertical = verticalPad),
+                .padding(horizontal = 10.dp, vertical = verticalPad + 1.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(11.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(30.dp)
-                    .background(
-                        color = if (hasActiveChild) tokens.accent else neutralTint.copy(alpha = 0.13f),
-                        shape = RoundedCornerShape(9.dp)
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = EchoIcons.MoreGrid,
-                    contentDescription = null,
-                    tint = if (hasActiveChild) Color.White else neutralTint,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
+            Icon(
+                imageVector = EchoIcons.MoreGrid,
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier.size(22.dp)
+            )
             Text(
                 text = "其他",
-                color = if (hasActiveChild || expanded) tokens.textPrimary else tokens.textSecondary,
+                color = if (hasActiveChild || expanded) tokens.textPrimary else tokens.textPrimary,
                 fontSize = 14.sp,
                 fontWeight = if (hasActiveChild || expanded) FontWeight.SemiBold else FontWeight.Medium,
                 maxLines = 1,
                 modifier = Modifier.weight(1f)
             )
             Icon(
-                imageVector = if (expanded) EchoIcons.ChevronDown else EchoIcons.ChevronRight,
+                imageVector = EchoIcons.ChevronRight,
                 contentDescription = if (expanded) "收起" else "展开",
                 tint = tokens.textMuted,
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier
+                    .size(17.dp)
+                    .graphicsLayer { rotationZ = chevronRotation }
             )
         }
     }
@@ -2647,11 +2822,11 @@ private fun SidebarAppItemRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 9.dp, vertical = 7.dp),
+                .padding(horizontal = 10.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(11.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            AppIconBadge(packageName = entry.packageName, appName = entry.appName, sizeDp = 30)
+            AppIconBadge(packageName = entry.packageName, appName = entry.appName, sizeDp = 26)
             Text(
                 text = entry.appName,
                 color = if (selected) tokens.textPrimary else tokens.textSecondary,

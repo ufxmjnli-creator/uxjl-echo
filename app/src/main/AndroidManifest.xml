@@ -12,9 +12,9 @@
         android:name=".EchoApp"
         android:allowBackup="false"
         android:usesCleartextTraffic="false"
-        android:icon="@drawable/ic_launcher_foreground"
+        android:icon="@mipmap/ic_launcher"
         android:label="Echo"
-        android:roundIcon="@drawable/ic_launcher_foreground"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.Echo">
 
@@ -42,7 +42,7 @@
         <service
             android:name=".service.EchoTileService"
             android:exported="true"
-            android:icon="@drawable/ic_launcher_foreground"
+            android:icon="@drawable/ic_qs_echo"
             android:label="Echo 降噪"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
