@@ -37,7 +37,7 @@ import top.uxjl.echo.service.EchoListenerService
 import top.uxjl.echo.ui.EchoViewModel
 import top.uxjl.echo.ui.MainScreen
 import top.uxjl.echo.ui.theme.EchoTheme
-import top.uxjl.echo.ui.theme.EchoSerifFontFamily
+import top.uxjl.echo.ui.theme.EchoBrandFontFamily
 import top.uxjl.echo.ui.theme.LocalUxjlTokens
 import top.uxjl.echo.ui.theme.arcAmbientCanvas
 
@@ -92,7 +92,7 @@ class MainActivity : FragmentActivity() {
                                 text = "Echo 已锁定",
                                 color = tokens.textPrimary,
                                 fontSize = 22.sp,
-                                fontFamily = EchoSerifFontFamily,
+                                fontFamily = EchoBrandFontFamily,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(

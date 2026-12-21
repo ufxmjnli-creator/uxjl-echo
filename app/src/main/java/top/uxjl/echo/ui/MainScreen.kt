@@ -114,7 +114,7 @@ import top.uxjl.echo.service.EchoListenerService
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
-import top.uxjl.echo.ui.theme.EchoSerifFontFamily
+import top.uxjl.echo.ui.theme.EchoBrandFontFamily
 import top.uxjl.echo.ui.theme.EchoUiZhFontFamily
 import top.uxjl.echo.ui.theme.LocalUxjlTokens
 import top.uxjl.echo.ui.theme.arcAmbientCanvas
@@ -302,7 +302,8 @@ fun MainScreen(
                                 onToggleLanMirror = viewModel::toggleLanMirror,
                                 prefillRule = rulePrefill,
                                 onClearPrefill = { rulePrefill = null },
-                                embedded = true
+                                embedded = true,
+                                onBack = { showSettingsPane = false }
                             )
                         }
                     } else {
@@ -564,7 +565,8 @@ fun MainScreen(
                 onImportBackup = viewModel::importBackupFromUri,
                 onToggleLanMirror = viewModel::toggleLanMirror,
                 prefillRule = rulePrefill,
-                onClearPrefill = { rulePrefill = null }
+                onClearPrefill = { rulePrefill = null },
+                onBack = { showRulesSheet = false }
             )
         }
     }
@@ -1460,7 +1462,7 @@ private fun FeedPane(
                     Text(
                         text = "Echo",
                         fontSize = 23.sp,
-                        fontFamily = EchoSerifFontFamily,
+                        fontFamily = EchoBrandFontFamily,
                         fontWeight = FontWeight.Medium,
                         letterSpacing = (-0.4).sp,
                         color = tokens.textPrimary
@@ -1806,7 +1808,7 @@ private fun PermissionOnboardingScreen(
                     withStyle(SpanStyle(fontFamily = EchoUiZhFontFamily, fontWeight = FontWeight.SemiBold)) {
                         append("欢迎使用 ")
                     }
-                    withStyle(SpanStyle(fontFamily = EchoSerifFontFamily, fontWeight = FontWeight.Medium)) {
+                    withStyle(SpanStyle(fontFamily = EchoBrandFontFamily, fontWeight = FontWeight.Medium)) {
                         append("Echo")
                     }
                 },
@@ -2106,7 +2108,7 @@ private fun NotificationCard(
                             text = item.title,
                             color = tokens.textPrimary,
                             fontSize = 14.5.sp,
-                            fontFamily = EchoSerifFontFamily,
+                            fontFamily = EchoBrandFontFamily,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -2251,7 +2253,7 @@ private fun NotificationCard(
                     text = item.content,
                     color = tokens.textSecondary,
                     fontSize = 14.sp,
-                    fontFamily = EchoSerifFontFamily,
+                    fontFamily = EchoBrandFontFamily,
                     fontWeight = FontWeight.Normal,
                     lineHeight = 21.sp,
                     maxLines = 3,
@@ -2351,7 +2353,7 @@ private fun ThreadSummaryCard(
                             text = thread.title,
                             color = tokens.textPrimary,
                             fontSize = 14.5.sp,
-                            fontFamily = EchoSerifFontFamily,
+                            fontFamily = EchoBrandFontFamily,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -2391,7 +2393,7 @@ private fun ThreadSummaryCard(
                 text = thread.latestItem.content,
                 color = tokens.textSecondary,
                 fontSize = 14.sp,
-                fontFamily = EchoSerifFontFamily,
+                fontFamily = EchoBrandFontFamily,
                 fontWeight = FontWeight.Normal,
                 lineHeight = 21.sp,
                 maxLines = 3,
@@ -2624,7 +2626,7 @@ private fun LargeScreenAppDirectoryPane(
                 text = "Echo",
                 color = tokens.textPrimary,
                 fontSize = 25.sp,
-                fontFamily = EchoSerifFontFamily,
+                fontFamily = EchoBrandFontFamily,
                 fontWeight = FontWeight.Medium,
                 letterSpacing = (-0.5).sp
             )

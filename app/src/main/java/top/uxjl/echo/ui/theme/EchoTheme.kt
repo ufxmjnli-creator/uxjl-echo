@@ -28,37 +28,32 @@ import androidx.compose.ui.unit.dp
 import top.uxjl.echo.R
 import kotlin.math.pow
 
-// Slender, warm literary serif inspired by Claude's Anthropic Serif (Newsreader 400/500/600)
-val EchoSerifFontFamily: FontFamily = FontFamily(
-    Font(R.font.newsreader_regular, FontWeight.Normal),
-    Font(R.font.newsreader_medium, FontWeight.Medium),
-    Font(R.font.newsreader_semibold, FontWeight.SemiBold),
-    Font(R.font.newsreader_semibold, FontWeight.Bold)
+// Clean geometric neo-grotesque sans-serif closest to Claude's Anthropic Sans (DM Sans 400/500/600/700, zero serif feet)
+val EchoBrandFontFamily: FontFamily = FontFamily(
+    Font(R.font.dm_sans_regular, FontWeight.Normal),
+    Font(R.font.dm_sans_medium, FontWeight.Medium),
+    Font(R.font.dm_sans_semibold, FontWeight.SemiBold),
+    Font(R.font.dm_sans_bold, FontWeight.Bold)
 )
 
-// PingFang-inspired open-source Glow Sans SC subset strictly for fixed Chinese UI labels/headings
+// Simplified Chinese rounded-gothic subset (Resource Han Rounded CN / 源柔黑体简体系) strictly for fixed Chinese UI labels/headings
 val EchoUiZhFontFamily: FontFamily = FontFamily(
-    Font(R.font.glow_sans_medium, FontWeight.Normal),
-    Font(R.font.glow_sans_medium, FontWeight.Medium),
-    Font(R.font.glow_sans_bold, FontWeight.SemiBold),
-    Font(R.font.glow_sans_bold, FontWeight.Bold)
+    Font(R.font.genjyuu_cn_medium, FontWeight.Normal),
+    Font(R.font.genjyuu_cn_medium, FontWeight.Medium),
+    Font(R.font.genjyuu_cn_bold, FontWeight.SemiBold),
+    Font(R.font.genjyuu_cn_bold, FontWeight.Bold)
 )
 
-// Clean UI sans-serif with tabular digits (Inter 400/500/600/700)
-val EchoSansFontFamily: FontFamily = FontFamily(
-    Font(R.font.inter_regular, FontWeight.Normal),
-    Font(R.font.inter_medium, FontWeight.Medium),
-    Font(R.font.inter_semibold, FontWeight.SemiBold),
-    Font(R.font.inter_bold, FontWeight.Bold)
-)
+// Unified geometric UI sans-serif across Latin text & numerals (DM Sans 400/500/600/700)
+val EchoSansFontFamily: FontFamily = EchoBrandFontFamily
 
 private val BaseTypography = Typography()
 val EchoTypography: Typography = Typography(
-    displayLarge = BaseTypography.displayLarge.copy(fontFamily = EchoSerifFontFamily),
-    displayMedium = BaseTypography.displayMedium.copy(fontFamily = EchoSerifFontFamily),
-    displaySmall = BaseTypography.displaySmall.copy(fontFamily = EchoSerifFontFamily),
-    headlineLarge = BaseTypography.headlineLarge.copy(fontFamily = EchoSerifFontFamily),
-    headlineMedium = BaseTypography.headlineMedium.copy(fontFamily = EchoSerifFontFamily),
+    displayLarge = BaseTypography.displayLarge.copy(fontFamily = EchoBrandFontFamily),
+    displayMedium = BaseTypography.displayMedium.copy(fontFamily = EchoBrandFontFamily),
+    displaySmall = BaseTypography.displaySmall.copy(fontFamily = EchoBrandFontFamily),
+    headlineLarge = BaseTypography.headlineLarge.copy(fontFamily = EchoBrandFontFamily),
+    headlineMedium = BaseTypography.headlineMedium.copy(fontFamily = EchoBrandFontFamily),
     headlineSmall = BaseTypography.headlineSmall.copy(fontFamily = EchoSansFontFamily),
     titleLarge = BaseTypography.titleLarge.copy(fontFamily = EchoSansFontFamily),
     titleMedium = BaseTypography.titleMedium.copy(fontFamily = EchoSansFontFamily),

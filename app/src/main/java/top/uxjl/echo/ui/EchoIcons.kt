@@ -799,4 +799,21 @@ object EchoIcons {
             }
         }.build()
     }
+
+    val ArrowLeft: ImageVector by lazy {
+        ImageVector.Builder("ArrowLeft", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.95f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(19f, 12f)
+                horizontalLineTo(5.5f)
+                moveTo(11.5f, 6f)
+                lineTo(5.5f, 12f)
+                lineTo(11.5f, 18f)
+            }
+        }.build()
+    }
 }
