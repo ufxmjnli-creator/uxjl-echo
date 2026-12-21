@@ -1,10 +1,12 @@
 package top.uxjl.echo.ui
 
+import androidx.compose.ui.res.painterResource
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -14,8 +16,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
@@ -53,6 +57,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -104,7 +109,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import top.uxjl.echo.data.MutedAppEntity
 import top.uxjl.echo.data.NotificationEntity
+import top.uxjl.echo.service.EchoListenerService
+import top.uxjl.echo.ui.theme.EchoSerifFontFamily
 import top.uxjl.echo.ui.theme.LocalUxjlTokens
+import top.uxjl.echo.ui.theme.arcAmbientCanvas
+import top.uxjl.echo.ui.theme.arcGlassBorder
+import top.uxjl.echo.ui.theme.verticalFadingEdge
 import top.uxjl.echo.util.AlertDispatcher
 import top.uxjl.echo.util.AppCategory
 import top.uxjl.echo.util.BillExtractor
@@ -119,6 +129,31 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 
 private val iconCache = mutableMapOf<String, ImageBitmap?>()
+
+private fun openNotificationListenerSettings(context: Context) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        try {
+            val detailIntent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).apply {
+                putExtra(
+                    Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
+                    ComponentName(context, EchoListenerService::class.java).flattenToString()
+                )
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(detailIntent)
+            return
+        } catch (_: Throwable) {
+            // Fall through to standard notification listener list
+        }
+    }
+    try {
+        context.startActivity(
+            Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    } catch (_: Throwable) {
+        Toast.makeText(context, "请在系统设置中搜索「通知使用权」并开启 Echo", Toast.LENGTH_LONG).show()
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -142,6 +177,7 @@ fun MainScreen(
     var showMutedSheet by remember { mutableStateOf(false) }
     var showRulesSheet by remember { mutableStateOf(false) }
     var rulePrefill by remember { mutableStateOf<RulePrefill?>(null) }
+    var browseWithoutPermission by remember { mutableStateOf(false) }
 
     val handleJump: (NotificationEntity) -> Unit = { item ->
         if (!state.flags.enableDirectJump) {
@@ -173,7 +209,7 @@ fun MainScreen(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(tokens.bgCanvas)
+            .arcAmbientCanvas(tokens)
             .statusBarsPadding()
     ) {
         val windowWidth = maxWidth
@@ -188,23 +224,19 @@ fun MainScreen(
         val allowWholeSidebarScroll = windowHeight < 610.dp
 
         when {
-            !hasListenerPermission -> {
+            !hasListenerPermission && !browseWithoutPermission -> {
                 PermissionOnboardingScreen(
-                    onOpenRulesSheet = { showRulesSheet = true },
-                    onGrantPermission = {
-                        context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                    }
+                    onGrantPermission = { openNotificationListenerSettings(context) },
+                    onSkipToBrowse = { browseWithoutPermission = true }
                 )
             }
             isLargeWindow -> {
-                // 4-state cross-brand adaptive geometry on unified bgCanvas:
+                // 4-state cross-brand adaptive geometry on unified Arc ambient canvas:
                 // 1) Foldable Portrait: 40% left + 10% crease-clear gap + 50% right (right pane starts strictly at 50%)
                 // 2) Tablet Landscape (>= 1000dp): 240dp left + 380dp middle feed + persistent right detail card
                 // 3) Foldable Landscape / Tablet Portrait: fixed 232-248dp left + 20dp gap + fluid right feed
                 Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(tokens.bgCanvas)
+                    modifier = Modifier.fillMaxSize()
                 ) {
                     val leftMod = when {
                         isFoldablePortrait -> Modifier.weight(0.40f).fillMaxHeight()
@@ -214,6 +246,7 @@ fun MainScreen(
                     LargeScreenAppDirectoryPane(
                         state = state,
                         selectedAppKey = selectedAppPkg,
+                        hasListenerPermission = hasListenerPermission,
                         compactRows = compactSidebarRows,
                         allowWholeScroll = allowWholeSidebarScroll,
                         onSelectAppKey = { appKey ->
@@ -222,6 +255,7 @@ fun MainScreen(
                                 viewModel.selectView(NavView.ALL)
                             }
                         },
+                        onGrantPermission = { openNotificationListenerSettings(context) },
                         viewModel = viewModel,
                         onOpenRulesSheet = { showRulesSheet = true },
                         modifier = leftMod
@@ -276,7 +310,8 @@ fun MainScreen(
                                 Surface(
                                     color = tokens.bgSurface,
                                     shape = RoundedCornerShape(22.dp),
-                                    border = BorderStroke(0.5.dp, tokens.borderHairline),
+                                    border = arcGlassBorder(tokens),
+                                    shadowElevation = if (!tokens.isDark) 1.5.dp else 0.dp,
                                     modifier = Modifier.fillMaxSize()
                                 ) {
                                     Column(
@@ -370,7 +405,7 @@ fun MainScreen(
         ModalBottomSheet(
             onDismissRequest = { activeDetailItem = null },
             sheetState = sheetState,
-            containerColor = tokens.bgSurface,
+            containerColor = tokens.bgSurfaceSolid,
             contentColor = tokens.textPrimary,
             shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
         ) {
@@ -429,7 +464,7 @@ fun MainScreen(
         ModalBottomSheet(
             onDismissRequest = { activeThreadKey = null },
             sheetState = sheetState,
-            containerColor = tokens.bgSurface,
+            containerColor = tokens.bgSurfaceSolid,
             contentColor = tokens.textPrimary,
             shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
         ) {
@@ -449,7 +484,7 @@ fun MainScreen(
         ModalBottomSheet(
             onDismissRequest = { showMutedSheet = false },
             sheetState = sheetState,
-            containerColor = tokens.bgSurface,
+            containerColor = tokens.bgSurfaceSolid,
             contentColor = tokens.textPrimary,
             shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
         ) {
@@ -467,7 +502,7 @@ fun MainScreen(
         ModalBottomSheet(
             onDismissRequest = { showRulesSheet = false },
             sheetState = sheetState,
-            containerColor = tokens.bgSurface,
+            containerColor = tokens.bgSurfaceSolid,
             contentColor = tokens.textPrimary,
             shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
         ) {
@@ -1385,8 +1420,10 @@ private fun FeedPane(
                 ) {
                     Text(
                         text = "Echo",
-                        fontSize = 18.sp,
+                        fontSize = 21.sp,
+                        fontFamily = EchoSerifFontFamily,
                         fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.3).sp,
                         color = tokens.textPrimary
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1410,13 +1447,17 @@ private fun FeedPane(
                                 )
                             }
                         }
-                        Surface(color = tokens.greenSoft, shape = CircleShape) {
+                        Surface(
+                            onClick = { if (!hasListenerPermission) openNotificationListenerSettings(context) },
+                            color = if (hasListenerPermission) tokens.greenSoft else tokens.amberSoft,
+                            shape = CircleShape
+                        ) {
                             Text(
-                                text = if (hasListenerPermission) "监听中" else "未授权",
+                                text = if (hasListenerPermission) "监听中" else "未开启",
                                 color = if (hasListenerPermission) tokens.green else tokens.amber,
                                 fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                             )
                         }
                     }
@@ -1685,8 +1726,8 @@ private fun FilterChipPill(label: String, active: Boolean, onClick: () -> Unit) 
 
 @Composable
 private fun PermissionOnboardingScreen(
-    onOpenRulesSheet: () -> Unit,
-    onGrantPermission: () -> Unit
+    onGrantPermission: () -> Unit,
+    onSkipToBrowse: () -> Unit
 ) {
     val tokens = LocalUxjlTokens.current
     val context = LocalContext.current
@@ -1695,115 +1736,117 @@ private fun PermissionOnboardingScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(tokens.bgCanvas)
             .navigationBarsPadding()
-            .padding(horizontal = 24.dp, vertical = 16.dp)
+            .padding(horizontal = 28.dp, vertical = 20.dp)
     ) {
-        IconButton(
-            onClick = onOpenRulesSheet,
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .size(40.dp)
-        ) {
-            Icon(
-                imageVector = EchoIcons.Settings,
-                contentDescription = "设置",
-                tint = tokens.textMuted,
-                modifier = Modifier.size(20.dp)
-            )
-        }
-
         Column(
             modifier = Modifier
                 .align(Alignment.Center)
                 .widthIn(max = 420.dp)
                 .verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Box(
-                modifier = Modifier
-                    .size(56.dp)
-                    .background(Color(0xFF111318), RoundedCornerShape(16.dp)),
-                contentAlignment = Alignment.Center
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                border = arcGlassBorder(tokens),
+                shadowElevation = if (!tokens.isDark) 6.dp else 0.dp,
+                modifier = Modifier.size(72.dp)
             ) {
-                Icon(
-                    imageVector = EchoIcons.BrandMark,
+                Image(
+                    painter = painterResource(id = top.uxjl.echo.R.drawable.ic_launcher_art),
                     contentDescription = "Echo",
-                    tint = Color.White,
-                    modifier = Modifier.size(32.dp)
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
                 )
             }
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            Text(
+                text = "欢迎使用 Echo",
+                color = tokens.textPrimary,
+                fontSize = 28.sp,
+                fontFamily = EchoSerifFontFamily,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.4).sp,
+                textAlign = TextAlign.Center
+            )
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Text(
+                text = "极简本地通知归档与主动降噪工具",
+                color = tokens.textMuted,
+                fontSize = 14.sp,
+                textAlign = TextAlign.Center
+            )
+
+            Spacer(modifier = Modifier.height(34.dp))
 
             Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(22.dp)
             ) {
-                Text(
-                    text = "欢迎使用 Echo",
-                    color = tokens.textPrimary,
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.5).sp
+                OnboardingValueRow(
+                    icon = EchoIcons.Inbox,
+                    tint = Color(0xFF2563EB),
+                    title = "自动归档，不再错过",
+                    subtitle = "静默留存各应用通知与会话脉络，重要消息随时回溯"
                 )
-                Text(
-                    text = "只需三步开启通知使用权，所有数据仅保存在本机",
-                    color = tokens.textMuted,
-                    fontSize = 13.5.sp,
-                    textAlign = TextAlign.Center
+                OnboardingValueRow(
+                    icon = EchoIcons.KeyCode,
+                    tint = Color(0xFF10B981),
+                    title = "智能提取验证码与取件码",
+                    subtitle = "自动识别验证码、快递取件码与账单，一键复制省心省力"
+                )
+                OnboardingValueRow(
+                    icon = EchoIcons.ShieldOff,
+                    tint = Color(0xFFF59E0B),
+                    title = "主动拦截与本地隐私",
+                    subtitle = "按规则屏蔽垃圾推送，所有数据仅存于本机、零联网上传"
                 )
             }
 
-            Surface(
-                color = tokens.bgSurface,
-                shape = RoundedCornerShape(20.dp),
-                border = BorderStroke(0.5.dp, tokens.borderHairline),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    OnboardingStepRow(
-                        step = "1",
-                        title = "进入系统「通知使用权」",
-                        subtitle = "点击下方按钮，自动跳转到系统通知权限列表"
-                    )
-                    OnboardingStepRow(
-                        step = "2",
-                        title = "找到 Echo 并开启开关",
-                        subtitle = "部分机型位于「已下载的应用 / 更多服务」内"
-                    )
-                    OnboardingStepRow(
-                        step = "3",
-                        title = "返回即可静默归档",
-                        subtitle = "自动整理会话、验证码、取件码与账单，零联网上传"
-                    )
-                }
-            }
+            Spacer(modifier = Modifier.height(38.dp))
 
             Surface(
                 onClick = onGrantPermission,
                 color = tokens.textPrimary,
                 shape = CircleShape,
+                shadowElevation = if (!tokens.isDark) 3.dp else 0.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = "前往开启通知使用权",
+                    text = "开启通知使用权",
                     color = tokens.bgCanvas,
-                    fontSize = 15.sp,
+                    fontSize = 15.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     textAlign = TextAlign.Center,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 14.dp)
+                        .padding(vertical = 15.dp)
                 )
             }
 
+            Spacer(modifier = Modifier.height(10.dp))
+
             Text(
-                text = if (showRestrictedTip) "收起受限设置说明" else "开关呈灰色无法开启？点此查看解锁步骤",
+                text = "暂不开启，先逛逛",
+                color = tokens.textSecondary,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable(onClick = onSkipToBrowse)
+                    .padding(horizontal = 18.dp, vertical = 9.dp)
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Text(
+                text = if (showRestrictedTip) "收起受限设置说明" else "开关呈灰色无法开启？",
                 color = tokens.textMuted,
-                fontSize = 12.5.sp,
+                fontSize = 12.sp,
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
                     .clickable { showRestrictedTip = !showRestrictedTip }
@@ -1818,15 +1861,17 @@ private fun PermissionOnboardingScreen(
                 Surface(
                     color = tokens.bgSurface,
                     shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(0.5.dp, tokens.borderHairline),
-                    modifier = Modifier.fillMaxWidth()
+                    border = arcGlassBorder(tokens),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp)
                 ) {
                     Column(
                         modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "Android 13 及以上系统对侧载应用默认开启「受限设置」保护：请进入 Echo 应用详情 → 点击右上角「⋮」→ 选择「允许受限设置」，验证锁屏密码后再返回开启即可。",
+                            text = "Android 13 及以上系统对侧载应用默认开启「受限设置」保护：进入 Echo 应用详情 → 点击右上角「⋮」→ 选择「允许受限设置」，验证密码后再返回开启即可。",
                             color = tokens.textSecondary,
                             fontSize = 12.5.sp,
                             lineHeight = 19.sp
@@ -1856,8 +1901,9 @@ private fun PermissionOnboardingScreen(
 }
 
 @Composable
-private fun OnboardingStepRow(
-    step: String,
+private fun OnboardingValueRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    tint: Color,
     title: String,
     subtitle: String
 ) {
@@ -1865,37 +1911,31 @@ private fun OnboardingStepRow(
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Box(
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
             modifier = Modifier
-                .padding(top = 1.dp)
-                .size(22.dp)
-                .background(tokens.textPrimary, CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = step,
-                color = tokens.bgCanvas,
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
+                .padding(top = 2.dp)
+                .size(26.dp)
+        )
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+            verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
             Text(
                 text = title,
                 color = tokens.textPrimary,
-                fontSize = 14.sp,
+                fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold
             )
             Text(
                 text = subtitle,
-                color = tokens.textMuted,
-                fontSize = 12.sp,
-                lineHeight = 17.sp
+                color = tokens.textSecondary,
+                fontSize = 13.sp,
+                lineHeight = 18.5.sp
             )
         }
     }
@@ -1970,7 +2010,8 @@ private fun NotificationCard(
     Surface(
         color = tokens.bgSurface,
         shape = cardShape,
-        border = BorderStroke(if (isSelected) 1.4.dp else 0.5.dp, if (isSelected) tokens.accent else tokens.borderHairline),
+        border = arcGlassBorder(tokens, isSelected = isSelected),
+        shadowElevation = if (!tokens.isDark) 1.dp else 0.dp,
         modifier = Modifier
             .clip(cardShape)
             .combinedClickable(
@@ -2230,7 +2271,8 @@ private fun ThreadSummaryCard(
         onClick = onClick,
         color = tokens.bgSurface,
         shape = RoundedCornerShape(18.dp),
-        border = BorderStroke(if (isSelected) 1.4.dp else 0.5.dp, if (isSelected) tokens.accent else tokens.borderHairline)
+        border = arcGlassBorder(tokens, isSelected = isSelected),
+        shadowElevation = if (!tokens.isDark) 1.dp else 0.dp
     ) {
         Row(
             modifier = Modifier
@@ -2418,9 +2460,11 @@ private data class SidebarViewDef(
 private fun LargeScreenAppDirectoryPane(
     state: UiState,
     selectedAppKey: String?,
+    hasListenerPermission: Boolean,
     compactRows: Boolean,
     allowWholeScroll: Boolean,
     onSelectAppKey: (String?) -> Unit,
+    onGrantPermission: () -> Unit,
     viewModel: EchoViewModel,
     onOpenRulesSheet: () -> Unit,
     modifier: Modifier = Modifier
@@ -2466,7 +2510,7 @@ private fun LargeScreenAppDirectoryPane(
         val nonClip = state.allItems.filter { !it.isClipboard }
         listOf(
             SidebarViewDef(NavView.OTP, "验证码", EchoIcons.KeyCode, Color(0xFF6366F1), nonClip.count { it.otpCode != null }),
-            SidebarViewDef(NavView.STARRED, "标星", EchoIcons.StarFilled, Color(0xFFEAB308), state.allItems.count { it.isStarred }),
+            SidebarViewDef(NavView.STARRED, "标星", EchoIcons.StarDuotone, Color(0xFFEAB308), state.allItems.count { it.isStarred }),
             SidebarViewDef(NavView.MEDIA, "图片", EchoIcons.ImageFrame, Color(0xFF0EA5E9), nonClip.count { it.imagePath != null }),
             SidebarViewDef(NavView.CLIPBOARD, "剪贴板", EchoIcons.ClipboardNote, Color(0xFF8B5CF6), state.allItems.count { it.isClipboard }),
             SidebarViewDef(NavView.FILTERED, "已拦截", EchoIcons.ShieldOff, Color(0xFF64748B), nonClip.count { it.wasFiltered })
@@ -2476,12 +2520,23 @@ private fun LargeScreenAppDirectoryPane(
     val isSecondaryActive = selectedAppKey == null && state.view in secondaryNavSet
     val rowVerticalPad = if (compactRows) 6.dp else 7.dp
 
+    val sidebarListState = rememberLazyListState()
+    val topFade by animateDpAsState(
+        targetValue = if (sidebarListState.canScrollBackward) 28.dp else 0.dp,
+        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+        label = "sidebar_top_fade"
+    )
+    val bottomFade by animateDpAsState(
+        targetValue = if (sidebarListState.canScrollForward) 28.dp else 0.dp,
+        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+        label = "sidebar_bottom_fade"
+    )
+
     Column(
         modifier = modifier
-            .background(tokens.bgCanvas)
             .padding(start = 14.dp, end = 4.dp, top = 12.dp)
     ) {
-        // 1. Minimal Top Bar: Echo + status pill + magnifying glass search toggle
+        // 1. Minimal Top Bar: Editorial Serif Echo + status pill + magnifying glass search toggle
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -2492,20 +2547,23 @@ private fun LargeScreenAppDirectoryPane(
             Text(
                 text = "Echo",
                 color = tokens.textPrimary,
-                fontSize = 21.sp,
-                fontWeight = FontWeight.Bold
+                fontSize = 23.sp,
+                fontFamily = EchoSerifFontFamily,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.4).sp
             )
             Row(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
-                    color = tokens.greenSoft,
+                    onClick = { if (!hasListenerPermission) onGrantPermission() },
+                    color = if (hasListenerPermission) tokens.greenSoft else tokens.amberSoft,
                     shape = CircleShape
                 ) {
                     Text(
-                        text = "监听中",
-                        color = tokens.green,
+                        text = if (hasListenerPermission) "监听中" else "未开启",
+                        color = if (hasListenerPermission) tokens.green else tokens.amber,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
@@ -2570,11 +2628,14 @@ private fun LargeScreenAppDirectoryPane(
             }
         }
 
-        // 2. Unified Smooth Scrollable Sidebar (Views + Animated Collapsible "其他" + Apps)
+        // 2. Unified Smooth Scrollable Sidebar with non-linear DstIn fading edges
         LazyColumn(
-            modifier = Modifier.weight(1f),
+            state = sidebarListState,
+            modifier = Modifier
+                .weight(1f)
+                .verticalFadingEdge(topFade = topFade, bottomFade = bottomFade),
             verticalArrangement = Arrangement.spacedBy(3.dp),
-            contentPadding = PaddingValues(bottom = 10.dp)
+            contentPadding = PaddingValues(top = 2.dp, bottom = 14.dp)
         ) {
             items(primaryViews, key = { it.nav.name }) { def ->
                 val isSelected = selectedAppKey == null && state.view == def.nav
@@ -2666,7 +2727,7 @@ private fun LargeScreenAppDirectoryPane(
                 Icon(
                     imageVector = EchoIcons.Settings,
                     contentDescription = "设置与控制中心",
-                    tint = tokens.textPrimary,
+                    tint = tokens.iconDefault,
                     modifier = Modifier.size(22.dp)
                 )
             }
@@ -2687,7 +2748,7 @@ private fun SidebarNavItemRow(
 ) {
     val tokens = LocalUxjlTokens.current
     val iconTint by animateColorAsState(
-        targetValue = if (selected) accentColor else tokens.textPrimary,
+        targetValue = if (selected) accentColor else tokens.iconDefault,
         animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
         label = "sidebar_icon_tint"
     )
@@ -2703,7 +2764,8 @@ private fun SidebarNavItemRow(
         onClick = onClick,
         color = if (selected) tokens.bgSurface else Color.Transparent,
         shape = RoundedCornerShape(13.dp),
-        border = if (selected) BorderStroke(0.5.dp, tokens.borderHairline) else null,
+        border = if (selected) arcGlassBorder(tokens) else null,
+        shadowElevation = if (selected && !tokens.isDark) 1.5.dp else 0.dp,
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = if (indented) 10.dp else 0.dp)
@@ -2761,7 +2823,7 @@ private fun SidebarOthersToggleRow(
         label = "others_chevron_rotation"
     )
     val iconTint by animateColorAsState(
-        targetValue = if (hasActiveChild || expanded) tokens.accent else tokens.textPrimary,
+        targetValue = if (hasActiveChild) tokens.accent else tokens.iconDefault,
         animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
         label = "others_icon_tint"
     )
@@ -2769,7 +2831,8 @@ private fun SidebarOthersToggleRow(
         onClick = onClick,
         color = if (hasActiveChild) tokens.bgSurface else Color.Transparent,
         shape = RoundedCornerShape(13.dp),
-        border = if (hasActiveChild) BorderStroke(0.5.dp, tokens.borderHairline) else null,
+        border = if (hasActiveChild) arcGlassBorder(tokens) else null,
+        shadowElevation = if (hasActiveChild && !tokens.isDark) 1.5.dp else 0.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -2816,7 +2879,8 @@ private fun SidebarAppItemRow(
         onClick = onClick,
         color = if (selected) tokens.bgSurface else Color.Transparent,
         shape = RoundedCornerShape(13.dp),
-        border = if (selected) BorderStroke(0.5.dp, tokens.borderHairline) else null,
+        border = if (selected) arcGlassBorder(tokens) else null,
+        shadowElevation = if (selected && !tokens.isDark) 1.5.dp else 0.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -2880,7 +2944,6 @@ private fun LargeScreenContentFeedPane(
 
     Column(
         modifier = modifier
-            .background(tokens.bgCanvas)
             .padding(start = 4.dp, end = 16.dp, top = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
