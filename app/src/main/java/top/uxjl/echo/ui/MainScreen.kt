@@ -2246,6 +2246,7 @@ private data class SidebarViewDef(
     val nav: NavView,
     val label: String,
     val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val badgeColor: Color,
     val count: Int
 )
 
@@ -2263,6 +2264,11 @@ private fun LargeScreenAppDirectoryPane(
     val tokens = LocalUxjlTokens.current
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     var searchExpanded by remember { mutableStateOf(false) }
+
+    val secondaryNavSet = remember {
+        setOf(NavView.OTP, NavView.STARRED, NavView.MEDIA, NavView.CLIPBOARD, NavView.FILTERED)
+    }
+    var othersExpanded by remember { mutableStateOf(state.view in secondaryNavSet) }
 
     val appEntries = remember(state.allItems) {
         state.allItems
@@ -2282,40 +2288,47 @@ private fun LargeScreenAppDirectoryPane(
             .sortedByDescending { it.latestTimestamp }
     }
 
-    val viewDefs = remember(state.allItems, state.threads) {
+    val primaryViews = remember(state.allItems, state.threads) {
         val nonClip = state.allItems.filter { !it.isClipboard }
         listOf(
-            SidebarViewDef(NavView.ALL, "全部", EchoIcons.Inbox, nonClip.count { !it.wasFiltered }),
-            SidebarViewDef(NavView.THREADS, "会话", EchoIcons.ChatBubble, state.threads.size),
-            SidebarViewDef(NavView.OTP, "验证码", EchoIcons.KeyCode, nonClip.count { it.otpCode != null }),
-            SidebarViewDef(NavView.PICKUP, "取件码", EchoIcons.PackageBox, nonClip.count { it.pickupCode != null }),
-            SidebarViewDef(NavView.BILLS, "账单", EchoIcons.Receipt, nonClip.count { it.billAmountCents != null }),
-            SidebarViewDef(NavView.MEDIA, "图片", EchoIcons.ImageFrame, nonClip.count { it.imagePath != null }),
-            SidebarViewDef(NavView.STARRED, "标星", EchoIcons.StarOutline, state.allItems.count { it.isStarred }),
-            SidebarViewDef(NavView.CLIPBOARD, "剪贴板", EchoIcons.ClipboardNote, state.allItems.count { it.isClipboard }),
-            SidebarViewDef(NavView.FILTERED, "已拦截", EchoIcons.ShieldOff, nonClip.count { it.wasFiltered })
+            SidebarViewDef(NavView.ALL, "全部", EchoIcons.Inbox, Color(0xFF2563EB), nonClip.count { !it.wasFiltered }),
+            SidebarViewDef(NavView.THREADS, "会话", EchoIcons.ChatBubble, Color(0xFF10B981), state.threads.size),
+            SidebarViewDef(NavView.PICKUP, "取件码", EchoIcons.PackageBox, Color(0xFFF59E0B), nonClip.count { it.pickupCode != null }),
+            SidebarViewDef(NavView.BILLS, "账单", EchoIcons.Receipt, Color(0xFFEF4444), nonClip.count { it.billAmountCents != null })
         )
     }
 
-    val rowVerticalPad = if (compactRows) 6.dp else 7.5.dp
+    val secondaryViews = remember(state.allItems) {
+        val nonClip = state.allItems.filter { !it.isClipboard }
+        listOf(
+            SidebarViewDef(NavView.OTP, "验证码", EchoIcons.KeyCode, Color(0xFF6366F1), nonClip.count { it.otpCode != null }),
+            SidebarViewDef(NavView.STARRED, "标星", EchoIcons.StarFilled, Color(0xFFEAB308), state.allItems.count { it.isStarred }),
+            SidebarViewDef(NavView.MEDIA, "图片", EchoIcons.ImageFrame, Color(0xFF0EA5E9), nonClip.count { it.imagePath != null }),
+            SidebarViewDef(NavView.CLIPBOARD, "剪贴板", EchoIcons.ClipboardNote, Color(0xFF8B5CF6), state.allItems.count { it.isClipboard }),
+            SidebarViewDef(NavView.FILTERED, "已拦截", EchoIcons.ShieldOff, Color(0xFF64748B), nonClip.count { it.wasFiltered })
+        )
+    }
+
+    val isSecondaryActive = selectedAppKey == null && state.view in secondaryNavSet
+    val rowVerticalPad = if (compactRows) 6.dp else 7.dp
 
     Column(
         modifier = modifier
             .background(tokens.bgCanvas)
-            .padding(start = 16.dp, end = 4.dp, top = 12.dp)
+            .padding(start = 14.dp, end = 4.dp, top = 12.dp)
     ) {
         // 1. Minimal Top Bar: Echo + status pill + magnifying glass search toggle
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 8.dp),
+                .padding(start = 4.dp, bottom = 10.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = "Echo",
                 color = tokens.textPrimary,
-                fontSize = 20.sp,
+                fontSize = 21.sp,
                 fontWeight = FontWeight.Bold
             )
             Row(
@@ -2341,19 +2354,19 @@ private fun LargeScreenAppDirectoryPane(
                             viewModel.updateQuery("")
                         }
                     },
-                    modifier = Modifier.size(32.dp)
+                    modifier = Modifier.size(36.dp)
                 ) {
                     Icon(
                         imageVector = if (searchExpanded || state.query.isNotEmpty()) EchoIcons.Close else EchoIcons.Search,
                         contentDescription = "搜索",
                         tint = if (searchExpanded || state.query.isNotEmpty()) tokens.accent else tokens.textSecondary,
-                        modifier = Modifier.size(17.dp)
+                        modifier = Modifier.size(19.dp)
                     )
                 }
             }
         }
 
-        // Expandable search bar (hidden by default to keep top clean)
+        // Expandable search bar (hidden by default)
         if (searchExpanded || state.query.isNotEmpty()) {
             Surface(
                 color = tokens.bgSurface,
@@ -2361,7 +2374,7 @@ private fun LargeScreenAppDirectoryPane(
                 border = BorderStroke(0.5.dp, tokens.borderHairline),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 8.dp)
+                    .padding(bottom = 10.dp)
             ) {
                 Row(
                     modifier = Modifier
@@ -2374,7 +2387,7 @@ private fun LargeScreenAppDirectoryPane(
                         imageVector = EchoIcons.Search,
                         contentDescription = null,
                         tint = tokens.textMuted,
-                        modifier = Modifier.size(15.dp)
+                        modifier = Modifier.size(16.dp)
                     )
                     Box(modifier = Modifier.weight(1f)) {
                         if (state.query.isEmpty()) {
@@ -2393,59 +2406,48 @@ private fun LargeScreenAppDirectoryPane(
             }
         }
 
-        if (allowWholeScroll) {
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-                contentPadding = PaddingValues(bottom = 8.dp)
-            ) {
-                items(viewDefs, key = { it.nav.name }) { def ->
-                    val isSelected = selectedAppKey == null && state.view == def.nav
-                    SidebarNavItemRow(
-                        label = def.label,
-                        icon = def.icon,
-                        count = def.count,
-                        selected = isSelected,
-                        verticalPad = rowVerticalPad,
-                        onClick = {
-                            onSelectAppKey(null)
-                            viewModel.selectView(def.nav)
-                        }
-                    )
-                }
-                if (appEntries.isNotEmpty()) {
-                    item(key = "__apps_header__") {
-                        Text(
-                            text = "应用",
-                            color = tokens.textMuted,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.padding(start = 10.dp, top = 12.dp, bottom = 4.dp)
-                        )
+        // 2. Unified Smooth Scrollable Sidebar (Views + Collapsible "其他" + Apps)
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+            contentPadding = PaddingValues(bottom = 10.dp)
+        ) {
+            items(primaryViews, key = { it.nav.name }) { def ->
+                val isSelected = selectedAppKey == null && state.view == def.nav
+                SidebarNavItemRow(
+                    label = def.label,
+                    icon = def.icon,
+                    badgeColor = def.badgeColor,
+                    count = def.count,
+                    selected = isSelected,
+                    verticalPad = rowVerticalPad,
+                    onClick = {
+                        onSelectAppKey(null)
+                        viewModel.selectView(def.nav)
                     }
-                    items(appEntries, key = { it.appKey }) { entry ->
-                        SidebarAppItemRow(
-                            entry = entry,
-                            selected = selectedAppKey == entry.appKey,
-                            onClick = { onSelectAppKey(entry.appKey) }
-                        )
-                    }
-                }
+                )
             }
-        } else {
-            // 2. Pinned High-Frequency Views Section (always visible, never scrolls away)
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                viewDefs.forEach { def ->
+
+            item(key = "__others_toggle__") {
+                SidebarOthersToggleRow(
+                    expanded = othersExpanded,
+                    hasActiveChild = isSecondaryActive && !othersExpanded,
+                    verticalPad = rowVerticalPad,
+                    onClick = { othersExpanded = !othersExpanded }
+                )
+            }
+
+            if (othersExpanded) {
+                items(secondaryViews, key = { it.nav.name }) { def ->
                     val isSelected = selectedAppKey == null && state.view == def.nav
                     SidebarNavItemRow(
                         label = def.label,
                         icon = def.icon,
+                        badgeColor = def.badgeColor,
                         count = def.count,
                         selected = isSelected,
                         verticalPad = rowVerticalPad,
+                        indented = true,
                         onClick = {
                             onSelectAppKey(null)
                             viewModel.selectView(def.nav)
@@ -2454,21 +2456,16 @@ private fun LargeScreenAppDirectoryPane(
                 }
             }
 
-            // 3. Independently Scrollable Apps Section (only icon + app name + count)
             if (appEntries.isNotEmpty()) {
-                Text(
-                    text = "应用",
-                    color = tokens.textMuted,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.padding(start = 10.dp, top = 12.dp, bottom = 4.dp)
-                )
-            }
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-                contentPadding = PaddingValues(bottom = 8.dp)
-            ) {
+                item(key = "__apps_header__") {
+                    Text(
+                        text = "应用",
+                        color = tokens.textMuted,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(start = 10.dp, top = 14.dp, bottom = 4.dp)
+                    )
+                }
                 items(appEntries, key = { it.appKey }) { entry ->
                     SidebarAppItemRow(
                         entry = entry,
@@ -2479,7 +2476,7 @@ private fun LargeScreenAppDirectoryPane(
             }
         }
 
-        // 4. Fixed Bottom Footer: Settings gear pinned at bottom-right of left pane
+        // 3. Fixed Bottom Footer: Settings gear pinned at bottom-right of left pane
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -2494,14 +2491,14 @@ private fun LargeScreenAppDirectoryPane(
                 border = BorderStroke(0.5.dp, tokens.borderHairline)
             ) {
                 Box(
-                    modifier = Modifier.size(36.dp),
+                    modifier = Modifier.size(40.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = EchoIcons.Settings,
                         contentDescription = "设置与控制中心",
                         tint = tokens.textSecondary,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
@@ -2513,37 +2510,53 @@ private fun LargeScreenAppDirectoryPane(
 private fun SidebarNavItemRow(
     label: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
+    badgeColor: Color,
     count: Int,
     selected: Boolean,
     verticalPad: androidx.compose.ui.unit.Dp,
+    indented: Boolean = false,
     onClick: () -> Unit
 ) {
     val tokens = LocalUxjlTokens.current
+    val badgeSize = if (indented) 28.dp else 30.dp
+    val glyphSize = if (indented) 16.5.dp else 18.dp
     Surface(
         onClick = onClick,
         color = if (selected) tokens.bgSurface else Color.Transparent,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(13.dp),
         border = if (selected) BorderStroke(0.5.dp, tokens.borderHairline) else null,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = if (indented) 8.dp else 0.dp)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = verticalPad),
+                .padding(horizontal = 9.dp, vertical = verticalPad),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(11.dp)
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (selected) tokens.accent else tokens.textSecondary,
-                modifier = Modifier.size(16.dp)
-            )
+            Box(
+                modifier = Modifier
+                    .size(badgeSize)
+                    .background(
+                        color = if (selected) badgeColor else badgeColor.copy(alpha = 0.13f),
+                        shape = RoundedCornerShape(9.dp)
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (selected) Color.White else badgeColor,
+                    modifier = Modifier.size(glyphSize)
+                )
+            }
             Text(
                 text = label,
                 color = if (selected) tokens.textPrimary else tokens.textSecondary,
-                fontSize = 13.5.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                fontSize = 14.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
@@ -2551,11 +2564,68 @@ private fun SidebarNavItemRow(
             if (count > 0) {
                 Text(
                     text = if (count > 99) "99+" else count.toString(),
-                    color = if (selected) tokens.accent else tokens.textMuted,
-                    fontSize = 11.5.sp,
+                    color = if (selected) badgeColor else tokens.textMuted,
+                    fontSize = 12.sp,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun SidebarOthersToggleRow(
+    expanded: Boolean,
+    hasActiveChild: Boolean,
+    verticalPad: androidx.compose.ui.unit.Dp,
+    onClick: () -> Unit
+) {
+    val tokens = LocalUxjlTokens.current
+    val neutralTint = Color(0xFF64748B)
+    Surface(
+        onClick = onClick,
+        color = if (hasActiveChild) tokens.bgSurface else Color.Transparent,
+        shape = RoundedCornerShape(13.dp),
+        border = if (hasActiveChild) BorderStroke(0.5.dp, tokens.borderHairline) else null,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 9.dp, vertical = verticalPad),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(11.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .background(
+                        color = if (hasActiveChild) tokens.accent else neutralTint.copy(alpha = 0.13f),
+                        shape = RoundedCornerShape(9.dp)
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = EchoIcons.MoreGrid,
+                    contentDescription = null,
+                    tint = if (hasActiveChild) Color.White else neutralTint,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Text(
+                text = "其他",
+                color = if (hasActiveChild || expanded) tokens.textPrimary else tokens.textSecondary,
+                fontSize = 14.sp,
+                fontWeight = if (hasActiveChild || expanded) FontWeight.SemiBold else FontWeight.Medium,
+                maxLines = 1,
+                modifier = Modifier.weight(1f)
+            )
+            Icon(
+                imageVector = if (expanded) EchoIcons.ChevronDown else EchoIcons.ChevronRight,
+                contentDescription = if (expanded) "收起" else "展开",
+                tint = tokens.textMuted,
+                modifier = Modifier.size(16.dp)
+            )
         }
     }
 }
@@ -2570,23 +2640,23 @@ private fun SidebarAppItemRow(
     Surface(
         onClick = onClick,
         color = if (selected) tokens.bgSurface else Color.Transparent,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(13.dp),
         border = if (selected) BorderStroke(0.5.dp, tokens.borderHairline) else null,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 7.dp),
+                .padding(horizontal = 9.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(11.dp)
         ) {
-            AppIconBadge(packageName = entry.packageName, appName = entry.appName, sizeDp = 26)
+            AppIconBadge(packageName = entry.packageName, appName = entry.appName, sizeDp = 30)
             Text(
                 text = entry.appName,
                 color = if (selected) tokens.textPrimary else tokens.textSecondary,
-                fontSize = 13.5.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                fontSize = 14.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
@@ -2594,7 +2664,7 @@ private fun SidebarAppItemRow(
             Text(
                 text = if (entry.count > 99) "99+" else entry.count.toString(),
                 color = if (selected) tokens.accent else tokens.textMuted,
-                fontSize = 11.5.sp,
+                fontSize = 12.sp,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
             )
         }

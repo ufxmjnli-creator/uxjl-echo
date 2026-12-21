@@ -227,27 +227,53 @@ object EchoIcons {
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round
             ) {
-                moveTo(12f, 15f)
-                arcToRelative(3f, 3f, 0f, true, true, 0f, -6f)
-                arcToRelative(3f, 3f, 0f, true, true, 0f, 6f)
+                moveTo(12f, 15.2f)
+                arcToRelative(3.2f, 3.2f, 0f, true, true, 0f, -6.4f)
+                arcToRelative(3.2f, 3.2f, 0f, true, true, 0f, 6.4f)
                 moveTo(19.4f, 15f)
-                lineTo(21f, 12f)
-                lineTo(19.4f, 9f)
-                moveTo(4.6f, 9f)
-                lineTo(3f, 12f)
-                lineTo(4.6f, 15f)
-                moveTo(12f, 3f)
-                verticalLineTo(5.5f)
-                moveTo(12f, 18.5f)
+                arcToRelative(1.65f, 1.65f, 0f, false, false, 0.33f, 1.82f)
+                lineToRelative(0.06f, 0.06f)
+                arcToRelative(2f, 2f, 0f, true, true, -2.83f, 2.83f)
+                lineToRelative(-0.06f, -0.06f)
+                arcToRelative(1.65f, 1.65f, 0f, false, false, -1.82f, -0.33f)
+                arcToRelative(1.65f, 1.65f, 0f, false, false, -1f, 1.51f)
                 verticalLineTo(21f)
-                moveTo(5.6f, 5.6f)
-                lineTo(7.4f, 7.4f)
-                moveTo(16.6f, 16.6f)
-                lineTo(18.4f, 18.4f)
-                moveTo(18.4f, 5.6f)
-                lineTo(16.6f, 7.4f)
-                moveTo(7.4f, 16.6f)
-                lineTo(5.6f, 18.4f)
+                arcToRelative(2f, 2f, 0f, true, true, -4f, 0f)
+                verticalLineToRelative(-0.09f)
+                arcToRelative(1.65f, 1.65f, 0f, false, false, -1f, -1.51f)
+                arcToRelative(1.65f, 1.65f, 0f, false, false, -1.82f, 0.33f)
+                lineToRelative(-0.06f, 0.06f)
+                arcToRelative(2f, 2f, 0f, true, true, -2.83f, -2.83f)
+                lineToRelative(0.06f, -0.06f)
+                arcToRelative(1.65f, 1.65f, 0f, false, false, 0.33f, -1.82f)
+                arcToRelative(1.65f, 1.65f, 0f, false, false, -1.51f, -1f)
+                horizontalLineTo(3f)
+                arcToRelative(2f, 2f, 0f, true, true, 0f, -4f)
+                horizontalLineToRelative(0.09f)
+                arcToRelative(1.65f, 1.65f, 0f, false, false, 1.51f, -1f)
+                arcToRelative(1.65f, 1.65f, 0f, false, false, -0.33f, -1.82f)
+                lineToRelative(-0.06f, -0.06f)
+                arcToRelative(2f, 2f, 0f, true, true, 2.83f, -2.83f)
+                lineToRelative(0.06f, 0.06f)
+                arcToRelative(1.65f, 1.65f, 0f, false, false, 1.82f, 0.33f)
+                horizontalLineToRelative(0.08f)
+                arcToRelative(1.65f, 1.65f, 0f, false, false, 1f, -1.51f)
+                verticalLineTo(3f)
+                arcToRelative(2f, 2f, 0f, true, true, 4f, 0f)
+                verticalLineToRelative(0.09f)
+                arcToRelative(1.65f, 1.65f, 0f, false, false, 1f, 1.51f)
+                arcToRelative(1.65f, 1.65f, 0f, false, false, 1.82f, -0.33f)
+                lineToRelative(0.06f, -0.06f)
+                arcToRelative(2f, 2f, 0f, true, true, 2.83f, 2.83f)
+                lineToRelative(-0.06f, 0.06f)
+                arcToRelative(1.65f, 1.65f, 0f, false, false, -0.33f, 1.82f)
+                verticalLineToRelative(0.08f)
+                arcToRelative(1.65f, 1.65f, 0f, false, false, 1.51f, 1f)
+                horizontalLineTo(21f)
+                arcToRelative(2f, 2f, 0f, true, true, 0f, 4f)
+                horizontalLineToRelative(-0.09f)
+                arcToRelative(1.65f, 1.65f, 0f, false, false, -1.51f, 1f)
+                close()
             }
         }.build()
     }
@@ -256,25 +282,27 @@ object EchoIcons {
         ImageVector.Builder("Inbox", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 stroke = SolidColor(Color.Black),
-                strokeLineWidth = 1.9f,
+                strokeLineWidth = 2.0f,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round
             ) {
-                moveTo(4f, 6f)
-                arcToRelative(2f, 2f, 0f, false, true, 2f, -2f)
-                horizontalLineTo(18f)
-                arcToRelative(2f, 2f, 0f, false, true, 2f, 2f)
-                verticalLineTo(18f)
+                moveTo(3.5f, 12.5f)
+                lineTo(5.6f, 5.8f)
+                arcToRelative(2f, 2f, 0f, false, true, 1.9f, -1.3f)
+                horizontalLineTo(16.5f)
+                arcToRelative(2f, 2f, 0f, false, true, 1.9f, 1.3f)
+                lineTo(20.5f, 12.5f)
+                verticalLineTo(17.5f)
                 arcToRelative(2f, 2f, 0f, false, true, -2f, 2f)
-                horizontalLineTo(6f)
+                horizontalLineTo(5.5f)
                 arcToRelative(2f, 2f, 0f, false, true, -2f, -2f)
                 close()
-                moveTo(4f, 13f)
-                horizontalLineTo(8.5f)
-                lineTo(10f, 15.5f)
-                horizontalLineTo(14f)
-                lineTo(15.5f, 13f)
-                horizontalLineTo(20f)
+                moveTo(3.5f, 12.5f)
+                horizontalLineTo(8.2f)
+                lineTo(9.8f, 15.2f)
+                horizontalLineTo(14.2f)
+                lineTo(15.8f, 12.5f)
+                horizontalLineTo(20.5f)
             }
         }.build()
     }
@@ -283,19 +311,25 @@ object EchoIcons {
         ImageVector.Builder("ChatBubble", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 stroke = SolidColor(Color.Black),
-                strokeLineWidth = 1.9f,
+                strokeLineWidth = 2.0f,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round
             ) {
-                moveTo(4f, 6f)
-                arcToRelative(2f, 2f, 0f, false, true, 2f, -2f)
-                horizontalLineTo(18f)
-                arcToRelative(2f, 2f, 0f, false, true, 2f, 2f)
-                verticalLineTo(14f)
-                arcToRelative(2f, 2f, 0f, false, true, -2f, 2f)
-                horizontalLineTo(9f)
-                lineTo(4f, 20f)
+                moveTo(20f, 11.5f)
+                curveTo(20f, 15.64f, 16.42f, 19f, 12f, 19f)
+                curveTo(10.62f, 19f, 9.32f, 18.67f, 8.18f, 18.1f)
+                lineTo(4f, 19.5f)
+                lineTo(5.2f, 15.8f)
+                curveTo(4.44f, 14.55f, 4f, 13.08f, 4f, 11.5f)
+                curveTo(4f, 7.36f, 7.58f, 4f, 12f, 4f)
+                curveTo(16.42f, 4f, 20f, 7.36f, 20f, 11.5f)
                 close()
+                moveTo(8.8f, 11.5f)
+                horizontalLineTo(8.85f)
+                moveTo(12f, 11.5f)
+                horizontalLineTo(12.05f)
+                moveTo(15.2f, 11.5f)
+                horizontalLineTo(15.25f)
             }
         }.build()
     }
@@ -304,19 +338,19 @@ object EchoIcons {
         ImageVector.Builder("KeyCode", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 stroke = SolidColor(Color.Black),
-                strokeLineWidth = 1.9f,
+                strokeLineWidth = 2.0f,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round
             ) {
-                moveTo(8f, 15f)
-                arcToRelative(4f, 4f, 0f, true, true, 0f, -8f)
-                arcToRelative(4f, 4f, 0f, true, true, 0f, 8f)
-                moveTo(12f, 11f)
-                horizontalLineTo(21f)
-                moveTo(18f, 11f)
+                moveTo(8.2f, 15.8f)
+                arcToRelative(4.2f, 4.2f, 0f, true, true, 0f, -8.4f)
+                arcToRelative(4.2f, 4.2f, 0f, true, true, 0f, 8.4f)
+                moveTo(12.4f, 11.6f)
+                horizontalLineTo(20.5f)
+                moveTo(17.5f, 11.6f)
+                verticalLineTo(15f)
+                moveTo(20.5f, 11.6f)
                 verticalLineTo(14.5f)
-                moveTo(21f, 11f)
-                verticalLineTo(14f)
             }
         }.build()
     }
@@ -325,22 +359,24 @@ object EchoIcons {
         ImageVector.Builder("PackageBox", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 stroke = SolidColor(Color.Black),
-                strokeLineWidth = 1.9f,
+                strokeLineWidth = 2.0f,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round
             ) {
-                moveTo(12f, 3f)
-                lineTo(20f, 7.5f)
+                moveTo(12f, 3.2f)
+                lineTo(19.8f, 7.5f)
                 verticalLineTo(16.5f)
-                lineTo(12f, 21f)
-                lineTo(4f, 16.5f)
+                lineTo(12f, 20.8f)
+                lineTo(4.2f, 16.5f)
                 verticalLineTo(7.5f)
                 close()
-                moveTo(4f, 7.5f)
-                lineTo(12f, 12f)
-                lineTo(20f, 7.5f)
-                moveTo(12f, 12f)
-                verticalLineTo(21f)
+                moveTo(4.2f, 7.5f)
+                lineTo(12f, 11.8f)
+                lineTo(19.8f, 7.5f)
+                moveTo(12f, 11.8f)
+                verticalLineTo(20.8f)
+                moveTo(8.1f, 5.35f)
+                lineTo(15.9f, 9.65f)
             }
         }.build()
     }
@@ -349,22 +385,24 @@ object EchoIcons {
         ImageVector.Builder("Receipt", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 stroke = SolidColor(Color.Black),
-                strokeLineWidth = 1.9f,
+                strokeLineWidth = 2.0f,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round
             ) {
-                moveTo(6f, 3f)
-                horizontalLineTo(18f)
-                verticalLineTo(21f)
-                lineTo(15f, 19f)
-                lineTo(12f, 21f)
-                lineTo(9f, 19f)
-                lineTo(6f, 21f)
+                moveTo(5.5f, 4.5f)
+                arcToRelative(1.5f, 1.5f, 0f, false, true, 1.5f, -1.5f)
+                horizontalLineTo(17f)
+                arcToRelative(1.5f, 1.5f, 0f, false, true, 1.5f, 1.5f)
+                verticalLineTo(20.5f)
+                lineTo(15.6f, 18.8f)
+                lineTo(12f, 20.8f)
+                lineTo(8.4f, 18.8f)
+                lineTo(5.5f, 20.5f)
                 close()
-                moveTo(9f, 8.5f)
+                moveTo(9f, 8.8f)
                 horizontalLineTo(15f)
-                moveTo(9f, 12.5f)
-                horizontalLineTo(14f)
+                moveTo(9f, 12.6f)
+                horizontalLineTo(13.5f)
             }
         }.build()
     }
@@ -373,24 +411,27 @@ object EchoIcons {
         ImageVector.Builder("ImageFrame", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 stroke = SolidColor(Color.Black),
-                strokeLineWidth = 1.9f,
+                strokeLineWidth = 2.0f,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round
             ) {
-                moveTo(4f, 6f)
-                arcToRelative(2f, 2f, 0f, false, true, 2f, -2f)
-                horizontalLineTo(18f)
-                arcToRelative(2f, 2f, 0f, false, true, 2f, 2f)
-                verticalLineTo(18f)
-                arcToRelative(2f, 2f, 0f, false, true, -2f, 2f)
-                horizontalLineTo(6f)
-                arcToRelative(2f, 2f, 0f, false, true, -2f, -2f)
+                moveTo(4f, 6.2f)
+                arcToRelative(2.2f, 2.2f, 0f, false, true, 2.2f, -2.2f)
+                horizontalLineTo(17.8f)
+                arcToRelative(2.2f, 2.2f, 0f, false, true, 2.2f, 2.2f)
+                verticalLineTo(17.8f)
+                arcToRelative(2.2f, 2.2f, 0f, false, true, -2.2f, 2.2f)
+                horizontalLineTo(6.2f)
+                arcToRelative(2.2f, 2.2f, 0f, false, true, -2.2f, -2.2f)
                 close()
                 moveTo(4.5f, 16.5f)
-                lineTo(9.5f, 11.5f)
-                lineTo(13.5f, 15.5f)
-                lineTo(16.5f, 12.5f)
-                lineTo(19.5f, 15.5f)
+                lineTo(9.2f, 11.8f)
+                lineTo(13.2f, 15.8f)
+                lineTo(16.2f, 12.8f)
+                lineTo(19.5f, 16.1f)
+                moveTo(9f, 8.8f)
+                arcToRelative(1.1f, 1.1f, 0f, true, true, 0f, -2.2f)
+                arcToRelative(1.1f, 1.1f, 0f, true, true, 0f, 2.2f)
             }
         }.build()
     }
@@ -399,25 +440,31 @@ object EchoIcons {
         ImageVector.Builder("ClipboardNote", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 stroke = SolidColor(Color.Black),
-                strokeLineWidth = 1.9f,
+                strokeLineWidth = 2.0f,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round
             ) {
-                moveTo(9f, 4f)
-                horizontalLineTo(15f)
-                verticalLineTo(7f)
+                moveTo(9f, 3.8f)
+                arcToRelative(1f, 1f, 0f, false, true, 1f, -1f)
+                horizontalLineTo(14f)
+                arcToRelative(1f, 1f, 0f, false, true, 1f, 1f)
+                verticalLineTo(6.6f)
                 horizontalLineTo(9f)
                 close()
-                moveTo(9f, 5.5f)
-                horizontalLineTo(6f)
-                arcToRelative(1.5f, 1.5f, 0f, false, false, -1.5f, 1.5f)
-                verticalLineTo(19f)
-                arcToRelative(1.5f, 1.5f, 0f, false, false, 1.5f, 1.5f)
-                horizontalLineTo(18f)
-                arcToRelative(1.5f, 1.5f, 0f, false, false, 1.5f, -1.5f)
-                verticalLineTo(7f)
-                arcToRelative(1.5f, 1.5f, 0f, false, false, -1.5f, -1.5f)
+                moveTo(9f, 5.2f)
+                horizontalLineTo(6.5f)
+                arcToRelative(2f, 2f, 0f, false, false, -2f, 2f)
+                verticalLineTo(18.5f)
+                arcToRelative(2f, 2f, 0f, false, false, 2f, 2f)
+                horizontalLineTo(17.5f)
+                arcToRelative(2f, 2f, 0f, false, false, 2f, -2f)
+                verticalLineTo(7.2f)
+                arcToRelative(2f, 2f, 0f, false, false, -2f, -2f)
                 horizontalLineTo(15f)
+                moveTo(8.5f, 11.5f)
+                horizontalLineTo(15.5f)
+                moveTo(8.5f, 15.2f)
+                horizontalLineTo(13.2f)
             }
         }.build()
     }
@@ -426,19 +473,101 @@ object EchoIcons {
         ImageVector.Builder("ShieldOff", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 stroke = SolidColor(Color.Black),
-                strokeLineWidth = 1.9f,
+                strokeLineWidth = 2.0f,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round
             ) {
-                moveTo(12f, 3f)
-                lineTo(19f, 6f)
-                verticalLineTo(11.5f)
-                curveTo(19f, 16f, 16f, 19.5f, 12f, 21f)
-                curveTo(8f, 19.5f, 5f, 16f, 5f, 11.5f)
-                verticalLineTo(6f)
+                moveTo(12f, 3.2f)
+                lineTo(19f, 6.2f)
+                verticalLineTo(11.6f)
+                curveTo(19f, 16f, 16f, 19.4f, 12f, 20.8f)
+                curveTo(8f, 19.4f, 5f, 16f, 5f, 11.6f)
+                verticalLineTo(6.2f)
                 close()
                 moveTo(9f, 12f)
                 horizontalLineTo(15f)
+            }
+        }.build()
+    }
+
+    val MoreGrid: ImageVector by lazy {
+        ImageVector.Builder("MoreGrid", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2.0f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                // Top-left square
+                moveTo(4.5f, 6f)
+                arcToRelative(1.5f, 1.5f, 0f, false, true, 1.5f, -1.5f)
+                horizontalLineTo(9f)
+                arcToRelative(1.5f, 1.5f, 0f, false, true, 1.5f, 1.5f)
+                verticalLineTo(9f)
+                arcToRelative(1.5f, 1.5f, 0f, false, true, -1.5f, 1.5f)
+                horizontalLineTo(6f)
+                arcToRelative(1.5f, 1.5f, 0f, false, true, -1.5f, -1.5f)
+                close()
+                // Top-right square
+                moveTo(13.5f, 6f)
+                arcToRelative(1.5f, 1.5f, 0f, false, true, 1.5f, -1.5f)
+                horizontalLineTo(18f)
+                arcToRelative(1.5f, 1.5f, 0f, false, true, 1.5f, 1.5f)
+                verticalLineTo(9f)
+                arcToRelative(1.5f, 1.5f, 0f, false, true, -1.5f, 1.5f)
+                horizontalLineTo(15f)
+                arcToRelative(1.5f, 1.5f, 0f, false, true, -1.5f, -1.5f)
+                close()
+                // Bottom-left square
+                moveTo(4.5f, 15f)
+                arcToRelative(1.5f, 1.5f, 0f, false, true, 1.5f, -1.5f)
+                horizontalLineTo(9f)
+                arcToRelative(1.5f, 1.5f, 0f, false, true, 1.5f, 1.5f)
+                verticalLineTo(18f)
+                arcToRelative(1.5f, 1.5f, 0f, false, true, -1.5f, 1.5f)
+                horizontalLineTo(6f)
+                arcToRelative(1.5f, 1.5f, 0f, false, true, -1.5f, -1.5f)
+                close()
+                // Bottom-right square
+                moveTo(13.5f, 15f)
+                arcToRelative(1.5f, 1.5f, 0f, false, true, 1.5f, -1.5f)
+                horizontalLineTo(18f)
+                arcToRelative(1.5f, 1.5f, 0f, false, true, 1.5f, 1.5f)
+                verticalLineTo(18f)
+                arcToRelative(1.5f, 1.5f, 0f, false, true, -1.5f, 1.5f)
+                horizontalLineTo(15f)
+                arcToRelative(1.5f, 1.5f, 0f, false, true, -1.5f, -1.5f)
+                close()
+            }
+        }.build()
+    }
+
+    val ChevronRight: ImageVector by lazy {
+        ImageVector.Builder("ChevronRight", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2.0f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(9.5f, 6.5f)
+                lineTo(15f, 12f)
+                lineTo(9.5f, 17.5f)
+            }
+        }.build()
+    }
+
+    val ChevronDown: ImageVector by lazy {
+        ImageVector.Builder("ChevronDown", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2.0f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(6.5f, 9.5f)
+                lineTo(12f, 15f)
+                lineTo(17.5f, 9.5f)
             }
         }.build()
     }
