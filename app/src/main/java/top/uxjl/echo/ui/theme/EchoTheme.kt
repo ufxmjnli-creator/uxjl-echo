@@ -25,37 +25,33 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import top.uxjl.echo.R
 import kotlin.math.pow
 
-// Clean geometric neo-grotesque sans-serif closest to Claude's Anthropic Sans (DM Sans 400/500/600/700, zero serif feet)
-val EchoBrandFontFamily: FontFamily = FontFamily(
-    Font(R.font.dm_sans_regular, FontWeight.Normal),
-    Font(R.font.dm_sans_medium, FontWeight.Medium),
-    Font(R.font.dm_sans_semibold, FontWeight.SemiBold),
-    Font(R.font.dm_sans_bold, FontWeight.Bold)
+// Minimal-memory unified 2-weight font family:
+// Plus Jakarta Sans (Latin & digits, refined humanist-geometric) merged natively with
+// Resource Han Rounded CN (6,763 GB2312 Simplified Chinese + full UI coverage) — zero visual seam across UI & notifications.
+val EchoUnifiedFontFamily: FontFamily = FontFamily(
+    Font(R.font.echo_unified_regular, FontWeight.Normal),
+    Font(R.font.echo_unified_regular, FontWeight.Medium),
+    Font(R.font.echo_unified_bold, FontWeight.SemiBold),
+    Font(R.font.echo_unified_bold, FontWeight.Bold)
 )
 
-// Simplified Chinese rounded-gothic subset (Resource Han Rounded CN / 源柔黑体简体系) strictly for fixed Chinese UI labels/headings
-val EchoUiZhFontFamily: FontFamily = FontFamily(
-    Font(R.font.genjyuu_cn_medium, FontWeight.Normal),
-    Font(R.font.genjyuu_cn_medium, FontWeight.Medium),
-    Font(R.font.genjyuu_cn_bold, FontWeight.SemiBold),
-    Font(R.font.genjyuu_cn_bold, FontWeight.Bold)
-)
-
-// Unified geometric UI sans-serif across Latin text & numerals (DM Sans 400/500/600/700)
-val EchoSansFontFamily: FontFamily = EchoBrandFontFamily
+val EchoBrandFontFamily: FontFamily = EchoUnifiedFontFamily
+val EchoUiZhFontFamily: FontFamily = EchoUnifiedFontFamily
+val EchoSansFontFamily: FontFamily = EchoUnifiedFontFamily
 
 private val BaseTypography = Typography()
 val EchoTypography: Typography = Typography(
-    displayLarge = BaseTypography.displayLarge.copy(fontFamily = EchoBrandFontFamily),
-    displayMedium = BaseTypography.displayMedium.copy(fontFamily = EchoBrandFontFamily),
-    displaySmall = BaseTypography.displaySmall.copy(fontFamily = EchoBrandFontFamily),
-    headlineLarge = BaseTypography.headlineLarge.copy(fontFamily = EchoBrandFontFamily),
-    headlineMedium = BaseTypography.headlineMedium.copy(fontFamily = EchoBrandFontFamily),
-    headlineSmall = BaseTypography.headlineSmall.copy(fontFamily = EchoSansFontFamily),
-    titleLarge = BaseTypography.titleLarge.copy(fontFamily = EchoSansFontFamily),
+    displayLarge = BaseTypography.displayLarge.copy(fontFamily = EchoBrandFontFamily, letterSpacing = (-0.5).sp),
+    displayMedium = BaseTypography.displayMedium.copy(fontFamily = EchoBrandFontFamily, letterSpacing = (-0.4).sp),
+    displaySmall = BaseTypography.displaySmall.copy(fontFamily = EchoBrandFontFamily, letterSpacing = (-0.3).sp),
+    headlineLarge = BaseTypography.headlineLarge.copy(fontFamily = EchoBrandFontFamily, letterSpacing = (-0.3).sp),
+    headlineMedium = BaseTypography.headlineMedium.copy(fontFamily = EchoBrandFontFamily, letterSpacing = (-0.25).sp),
+    headlineSmall = BaseTypography.headlineSmall.copy(fontFamily = EchoSansFontFamily, letterSpacing = (-0.2).sp),
+    titleLarge = BaseTypography.titleLarge.copy(fontFamily = EchoSansFontFamily, letterSpacing = (-0.15).sp),
     titleMedium = BaseTypography.titleMedium.copy(fontFamily = EchoSansFontFamily),
     titleSmall = BaseTypography.titleSmall.copy(fontFamily = EchoSansFontFamily),
     bodyLarge = BaseTypography.bodyLarge.copy(fontFamily = EchoSansFontFamily),

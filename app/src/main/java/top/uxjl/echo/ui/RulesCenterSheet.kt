@@ -7,8 +7,10 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -55,13 +57,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import top.uxjl.echo.R
 import top.uxjl.echo.config.EchoFeatureFlags
 import top.uxjl.echo.data.FilterRuleEntity
 import top.uxjl.echo.data.RuleAction
@@ -110,6 +113,17 @@ fun RulesCenterSheet(
     var activeSection by remember { mutableStateOf<SettingsSection?>(null) }
     var showAddForm by remember { mutableStateOf(false) }
     var showImportBox by remember { mutableStateOf(false) }
+
+    // Intercept system edge-swipe back: Level 2 -> Level 1 -> Close Settings
+    BackHandler(enabled = activeSection != null || embedded) {
+        if (activeSection != null) {
+            activeSection = null
+            showAddForm = false
+            showImportBox = false
+        } else {
+            onBack()
+        }
+    }
 
     var draftName by remember { mutableStateOf("") }
     var draftScope by remember { mutableStateOf("*") }
@@ -168,7 +182,7 @@ fun RulesCenterSheet(
         },
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Clean top header with explicit back button + title (zero status pill clutter)
+        // Clean top header with explicit back button + title
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -243,33 +257,26 @@ fun RulesCenterSheet(
             ) {
                 when (section) {
                     null -> {
-                        val totalCount = state.allItems.count { !it.isClipboard }
-                        val filteredCount = state.allItems.count { it.wasFiltered }
-                        val enabledRuleCount = state.rules.count { it.enabled }
-
                         SettingsGroupHeader("通知与降噪")
                         SettingsGroupCard {
                             SettingsNavRow(
-                                icon = EchoIcons.ShieldOff,
+                                iconRes = R.drawable.ic_ph_set_shield,
                                 iconTint = tokens.accent,
                                 title = "主动降噪与规则",
-                                subtitle = "已启用 $enabledRuleCount 条规则 · ${if (state.flags.enableActiveRules) "拦截已开启" else "仅被动记录"}",
                                 onClick = { activeSection = SettingsSection.NOISE_RULES }
                             )
                             SettingsGroupDivider()
                             SettingsNavRow(
-                                icon = EchoIcons.MoreGrid,
+                                iconRes = R.drawable.ic_ph_set_sliders,
                                 iconTint = Color(0xFF0EA5E9),
                                 title = "智能过滤与识别",
-                                subtitle = "切歌过滤、系统刷屏、验证码与账单提取",
                                 onClick = { activeSection = SettingsSection.SMART_FILTER }
                             )
                             SettingsGroupDivider()
                             SettingsNavRow(
-                                icon = EchoIcons.Receipt,
+                                iconRes = R.drawable.ic_ph_set_chart,
                                 iconTint = tokens.amber,
                                 title = "噪音统计",
-                                subtitle = "已归档 $totalCount 条 · 自动降噪 $filteredCount 条",
                                 onClick = { activeSection = SettingsSection.NOISE_STATS }
                             )
                         }
@@ -277,18 +284,16 @@ fun RulesCenterSheet(
                         SettingsGroupHeader("交互与同步")
                         SettingsGroupCard {
                             SettingsNavRow(
-                                icon = EchoIcons.KeyCode,
+                                iconRes = R.drawable.ic_ph_set_privacy,
                                 iconTint = Color(0xFF8B5CF6),
                                 title = "交互与隐私",
-                                subtitle = "卡片点击直达、自动复制、语音播报与隐私锁",
                                 onClick = { activeSection = SettingsSection.INTERACTION_PRIVACY }
                             )
                             SettingsGroupDivider()
                             SettingsNavRow(
-                                icon = EchoIcons.ExternalLink,
+                                iconRes = R.drawable.ic_ph_set_devices,
                                 iconTint = tokens.green,
                                 title = "同步与扩展",
-                                subtitle = "${if (state.lanMirror.running) "局域网同步运行中" else "局域网跨屏"} · Webhook · 在线订阅",
                                 onClick = { activeSection = SettingsSection.SYNC_EXTENSIONS }
                             )
                         }
@@ -296,18 +301,16 @@ fun RulesCenterSheet(
                         SettingsGroupHeader("系统与数据")
                         SettingsGroupCard {
                             SettingsNavRow(
-                                icon = EchoIcons.Check,
+                                iconRes = R.drawable.ic_ph_set_keepalive,
                                 iconTint = Color(0xFF14B8A6),
                                 title = "后台保活指南",
-                                subtitle = "电池无限制、自启动与国产 ROM 防杀步骤",
                                 onClick = { activeSection = SettingsSection.KEEP_ALIVE }
                             )
                             SettingsGroupDivider()
                             SettingsNavRow(
-                                icon = EchoIcons.ClipboardNote,
+                                iconRes = R.drawable.ic_ph_set_backup,
                                 iconTint = tokens.textSecondary,
                                 title = "数据与备份",
-                                subtitle = "自动清理、图片缓存、CSV 导出与换机备份",
                                 onClick = {
                                     mediaCacheBytes = onGetMediaCacheBytes()
                                     activeSection = SettingsSection.DATA_BACKUP
@@ -319,15 +322,16 @@ fun RulesCenterSheet(
 
                     SettingsSection.NOISE_RULES -> {
                         val f = state.flags
+                        SettingsPageIntro("自动帮你把广告、推广等打扰消息从手机通知栏划掉，只留重要通知；被划掉的内容在 Echo 里依然随时可查。")
                         FeatureToggleRow(
-                            title = "主动降噪与规则拦截",
-                            subtitle = "关闭后完全不划掉系统通知栏，仅作为纯被动通知历史记录器",
+                            title = "自动清理广告通知",
+                            subtitle = "开启后会按下方规则自动划掉系统通知栏的推广消息；关闭后只静默记录，不清理通知栏",
                             checked = f.enableActiveRules,
                             onCheckedChange = { v -> onUpdateFlags { it.copy(enableActiveRules = v) } }
                         )
                         FeatureToggleRow(
-                            title = "验证码与安全提醒护栏",
-                            subtitle = "防止通配广告规则误杀验证码、取件码、异地登录等关键通知",
+                            title = "重要消息保护锁",
+                            subtitle = "优先放行验证码、取件码、账单和异地登录提醒，防止被广告规则误拦",
                             checked = f.enableSafetyGuard,
                             onCheckedChange = { v -> onUpdateFlags { it.copy(enableSafetyGuard = v) } }
                         )
@@ -340,13 +344,13 @@ fun RulesCenterSheet(
                                 showAddForm = !showAddForm
                                 showImportBox = false
                             }
-                            SmallActionPill("导出 JSON", tokens.bgSurface, tokens.textPrimary) {
+                            SmallActionPill("导出规则", tokens.bgSurface, tokens.textPrimary) {
                                 val json = onExportJson()
                                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                 cm?.setPrimaryClip(ClipData.newPlainText("Echo Rules", json))
-                                Toast.makeText(context, "规则库 JSON 已复制到剪贴板", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, "规则已复制到剪贴板", Toast.LENGTH_SHORT).show()
                             }
-                            SmallActionPill(if (showImportBox) "收起导入" else "导入 JSON", tokens.bgSurface, tokens.textPrimary) {
+                            SmallActionPill(if (showImportBox) "收起导入" else "导入规则", tokens.bgSurface, tokens.textPrimary) {
                                 showImportBox = !showImportBox
                                 showAddForm = false
                             }
@@ -364,21 +368,21 @@ fun RulesCenterSheet(
                                         .padding(14.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Text("新建自定义规则（支持正则）", color = tokens.textPrimary, fontSize = 13.5.sp, fontFamily = EchoUiZhFontFamily, fontWeight = FontWeight.SemiBold)
+                                    Text("新建自定义规则（支持关键词或正则）", color = tokens.textPrimary, fontSize = 13.5.sp, fontFamily = EchoUiZhFontFamily, fontWeight = FontWeight.SemiBold)
                                     CompactInput(draftName, { draftName = it }, "规则名称（如：屏蔽外卖优惠）")
-                                    CompactInput(draftScope, { draftScope = it }, "范围：* 或 CAT:SHOPPING 或包名")
-                                    CompactInput(draftPattern, { draftPattern = it }, "关键词或正则（如：满减|红包|立减）")
-                                    CompactInput(draftTimeRange, { draftTimeRange = it }, "生效时段（可选，如 22:00-08:00，留空全天）")
+                                    CompactInput(draftScope, { draftScope = it }, "生效范围：* 表示全部应用，或填应用包名")
+                                    CompactInput(draftPattern, { draftPattern = it }, "包含哪些词就触发（用 | 隔开，如：满减|红包|立减）")
+                                    CompactInput(draftTimeRange, { draftTimeRange = it }, "生效时段（可选，如 22:00-08:00，留空表示全天）")
                                     Row(
                                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         listOf(
-                                            RuleAction.DISMISS_ARCHIVE to "划掉并归档",
-                                            RuleAction.COOLDOWN to "90秒冷却",
+                                            RuleAction.DISMISS_ARCHIVE to "划掉并留档",
+                                            RuleAction.COOLDOWN to "90秒内防刷屏",
                                             RuleAction.STAR to "自动标星",
-                                            RuleAction.PRIORITY_ALERT to "强提醒告警",
-                                            RuleAction.PRIVACY_MASK to "隐私脱敏"
+                                            RuleAction.PRIORITY_ALERT to "强提醒",
+                                            RuleAction.PRIVACY_MASK to "隐藏敏感正文"
                                         ).forEach { (act, label) ->
                                             val selected = draftAction == act
                                             Surface(
@@ -444,8 +448,8 @@ fun RulesCenterSheet(
                                         .padding(14.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Text("粘贴社区或备份的规则库 JSON", color = tokens.textPrimary, fontSize = 13.5.sp, fontFamily = EchoUiZhFontFamily, fontWeight = FontWeight.SemiBold)
-                                    CompactInput(draftImportJson, { draftImportJson = it }, "粘贴 {\"schema\":\"uxjl-echo-rules-v1\", ...}", singleLine = false)
+                                    Text("粘贴他人分享或备份的规则文本", color = tokens.textPrimary, fontSize = 13.5.sp, fontFamily = EchoUiZhFontFamily, fontWeight = FontWeight.SemiBold)
+                                    CompactInput(draftImportJson, { draftImportJson = it }, "粘贴 JSON 规则内容...", singleLine = false)
                                     Surface(
                                         onClick = {
                                             onImportJson(draftImportJson) { count, err ->
@@ -473,7 +477,7 @@ fun RulesCenterSheet(
                             }
                         }
 
-                        SettingsGroupHeader("过滤规则 (${state.rules.count { it.enabled }}/${state.rules.size})")
+                        SettingsGroupHeader("拦截规则 (${state.rules.count { it.enabled }}/${state.rules.size})")
                         state.rules.forEach { rule ->
                             Surface(
                                 color = tokens.bgSurface,
@@ -537,45 +541,46 @@ fun RulesCenterSheet(
 
                     SettingsSection.SMART_FILTER -> {
                         val f = state.flags
+                        SettingsPageIntro("自动忽略无意义的系统状态刷屏，并帮你把验证码、取件码和收支账单单独挑出来。")
                         FeatureToggleRow(
-                            title = "过滤音乐/媒体切歌通知",
-                            subtitle = "自动忽略汽水音乐、网易云、QQ音乐等 MediaSession 播放控制条切歌刷新",
+                            title = "忽略音乐切歌提醒",
+                            subtitle = "自动过滤网易云、QQ音乐、汽水音乐等播放器切歌时的通知刷新",
                             checked = f.ignoreMediaPlayback,
                             onCheckedChange = { v -> onUpdateFlags { it.copy(ignoreMediaPlayback = v) } }
                         )
                         FeatureToggleRow(
-                            title = "过滤电量/进度条等系统状态刷屏",
-                            subtitle = "自动忽略低电量每 1% 掉电提醒、充电、USB 及下载进度条（保留系统截屏）",
+                            title = "忽略电量与进度条刷屏",
+                            subtitle = "自动过滤低电量、充电、USB 连接和下载进度条等反复弹出的提示（保留截屏）",
                             checked = f.ignoreSystemStatusNoise,
                             onCheckedChange = { v -> onUpdateFlags { it.copy(ignoreSystemStatusNoise = v) } }
                         )
                         FeatureToggleRow(
-                            title = "应用智能分类（4 层防过期字典）",
-                            subtitle = "按活跃表 → 系统实时分类 → 离线兜底表 → 前缀规则自动归类",
+                            title = "应用自动归类",
+                            subtitle = "自动把新安装的应用分到社交、购物、快递等类别，不用手动整理",
                             checked = f.enableAutoCategorize,
                             onCheckedChange = { v -> onUpdateFlags { it.copy(enableAutoCategorize = v) } }
                         )
                         FeatureToggleRow(
-                            title = "截屏与通知大图抓取",
-                            subtitle = "提取通知内嵌图片并生成本地 WebP 缩略图；关闭后零图片占用",
+                            title = "保存通知图片与截屏",
+                            subtitle = "自动保存通知里的图片并生成缩略图；关闭后不占任何图片空间",
                             checked = f.enableImageCapture,
                             onCheckedChange = { v -> onUpdateFlags { it.copy(enableImageCapture = v) } }
                         )
                         FeatureToggleRow(
-                            title = "验证码自动识别",
-                            subtitle = "自动提取 4~8 位短信/应用验证码并在卡片上提供一键复制",
+                            title = "自动提取验证码",
+                            subtitle = "收到短信或应用验证码时自动高亮，卡片上一键复制",
                             checked = f.enableOtpExtract,
                             onCheckedChange = { v -> onUpdateFlags { it.copy(enableOtpExtract = v) } }
                         )
                         FeatureToggleRow(
-                            title = "快递取件码专享提取",
-                            subtitle = "自动提取菜鸟/丰巢/兔喜/顺丰等取件码，支持一键复制与标记已取件",
+                            title = "自动提取快递取件码",
+                            subtitle = "自动识别菜鸟、丰巢、兔喜、顺丰等取件码，支持一键复制和标记已取",
                             checked = f.enablePickupExtract,
                             onCheckedChange = { v -> onUpdateFlags { it.copy(enablePickupExtract = v) } }
                         )
                         FeatureToggleRow(
-                            title = "收支账单自动流水提取",
-                            subtitle = "本地正则识别微信/支付宝/银行收支通知，在「账单」视图汇总今日与本月收支",
+                            title = "自动整理收支账单",
+                            subtitle = "自动识别微信、支付宝和银行的入账与扣款，在「账单」里汇总今日和本月开销",
                             checked = f.enableBillExtract,
                             onCheckedChange = { v -> onUpdateFlags { it.copy(enableBillExtract = v) } }
                         )
@@ -584,6 +589,7 @@ fun RulesCenterSheet(
                     SettingsSection.NOISE_STATS -> {
                         val total = state.allItems.count { !it.isClipboard }
                         val filteredTotal = state.allItems.count { it.wasFiltered }
+                        SettingsPageIntro("看看哪些应用最爱发通知，以及 Echo 帮你自动拦掉了多少打扰消息。")
                         Surface(
                             color = tokens.bgSurface,
                             shape = RoundedCornerShape(16.dp),
@@ -596,18 +602,18 @@ fun RulesCenterSheet(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Column {
-                                    Text("已归档通知", color = tokens.textMuted, fontSize = 12.sp)
+                                    Text("已记录通知", color = tokens.textMuted, fontSize = 12.sp)
                                     Text("$total 条", color = tokens.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                                 }
                                 Column(horizontalAlignment = Alignment.End) {
-                                    Text("自动划掉降噪", color = tokens.textMuted, fontSize = 12.sp)
+                                    Text("已自动拦截", color = tokens.textMuted, fontSize = 12.sp)
                                     Text("$filteredTotal 条", color = tokens.amber, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
 
                         if (state.noiseStats.isEmpty()) {
-                            Text("暂无应用通知统计数据", color = tokens.textMuted, fontSize = 13.sp, modifier = Modifier.padding(12.dp))
+                            Text("还没有收到通知，等有新消息后这里会自动统计", color = tokens.textMuted, fontSize = 13.sp, modifier = Modifier.padding(12.dp))
                         } else {
                             val maxCount = state.noiseStats.maxOf { it.totalCount }.coerceAtLeast(1)
                             state.noiseStats.forEach { stat ->
@@ -629,7 +635,7 @@ fun RulesCenterSheet(
                                         ) {
                                             Text(stat.appName, color = tokens.textPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
                                             Text(
-                                                text = if (stat.filteredCount > 0) "${stat.totalCount} 条 (拦 ${stat.filteredCount})" else "${stat.totalCount} 条",
+                                                text = if (stat.filteredCount > 0) "${stat.totalCount} 条（拦 ${stat.filteredCount}）" else "${stat.totalCount} 条",
                                                 color = tokens.textSecondary,
                                                 fontSize = 12.sp
                                             )
@@ -657,45 +663,46 @@ fun RulesCenterSheet(
 
                     SettingsSection.INTERACTION_PRIVACY -> {
                         val f = state.flags
+                        SettingsPageIntro("按你的使用习惯调整点击通知的行为、自动复制和语音播报，也可以给 Echo 加上隐私锁。")
                         FeatureToggleRow(
-                            title = "单击通知卡片直接打开应用",
-                            subtitle = "开启后单击卡片直达原对话/应用，长按卡片或点右侧「···」看全文与屏蔽；关闭后单击先展开详情",
+                            title = "点一下直接打开原应用",
+                            subtitle = "开启后单击卡片直接跳进对应应用，长按或点右侧「···」看全文与屏蔽；关闭后单击先展开全文",
                             checked = f.tapCardToOpenApp,
                             onCheckedChange = { v -> onUpdateFlags { it.copy(tapCardToOpenApp = v) } }
                         )
                         FeatureToggleRow(
-                            title = "点击直达原对话（PendingIntent）",
-                            subtitle = "内存缓存会话跳转令牌；关闭后不再缓存，仅支持打开原应用",
+                            title = "尽量直达原聊天窗口",
+                            subtitle = "点击微信等聊天通知时，尽量直接打开对应对话，而不是只进应用首页",
                             checked = f.enableDirectJump,
                             onCheckedChange = { v -> onUpdateFlags { it.copy(enableDirectJump = v) } }
                         )
                         FeatureToggleRow(
-                            title = "验证码自动静默复制（默认关闭）",
-                            subtitle = "收到验证码时自动写入系统剪贴板，免手动点开复制",
+                            title = "收到验证码自动复制",
+                            subtitle = "识别到验证码后自动存入剪贴板，切回应用直接粘贴，不用手动点开",
                             checked = f.enableAutoCopyOtp,
                             onCheckedChange = { v -> onUpdateFlags { it.copy(enableAutoCopyOtp = v) } }
                         )
                         FeatureToggleRow(
-                            title = "自动复制后划掉原验证码通知（默认关闭）",
-                            subtitle = "配合自动复制使用，复制完成后顺手清理系统通知栏（Echo 内仍完整留档）",
+                            title = "复制后顺手清理原验证码",
+                            subtitle = "自动复制完成后顺手划掉手机通知栏里的原短信，Echo 里仍会完整保留",
                             checked = f.enableAutoDismissOtp,
                             onCheckedChange = { v -> onUpdateFlags { it.copy(enableAutoDismissOtp = v) } }
                         )
                         FeatureToggleRow(
-                            title = "通知语音播报（默认关闭）",
-                            subtitle = "调用系统原生 TTS 朗读未拦截通知，骑车/开车/做饭免掏手机",
+                            title = "语音朗读新通知",
+                            subtitle = "用手机语音自动播报收到的重要通知，骑车、开车或做饭时不用掏手机",
                             checked = f.enableVoiceReadout,
                             onCheckedChange = { v -> onUpdateFlags { it.copy(enableVoiceReadout = v) } }
                         )
                         FeatureToggleRow(
-                            title = "仅连接蓝牙/耳机时语音播报",
-                            subtitle = "开启后仅在佩戴蓝牙/有线耳机或连接车载蓝牙时播报，避免公放社死",
+                            title = "仅连耳机或车机时播报",
+                            subtitle = "只有在戴蓝牙/有线耳机或连接车载蓝牙时才朗读，避免公共场合外放尴尬",
                             checked = f.voiceReadoutHeadsetOnly,
                             onCheckedChange = { v -> onUpdateFlags { it.copy(voiceReadoutHeadsetOnly = v) } }
                         )
                         FeatureToggleRow(
-                            title = "指纹 / 面容隐私锁（默认关闭）",
-                            subtitle = "打开 Echo 或切回后台超过 30 秒需验证指纹/面容/锁屏密码",
+                            title = "指纹 / 面容隐私锁",
+                            subtitle = "打开 Echo 或切回后台超过 30 秒后，需要验证指纹、面容或锁屏密码才能查看",
                             checked = f.enableBiometricLock,
                             onCheckedChange = { v -> onUpdateFlags { it.copy(enableBiometricLock = v) } }
                         )
@@ -703,6 +710,7 @@ fun RulesCenterSheet(
 
                     SettingsSection.SYNC_EXTENSIONS -> {
                         val f = state.flags
+                        SettingsPageIntro("把手机通知同步到电脑、平板或其他工具。所有联网功能默认关闭，仅在你开启后运行。")
                         Surface(
                             color = tokens.bgSurface,
                             shape = RoundedCornerShape(16.dp),
@@ -720,8 +728,8 @@ fun RulesCenterSheet(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text("跨生态 · 局域网跨屏同步站", color = tokens.textPrimary, fontSize = 14.sp, fontFamily = EchoUiZhFontFamily, fontWeight = FontWeight.SemiBold)
-                                        Text("零云端、免装客户端，同 Wi-Fi 下 PC / Mac / iPad 浏览器直连看通知、复制验证码并反向推送剪贴板。", color = tokens.textMuted, fontSize = 11.5.sp, lineHeight = 16.sp)
+                                        Text("局域网跨屏同步", color = tokens.textPrimary, fontSize = 14.sp, fontFamily = EchoUiZhFontFamily, fontWeight = FontWeight.SemiBold)
+                                        Text("同一 Wi-Fi 下，用电脑或平板浏览器直接看手机通知、复制验证码并互传剪贴板，数据不经过云端。", color = tokens.textMuted, fontSize = 11.5.sp, lineHeight = 16.sp)
                                     }
                                     Switch(
                                         checked = state.lanMirror.running,
@@ -747,12 +755,12 @@ fun RulesCenterSheet(
                                         ) {
                                             Column {
                                                 Text(state.lanMirror.url, color = tokens.accent, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
-                                                Text("配对 PIN：${state.lanMirror.pin}", color = tokens.textPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                                                Text("配对码：${state.lanMirror.pin}", color = tokens.textPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                                             }
                                             SmallActionPill("复制地址", tokens.accentSoft, tokens.accent) {
                                                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                                 cm?.setPrimaryClip(ClipData.newPlainText("Echo LAN", "${state.lanMirror.url} (PIN: ${state.lanMirror.pin})"))
-                                                Toast.makeText(context, "已复制地址与 PIN", Toast.LENGTH_SHORT).show()
+                                                Toast.makeText(context, "已复制地址与配对码", Toast.LENGTH_SHORT).show()
                                             }
                                         }
                                     }
@@ -761,8 +769,8 @@ fun RulesCenterSheet(
                         }
 
                         FeatureToggleRow(
-                            title = "Webhook 通知转发（默认关闭）",
-                            subtitle = "仅限 HTTPS；开启后可配置 Bark / 飞书 / Telegram 转发，支持仅转发验证码",
+                            title = "转发通知到其他工具 (Webhook)",
+                            subtitle = "通过加密链接把通知转发到 Bark、飞书或 Telegram，支持设置只转发验证码",
                             checked = f.enableWebhook,
                             onCheckedChange = { v -> onUpdateFlags { it.copy(enableWebhook = v) } }
                         )
@@ -779,13 +787,13 @@ fun RulesCenterSheet(
                                         .padding(14.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Text("Webhook 配置（仅限 HTTPS）", color = tokens.textPrimary, fontSize = 13.5.sp, fontFamily = EchoUiZhFontFamily, fontWeight = FontWeight.SemiBold)
-                                    CompactInput(draftWebhookUrl, { draftWebhookUrl = it }, "https://...（GET 支持 {title} {content} {app} {otp}）")
+                                    Text("转发地址设置（仅支持 HTTPS）", color = tokens.textPrimary, fontSize = 13.5.sp, fontFamily = EchoUiZhFontFamily, fontWeight = FontWeight.SemiBold)
+                                    CompactInput(draftWebhookUrl, { draftWebhookUrl = it }, "https://...（GET 模式支持 {title} {content} {app} {otp}）")
                                     Row(
                                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        listOf("POST" to "POST JSON", "GET" to "GET 模板").forEach { (m, label) ->
+                                        listOf("POST" to "POST 推送", "GET" to "GET 链接模板").forEach { (m, label) ->
                                             val selected = draftWebhookMethod == m
                                             Surface(
                                                 onClick = {
@@ -822,7 +830,7 @@ fun RulesCenterSheet(
                                         }
                                     }
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        SmallActionPill("保存配置", tokens.bgSubtle, tokens.textPrimary) {
+                                        SmallActionPill("保存设置", tokens.bgSubtle, tokens.textPrimary) {
                                             onUpdateFlags {
                                                 it.copy(
                                                     webhookUrl = draftWebhookUrl.trim(),
@@ -830,9 +838,9 @@ fun RulesCenterSheet(
                                                     webhookOnlyOtp = draftWebhookOnlyOtp
                                                 )
                                             }
-                                            Toast.makeText(context, "Webhook 配置已保存", Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(context, "转发设置已保存", Toast.LENGTH_SHORT).show()
                                         }
-                                        SmallActionPill(if (syncing) "发送中…" else "发送测试", tokens.accent, Color.White) {
+                                        SmallActionPill(if (syncing) "发送中…" else "发一条测试", tokens.accent, Color.White) {
                                             if (!syncing) {
                                                 syncing = true
                                                 onTestWebhook(draftWebhookUrl, draftWebhookMethod, draftWebhookOnlyOtp) { _, msg ->
@@ -847,8 +855,8 @@ fun RulesCenterSheet(
                         }
 
                         FeatureToggleRow(
-                            title = "在线规则/字典单向拉取（默认关闭）",
-                            subtitle = "填写国内直连 HTTPS 地址手动热更新规则与分类表，零上传零埋点",
+                            title = "在线更新拦截规则与分类",
+                            subtitle = "填写可信的 HTTPS 地址手动同步最新规则和分类表，只下载不上传任何隐私",
                             checked = f.enableOnlineRuleSync,
                             onCheckedChange = { v -> onUpdateFlags { it.copy(enableOnlineRuleSync = v) } }
                         )
@@ -865,11 +873,11 @@ fun RulesCenterSheet(
                                         .padding(14.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Text("在线单向订阅（仅限 HTTPS · 国内直连源）", color = tokens.textPrimary, fontSize = 13.5.sp, fontFamily = EchoUiZhFontFamily, fontWeight = FontWeight.SemiBold)
-                                    CompactInput(draftRuleUrl, { draftRuleUrl = it }, "规则 JSON 地址（如 https://echo.uxjl.top/rules.json）")
-                                    CompactInput(draftDictUrl, { draftDictUrl = it }, "可选：分类字典 TSV/GZ 地址（热更新免重装）")
+                                    Text("订阅源地址（仅支持 HTTPS）", color = tokens.textPrimary, fontSize = 13.5.sp, fontFamily = EchoUiZhFontFamily, fontWeight = FontWeight.SemiBold)
+                                    CompactInput(draftRuleUrl, { draftRuleUrl = it }, "规则地址（如 https://echo.uxjl.top/rules.json）")
+                                    CompactInput(draftDictUrl, { draftDictUrl = it }, "可选：应用分类表地址（免更新安装包）")
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        SmallActionPill(if (syncing) "拉取中…" else "拉取规则", tokens.accent, Color.White) {
+                                        SmallActionPill(if (syncing) "拉取中…" else "同步规则", tokens.accent, Color.White) {
                                             if (!syncing) {
                                                 syncing = true
                                                 onSyncRulesOnline(draftRuleUrl) { _, msg ->
@@ -879,7 +887,7 @@ fun RulesCenterSheet(
                                             }
                                         }
                                         if (draftDictUrl.isNotBlank()) {
-                                            SmallActionPill(if (syncing) "拉取中…" else "热更新分类表", tokens.bgSubtle, tokens.textPrimary) {
+                                            SmallActionPill(if (syncing) "拉取中…" else "更新分类表", tokens.bgSubtle, tokens.textPrimary) {
                                                 if (!syncing) {
                                                     syncing = true
                                                     onSyncDictOnline(draftDictUrl) { _, msg ->
@@ -896,6 +904,7 @@ fun RulesCenterSheet(
                     }
 
                     SettingsSection.KEEP_ALIVE -> {
+                        SettingsPageIntro("按下面 3 步设置，防止手机锁屏后系统自动休眠 Echo、漏记重要通知。")
                         Surface(
                             color = tokens.bgSurface,
                             shape = RoundedCornerShape(16.dp),
@@ -907,10 +916,10 @@ fun RulesCenterSheet(
                                     .padding(14.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text("国产 ROM 稳定运行必做 3 步", color = tokens.textPrimary, fontSize = 14.5.sp, fontFamily = EchoUiZhFontFamily, fontWeight = FontWeight.SemiBold)
-                                Text("1. 电池策略设为「无限制」并开启「自启动」，避免锁屏后系统杀掉通知监听服务。", color = tokens.textSecondary, fontSize = 13.sp, lineHeight = 19.sp)
-                                Text("2. 小米 HyperOS / MIUI、OPPO ColorOS、vivo OriginOS 请关闭系统自带的「不重要通知过滤/智能折叠」，否则部分营销通知会被系统提前藏起。", color = tokens.textSecondary, fontSize = 13.sp, lineHeight = 19.sp)
-                                Text("3. 多任务卡片下滑锁定 Echo，可延长微信等会话的「点击直达原对话」缓存有效期。", color = tokens.textSecondary, fontSize = 13.sp, lineHeight = 19.sp)
+                                Text("防漏记必做 3 步", color = tokens.textPrimary, fontSize = 14.5.sp, fontFamily = EchoUiZhFontFamily, fontWeight = FontWeight.SemiBold)
+                                Text("1. 把 Echo 的电池优化设为「不受限制」，并允许「自启动」，避免锁屏后被系统关停。", color = tokens.textSecondary, fontSize = 13.sp, lineHeight = 19.sp)
+                                Text("2. 小米、OPPO、vivo 手机建议关闭系统自带的「不重要通知折叠」，防止部分通知还没到 Echo 就被藏起来。", color = tokens.textSecondary, fontSize = 13.sp, lineHeight = 19.sp)
+                                Text("3. 在多任务后台界面把 Echo 下滑加锁，可让「点击直达聊天窗口」保持更久有效。", color = tokens.textSecondary, fontSize = 13.sp, lineHeight = 19.sp)
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Surface(
                                     onClick = {
@@ -924,7 +933,7 @@ fun RulesCenterSheet(
                                     shape = CircleShape
                                 ) {
                                     Text(
-                                        text = "打开 Echo 系统应用信息设置",
+                                        text = "前往系统应用信息设置",
                                         color = Color.White,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.SemiBold,
@@ -945,13 +954,14 @@ fun RulesCenterSheet(
                                     .padding(14.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Text("下拉磁贴 & 桌面小组件已就绪", color = tokens.textPrimary, fontSize = 13.5.sp, fontFamily = EchoUiZhFontFamily, fontWeight = FontWeight.SemiBold)
-                                Text("在手机系统下拉控制中心点击「编辑」，即可添加「Echo 降噪」磁贴，一键切换主动降噪 / 纯记录模式。", color = tokens.textMuted, fontSize = 12.sp, lineHeight = 17.sp)
+                                Text("下拉快捷开关已就绪", color = tokens.textPrimary, fontSize = 13.5.sp, fontFamily = EchoUiZhFontFamily, fontWeight = FontWeight.SemiBold)
+                                Text("在手机顶部下拉控制中心点「编辑」，可添加「Echo 降噪」快捷开关，随时一键暂停或恢复自动拦截。", color = tokens.textMuted, fontSize = 12.sp, lineHeight = 17.sp)
                             }
                         }
                     }
 
                     SettingsSection.DATA_BACKUP -> {
+                        SettingsPageIntro("管理历史通知的保留时间、清理图片空间，或一键导出表格和换机备份文件。")
                         Surface(
                             color = tokens.bgSurface,
                             shape = RoundedCornerShape(16.dp),
@@ -963,8 +973,8 @@ fun RulesCenterSheet(
                                     .padding(14.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Text("自动过期清理周期", color = tokens.textPrimary, fontSize = 14.sp, fontFamily = EchoUiZhFontFamily, fontWeight = FontWeight.SemiBold)
-                                Text("已标星通知与验证码将永久豁免，不会被自动清理。", color = tokens.textMuted, fontSize = 12.sp)
+                                Text("历史记录自动清理周期", color = tokens.textPrimary, fontSize = 14.sp, fontFamily = EchoUiZhFontFamily, fontWeight = FontWeight.SemiBold)
+                                Text("你标星过的通知和验证码会永久保留，不会被自动删掉。", color = tokens.textMuted, fontSize = 12.sp)
                                 Row(
                                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -1008,7 +1018,7 @@ fun RulesCenterSheet(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Text("本地图片缩略图缓存", color = tokens.textPrimary, fontSize = 14.sp, fontFamily = EchoUiZhFontFamily, fontWeight = FontWeight.SemiBold)
+                                    Text("通知图片缓存", color = tokens.textPrimary, fontSize = 14.sp, fontFamily = EchoUiZhFontFamily, fontWeight = FontWeight.SemiBold)
                                     val sizeLabel = if (mediaCacheBytes < 1024 * 1024) {
                                         String.format(Locale.getDefault(), "%.1f KB", mediaCacheBytes / 1024.0)
                                     } else {
@@ -1016,10 +1026,10 @@ fun RulesCenterSheet(
                                     }
                                     Text("当前占用 $sizeLabel", color = tokens.textMuted, fontSize = 12.sp)
                                 }
-                                SmallActionPill("清理图片缓存", tokens.bgSubtle, tokens.textPrimary) {
+                                SmallActionPill("清理缓存", tokens.bgSubtle, tokens.textPrimary) {
                                     onClearMediaCache { removed ->
                                         mediaCacheBytes = onGetMediaCacheBytes()
-                                        Toast.makeText(context, "已清理 $removed 张本地图片缓存", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, "已清理 $removed 张图片缓存", Toast.LENGTH_SHORT).show()
                                     }
                                 }
                             }
@@ -1036,9 +1046,9 @@ fun RulesCenterSheet(
                                     .padding(14.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text("零权限导出历史记录 (CSV)", color = tokens.textPrimary, fontSize = 14.sp, fontFamily = EchoUiZhFontFamily, fontWeight = FontWeight.SemiBold)
-                                Text("带 UTF-8 BOM 编码，Excel / WPS 直接打开不乱码，支持留存账单、取件码与聊天记录。", color = tokens.textMuted, fontSize = 12.sp, lineHeight = 17.sp)
-                                SmallActionPill("导出全部 ${state.allItems.size} 条为 CSV", tokens.accent, Color.White) {
+                                Text("导出为表格 (CSV)", color = tokens.textPrimary, fontSize = 14.sp, fontFamily = EchoUiZhFontFamily, fontWeight = FontWeight.SemiBold)
+                                Text("可直接用 Excel 或 WPS 打开不乱码，方便留存账单、取件码和聊天记录。", color = tokens.textMuted, fontSize = 12.sp, lineHeight = 17.sp)
+                                SmallActionPill("导出全部 ${state.allItems.size} 条记录", tokens.accent, Color.White) {
                                     val stamp = SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(Date())
                                     csvLauncher.launch("echo-history-$stamp.csv")
                                 }
@@ -1056,10 +1066,10 @@ fun RulesCenterSheet(
                                     .padding(14.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text("全量换机备份与恢复 (.json)", color = tokens.textPrimary, fontSize = 14.sp, fontFamily = EchoUiZhFontFamily, fontWeight = FontWeight.SemiBold)
-                                Text("一键打包历史通知、自定义规则、屏蔽名单与全部开关配置，换手机零权限无损迁移。", color = tokens.textMuted, fontSize = 12.sp, lineHeight = 17.sp)
+                                Text("换机备份与恢复", color = tokens.textPrimary, fontSize = 14.sp, fontFamily = EchoUiZhFontFamily, fontWeight = FontWeight.SemiBold)
+                                Text("一键打包历史通知、自定义规则和全部设置，换手机或重装时可完整还原。", color = tokens.textMuted, fontSize = 12.sp, lineHeight = 17.sp)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    SmallActionPill("导出全量备份", tokens.accent, Color.White) {
+                                    SmallActionPill("导出备份文件", tokens.accent, Color.White) {
                                         val stamp = SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(Date())
                                         backupExportLauncher.launch("echo-backup-$stamp.json")
                                     }
@@ -1074,6 +1084,18 @@ fun RulesCenterSheet(
             }
         }
     }
+}
+
+@Composable
+private fun SettingsPageIntro(text: String) {
+    val tokens = LocalUxjlTokens.current
+    Text(
+        text = text,
+        color = tokens.textSecondary,
+        fontSize = 12.5.sp,
+        lineHeight = 18.sp,
+        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+    )
 }
 
 @Composable
@@ -1115,10 +1137,9 @@ private fun SettingsGroupDivider() {
 
 @Composable
 private fun SettingsNavRow(
-    icon: ImageVector,
+    @DrawableRes iconRes: Int,
     iconTint: Color,
     title: String,
-    subtitle: String,
     onClick: () -> Unit
 ) {
     val tokens = LocalUxjlTokens.current
@@ -1126,7 +1147,7 @@ private fun SettingsNavRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 13.dp),
+            .padding(horizontal = 14.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -1138,33 +1159,22 @@ private fun SettingsNavRow(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = icon,
+                painter = painterResource(id = iconRes),
                 contentDescription = null,
                 tint = iconTint,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(19.dp)
             )
         }
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Text(
-                text = title,
-                color = tokens.textPrimary,
-                fontSize = 14.5.sp,
-                fontFamily = EchoUiZhFontFamily,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = subtitle,
-                color = tokens.textMuted,
-                fontSize = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
+        Text(
+            text = title,
+            color = tokens.textPrimary,
+            fontSize = 14.5.sp,
+            fontFamily = EchoUiZhFontFamily,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
         Icon(
             imageVector = EchoIcons.ChevronRight,
             contentDescription = null,
@@ -1194,7 +1204,7 @@ private fun FeatureToggleRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
                     text = title,
                     color = tokens.textPrimary,

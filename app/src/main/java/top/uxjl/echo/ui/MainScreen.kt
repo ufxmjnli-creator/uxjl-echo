@@ -27,6 +27,7 @@ import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.provider.Settings
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -211,6 +212,14 @@ fun MainScreen(
         state.allItems.firstOrNull { it.id == cur.id } ?: cur
     }
     val selectedThread = activeThreadKey?.let { key -> state.threads.firstOrNull { it.key == key } }
+
+    BackHandler(enabled = previewImagePath != null || activeDetailItem != null || activeThreadKey != null) {
+        when {
+            previewImagePath != null -> previewImagePath = null
+            activeDetailItem != null -> activeDetailItem = null
+            activeThreadKey != null -> activeThreadKey = null
+        }
+    }
 
     BoxWithConstraints(
         modifier = Modifier
