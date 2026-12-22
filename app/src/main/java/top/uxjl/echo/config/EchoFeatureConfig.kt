@@ -29,7 +29,9 @@ data class EchoFeatureFlags(
     val webhookUrl: String = "",
     val webhookMethod: String = "POST",
     val webhookOnlyOtp: Boolean = false,
-    val retentionDays: Int = 0
+    val retentionDays: Int = 0,
+    val selectedIconKey: String = "default",
+    val enableHolidayAutoIcon: Boolean = false
 )
 
 object EchoFeatureConfig {
@@ -58,6 +60,8 @@ object EchoFeatureConfig {
     private const val KEY_WEBHOOK_METHOD = "webhook_method"
     private const val KEY_WEBHOOK_ONLY_OTP = "webhook_only_otp"
     private const val KEY_RETENTION_DAYS = "retention_days"
+    private const val KEY_SELECTED_ICON = "selected_icon_key"
+    private const val KEY_HOLIDAY_AUTO_ICON = "enable_holiday_auto_icon"
 
     private val _flags = MutableStateFlow(EchoFeatureFlags())
     val flags: StateFlow<EchoFeatureFlags> = _flags.asStateFlow()
@@ -94,7 +98,9 @@ object EchoFeatureConfig {
                 webhookUrl = prefs.getString(KEY_WEBHOOK_URL, "") ?: "",
                 webhookMethod = prefs.getString(KEY_WEBHOOK_METHOD, "POST") ?: "POST",
                 webhookOnlyOtp = prefs.getBoolean(KEY_WEBHOOK_ONLY_OTP, false),
-                retentionDays = prefs.getInt(KEY_RETENTION_DAYS, 0)
+                retentionDays = prefs.getInt(KEY_RETENTION_DAYS, 0),
+                selectedIconKey = prefs.getString(KEY_SELECTED_ICON, "default") ?: "default",
+                enableHolidayAutoIcon = prefs.getBoolean(KEY_HOLIDAY_AUTO_ICON, false)
             )
             initialized = true
         }
@@ -135,6 +141,8 @@ object EchoFeatureConfig {
             .putString(KEY_WEBHOOK_METHOD, next.webhookMethod)
             .putBoolean(KEY_WEBHOOK_ONLY_OTP, next.webhookOnlyOtp)
             .putInt(KEY_RETENTION_DAYS, next.retentionDays)
+            .putString(KEY_SELECTED_ICON, next.selectedIconKey)
+            .putBoolean(KEY_HOLIDAY_AUTO_ICON, next.enableHolidayAutoIcon)
             .apply()
     }
 }

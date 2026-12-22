@@ -126,8 +126,8 @@ val DarkUxjlTokens = UxjlTokens(
     borderSpecularTop = Color(0x28FFFFFF),
     borderSpecularBottom = Color(0x0AFFFFFF),
     textPrimary = Color(0xFFF3F5F9),
-    textSecondary = Color(0xFFA0A8BA),
-    textMuted = Color(0xFF6F778A),
+    textSecondary = Color(0xFFABB3C5),
+    textMuted = Color(0xFF8B94A8),
     iconDefault = Color(0xFFB8C0D0),
     accent = Color(0xFF3B82F6),
     accentSoft = Color(0x263B82F6),
@@ -277,13 +277,16 @@ fun EchoTheme(
     }
 
     CompositionLocalProvider(
-        LocalUxjlTokens provides tokens,
-        LocalTextSelectionColors provides roseSelectionColors
+        LocalUxjlTokens provides tokens
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = EchoTypography,
-            content = content
-        )
+            typography = EchoTypography
+        ) {
+            CompositionLocalProvider(
+                LocalTextSelectionColors provides roseSelectionColors,
+                content = content
+            )
+        }
     }
 }

@@ -41,6 +41,7 @@ import top.uxjl.echo.ui.theme.EchoTheme
 import top.uxjl.echo.ui.theme.EchoBrandFontFamily
 import top.uxjl.echo.ui.theme.LocalUxjlTokens
 import top.uxjl.echo.ui.theme.arcAmbientCanvas
+import top.uxjl.echo.util.EchoIconManager
 
 class MainActivity : FragmentActivity() {
 
@@ -91,12 +92,12 @@ class MainActivity : FragmentActivity() {
                             )
                             Surface(
                                 onClick = { promptBiometricUnlock() },
-                                color = tokens.accent,
+                                color = tokens.textPrimary,
                                 shape = CircleShape
                             ) {
                                 Text(
                                     text = "验证指纹 / 面容解锁",
-                                    color = Color.White,
+                                    color = tokens.bgSurface,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     modifier = Modifier.padding(horizontal = 22.dp, vertical = 11.dp)
@@ -152,6 +153,7 @@ class MainActivity : FragmentActivity() {
     override fun onStop() {
         super.onStop()
         lastBackgroundAtMs = System.currentTimeMillis()
+        EchoIconManager.applyIfNeeded(this, EchoFeatureConfig.current(this))
     }
 
     private fun shouldRequireLock(): Boolean {

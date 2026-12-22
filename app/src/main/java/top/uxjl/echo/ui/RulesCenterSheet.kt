@@ -12,6 +12,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -33,7 +34,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -74,6 +77,8 @@ import top.uxjl.echo.data.FilterRuleEntity
 import top.uxjl.echo.data.RuleAction
 import top.uxjl.echo.ui.theme.EchoUiZhFontFamily
 import top.uxjl.echo.ui.theme.LocalUxjlTokens
+import top.uxjl.echo.util.EchoAppIcon
+import top.uxjl.echo.util.EchoIconManager
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -84,6 +89,7 @@ private enum class SettingsSection(val title: String) {
     NOISE_STATS("噪音统计"),
     INTERACTION_PRIVACY("交互与安全"),
     SYNC_EXTENSIONS("同步与转发"),
+    APP_ICON("应用图标"),
     KEEP_ALIVE("后台运行"),
     DATA_BACKUP("数据与备份"),
     ABOUT("关于 Echo")
@@ -202,18 +208,17 @@ fun RulesCenterSheet(
     val currentRoute = SettingsRoute(section = activeSection, aboutDoc = activeAboutDoc)
     val headerTitle = activeAboutDoc?.title ?: activeSection?.title ?: "设置"
 
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
     Column(
         modifier = if (embedded) {
             Modifier
                 .fillMaxSize()
-                .navigationBarsPadding()
-                .padding(start = 4.dp, end = 16.dp, top = 12.dp, bottom = 12.dp)
+                .padding(start = 4.dp, end = 16.dp, top = 12.dp)
         } else {
             Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
                 .padding(horizontal = 18.dp, vertical = 6.dp)
-                .padding(bottom = 18.dp)
         },
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -279,7 +284,8 @@ fun RulesCenterSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(rememberScrollState())
+                    .padding(bottom = navBarBottom + 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 if (route.aboutDoc != null) {
@@ -330,15 +336,22 @@ fun RulesCenterSheet(
                         SettingsGroupHeader("通用")
                         SettingsGroupCard {
                             SettingsNavRow(
+                                iconRes = R.drawable.ic_ph_image,
+                                iconTint = if (tokens.isDark) Color(0xFFFB7185) else Color(0xFFE11D48),
+                                title = "应用图标",
+                                onClick = { activeSection = SettingsSection.APP_ICON }
+                            )
+                            SettingsGroupDivider()
+                            SettingsNavRow(
                                 iconRes = R.drawable.ic_ph_set_keepalive,
-                                iconTint = Color(0xFF0D9488),
+                                iconTint = if (tokens.isDark) Color(0xFF2DD4BF) else Color(0xFF0D9488),
                                 title = "后台运行",
                                 onClick = { activeSection = SettingsSection.KEEP_ALIVE }
                             )
                             SettingsGroupDivider()
                             SettingsNavRow(
                                 iconRes = R.drawable.ic_ph_set_backup,
-                                iconTint = Color(0xFF475569),
+                                iconTint = if (tokens.isDark) Color(0xFF94A3B8) else Color(0xFF475569),
                                 title = "数据与备份",
                                 onClick = {
                                     mediaCacheBytes = onGetMediaCacheBytes()
@@ -359,11 +372,63 @@ fun RulesCenterSheet(
                         Spacer(modifier = Modifier.height(6.dp))
                     }
 
+                    SettingsSection.APP_ICON -> {
+                        val f = state.flags
+                        val currentKey = f.selectedIconKey
+                        val activeHoliday = remember { EchoIconManager.resolveHolidayIcon() }
+                        SettingsPageIntro("选择桌面上显示的 Echo 图标。返回桌面后，新图标将在数秒内生效。")
+                        FeatureToggleRow(
+                            title = "节日自动换标",
+                            subtitle = "在圣诞、除夕、春节、财神节、端午和中秋期间自动切换对应图标，节后恢复为下方所选图标。",
+                            checked = f.enableHolidayAutoIcon,
+                            onCheckedChange = { v -> onUpdateFlags { it.copy(enableHolidayAutoIcon = v) } }
+                        )
+                        if (f.enableHolidayAutoIcon && activeHoliday != null) {
+                            Surface(
+                                color = tokens.bgSubtle,
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(0.5.dp, tokens.borderHairline),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "当前处于节日期间，桌面将优先显示「${activeHoliday.label}」。",
+                                    color = tokens.textSecondary,
+                                    fontSize = 12.sp,
+                                    lineHeight = 17.sp,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                                )
+                            }
+                        }
+                        val standardIcons = remember { EchoAppIcon.entries.filter { !it.isFestive } }
+                        val festiveIcons = remember { EchoAppIcon.entries.filter { it.isFestive } }
+
+                        SettingsGroupHeader("常规图标")
+                        AppIconGrid(
+                            icons = standardIcons,
+                            selectedKey = currentKey,
+                            onSelect = { icon ->
+                                onUpdateFlags { it.copy(selectedIconKey = icon.key) }
+                            }
+                        )
+
+                        SettingsGroupHeader("节日限定")
+                        AppIconGrid(
+                            icons = festiveIcons,
+                            selectedKey = currentKey,
+                            onSelect = { icon ->
+                                onUpdateFlags { it.copy(selectedIconKey = icon.key) }
+                            }
+                        )
+                    }
+
                     SettingsSection.ABOUT -> {
                         val versionName = remember {
                             runCatching {
-                                context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.4"
-                            }.getOrDefault("1.4")
+                                context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.6"
+                            }.getOrDefault("1.6")
+                        }
+                        val heroIcon = remember(state.flags.selectedIconKey, state.flags.enableHolidayAutoIcon) {
+                            EchoIconManager.resolveTargetIcon(state.flags)
                         }
                         Column(
                             modifier = Modifier
@@ -373,7 +438,7 @@ fun RulesCenterSheet(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Image(
-                                painter = painterResource(id = R.drawable.ic_launcher_art),
+                                painter = painterResource(id = heroIcon.previewRes),
                                 contentDescription = "Echo",
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
@@ -445,22 +510,36 @@ fun RulesCenterSheet(
                         )
 
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            SmallActionPill(if (showAddForm) "收起新建" else "+ 新建规则", tokens.accent, Color.White) {
-                                showAddForm = !showAddForm
-                                showImportBox = false
-                            }
-                            SmallActionPill("导出规则", tokens.bgSurface, tokens.textPrimary) {
-                                val json = onExportJson()
-                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                cm?.setPrimaryClip(ClipData.newPlainText("Echo Rules", json))
-                                echoToast.show("规则已复制到剪贴板")
-                            }
-                            SmallActionPill(if (showImportBox) "收起导入" else "导入规则", tokens.bgSurface, tokens.textPrimary) {
-                                showImportBox = !showImportBox
-                                showAddForm = false
+                            Text(
+                                text = "规则列表（已启用 ${state.rules.count { it.enabled }}/${state.rules.size}）",
+                                color = tokens.textMuted,
+                                fontSize = 12.sp,
+                                fontFamily = EchoUiZhFontFamily,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.padding(start = 4.dp)
+                            )
+                            Surface(
+                                onClick = {
+                                    showAddForm = !showAddForm
+                                    showImportBox = false
+                                },
+                                color = Color.Transparent,
+                                shape = CircleShape
+                            ) {
+                                Text(
+                                    text = if (showAddForm) "收起" else "+ 新建",
+                                    color = tokens.textPrimary,
+                                    fontSize = 13.sp,
+                                    fontFamily = EchoUiZhFontFamily,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
                             }
                         }
 
@@ -529,12 +608,12 @@ fun RulesCenterSheet(
                                                 echoToast.show("规则已保存并生效")
                                             }
                                         },
-                                        color = tokens.accent,
+                                        color = tokens.textPrimary,
                                         shape = CircleShape
                                     ) {
                                         Text(
                                             text = "保存规则",
-                                            color = Color.White,
+                                            color = tokens.bgSurface,
                                             fontSize = 12.5.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
@@ -570,12 +649,12 @@ fun RulesCenterSheet(
                                                 }
                                             }
                                         },
-                                        color = tokens.accent,
+                                        color = tokens.textPrimary,
                                         shape = CircleShape
                                     ) {
                                         Text(
                                             text = "确认导入",
-                                            color = Color.White,
+                                            color = tokens.bgSurface,
                                             fontSize = 12.5.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
@@ -585,7 +664,6 @@ fun RulesCenterSheet(
                             }
                         }
 
-                        SettingsGroupHeader("规则列表（已启用 ${state.rules.count { it.enabled }}/${state.rules.size}）")
                         state.rules.forEach { rule ->
                             Surface(
                                 color = tokens.bgSurface,
@@ -630,11 +708,32 @@ fun RulesCenterSheet(
                                         checked = rule.enabled,
                                         onCheckedChange = { onToggleRule(rule) },
                                         colors = SwitchDefaults.colors(
-                                            checkedThumbColor = Color.White,
-                                            checkedTrackColor = tokens.accent
+                                            checkedThumbColor = tokens.bgSurface,
+                                            checkedTrackColor = tokens.textPrimary,
+                                            uncheckedThumbColor = tokens.bgSurface,
+                                            uncheckedTrackColor = tokens.borderHairline,
+                                            uncheckedBorderColor = Color.Transparent
                                         )
                                     )
                                 }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            SmallActionPill("导出规则", tokens.bgSurface, tokens.textPrimary) {
+                                val json = onExportJson()
+                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                cm?.setPrimaryClip(ClipData.newPlainText("Echo Rules", json))
+                                echoToast.show("规则已复制到剪贴板")
+                            }
+                            SmallActionPill(if (showImportBox) "收起导入" else "导入规则", tokens.bgSurface, tokens.textPrimary) {
+                                showImportBox = !showImportBox
+                                showAddForm = false
                             }
                         }
                     }
@@ -794,12 +893,14 @@ fun RulesCenterSheet(
                             checked = f.enableVoiceReadout,
                             onCheckedChange = { v -> onUpdateFlags { it.copy(enableVoiceReadout = v) } }
                         )
-                        FeatureToggleRow(
-                            title = "仅在连接耳机或车载时朗读",
-                            subtitle = "仅当设备连接耳机或车载音频时启用语音朗读。",
-                            checked = f.voiceReadoutHeadsetOnly,
-                            onCheckedChange = { v -> onUpdateFlags { it.copy(voiceReadoutHeadsetOnly = v) } }
-                        )
+                        AnimatedVisibility(visible = f.enableVoiceReadout) {
+                            FeatureToggleRow(
+                                title = "仅在连接耳机或车载时朗读",
+                                subtitle = "仅当设备连接耳机或车载音频时启用语音朗读。",
+                                checked = f.voiceReadoutHeadsetOnly,
+                                onCheckedChange = { v -> onUpdateFlags { it.copy(voiceReadoutHeadsetOnly = v) } }
+                            )
+                        }
                         FeatureToggleRow(
                             title = "应用锁定",
                             subtitle = "打开 Echo 或离开超过 30 秒后，需要通过指纹、面容或设备密码验证。",
@@ -835,8 +936,11 @@ fun RulesCenterSheet(
                                         checked = state.lanMirror.running,
                                         onCheckedChange = { onToggleLanMirror() },
                                         colors = SwitchDefaults.colors(
-                                            checkedThumbColor = Color.White,
-                                            checkedTrackColor = tokens.accent
+                                            checkedThumbColor = tokens.bgSurface,
+                                            checkedTrackColor = tokens.textPrimary,
+                                            uncheckedThumbColor = tokens.bgSurface,
+                                            uncheckedTrackColor = tokens.borderHairline,
+                                            uncheckedBorderColor = Color.Transparent
                                         )
                                     )
                                 }
@@ -857,7 +961,7 @@ fun RulesCenterSheet(
                                                 Text(state.lanMirror.url, color = tokens.accent, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
                                                 Text("配对码：${state.lanMirror.pin}", color = tokens.textPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                                             }
-                                            SmallActionPill("复制地址", tokens.accentSoft, tokens.accent) {
+                                            SmallActionPill("复制地址", tokens.bgSubtle, tokens.textPrimary) {
                                                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                                 cm?.setPrimaryClip(ClipData.newPlainText("Echo LAN", "${state.lanMirror.url} (PIN: ${state.lanMirror.pin})"))
                                                 echoToast.show("已复制地址与配对码")
@@ -917,13 +1021,13 @@ fun RulesCenterSheet(
                                                 draftWebhookOnlyOtp = !draftWebhookOnlyOtp
                                                 onUpdateFlags { it.copy(webhookUrl = draftWebhookUrl.trim(), webhookOnlyOtp = draftWebhookOnlyOtp) }
                                             },
-                                            color = if (draftWebhookOnlyOtp) tokens.accentSoft else tokens.bgSubtle,
+                                            color = if (draftWebhookOnlyOtp) tokens.textPrimary else tokens.bgSubtle,
                                             shape = CircleShape,
                                             border = BorderStroke(0.5.dp, tokens.borderHairline)
                                         ) {
                                             Text(
                                                 text = if (draftWebhookOnlyOtp) "仅转发验证码：开" else "转发全部通知",
-                                                color = if (draftWebhookOnlyOtp) tokens.accent else tokens.textSecondary,
+                                                color = if (draftWebhookOnlyOtp) tokens.bgSurface else tokens.textSecondary,
                                                 fontSize = 11.5.sp,
                                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                                             )
@@ -940,7 +1044,7 @@ fun RulesCenterSheet(
                                             }
                                             echoToast.show("转发设置已保存")
                                         }
-                                        SmallActionPill(if (syncing) "发送中…" else "发一条测试", tokens.accent, Color.White) {
+                                        SmallActionPill(if (syncing) "发送中…" else "发一条测试", tokens.textPrimary, tokens.bgSurface) {
                                             if (!syncing) {
                                                 syncing = true
                                                 onTestWebhook(draftWebhookUrl, draftWebhookMethod, draftWebhookOnlyOtp) { _, msg ->
@@ -977,7 +1081,7 @@ fun RulesCenterSheet(
                                     CompactInput(draftRuleUrl, { draftRuleUrl = it }, "规则地址（如 https://echo.uxjl.top/rules.json）")
                                     CompactInput(draftDictUrl, { draftDictUrl = it }, "可选：应用分类表地址（免更新安装包）")
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        SmallActionPill(if (syncing) "拉取中…" else "同步规则", tokens.accent, Color.White) {
+                                        SmallActionPill(if (syncing) "拉取中…" else "同步规则", tokens.textPrimary, tokens.bgSurface) {
                                             if (!syncing) {
                                                 syncing = true
                                                 onSyncRulesOnline(draftRuleUrl) { _, msg ->
@@ -1029,12 +1133,12 @@ fun RulesCenterSheet(
                                         }
                                         context.startActivity(intent)
                                     },
-                                    color = tokens.accent,
+                                    color = tokens.textPrimary,
                                     shape = CircleShape
                                 ) {
                                     Text(
                                         text = "打开应用信息",
-                                        color = Color.White,
+                                        color = tokens.bgSurface,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
@@ -1148,7 +1252,7 @@ fun RulesCenterSheet(
                             ) {
                                 Text("导出为表格 (CSV)", color = tokens.textPrimary, fontSize = 14.sp, fontFamily = EchoUiZhFontFamily, fontWeight = FontWeight.SemiBold)
                                 Text("导出为通用 CSV 表格文件，可使用电子表格应用查看账单、取件码和消息记录。", color = tokens.textMuted, fontSize = 12.sp, lineHeight = 17.sp)
-                                SmallActionPill("导出全部 ${state.allItems.size} 条记录", tokens.accent, Color.White) {
+                                SmallActionPill("导出全部 ${state.allItems.size} 条记录", tokens.textPrimary, tokens.bgSurface) {
                                     val stamp = SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(Date())
                                     csvLauncher.launch("echo-history-$stamp.csv")
                                 }
@@ -1169,7 +1273,7 @@ fun RulesCenterSheet(
                                 Text("备份与恢复", color = tokens.textPrimary, fontSize = 14.sp, fontFamily = EchoUiZhFontFamily, fontWeight = FontWeight.SemiBold)
                                 Text("将历史通知、自定义规则和设置导出为备份文件，方便在更换设备或重新安装后恢复。", color = tokens.textMuted, fontSize = 12.sp, lineHeight = 17.sp)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    SmallActionPill("导出备份文件", tokens.accent, Color.White) {
+                                    SmallActionPill("导出备份文件", tokens.textPrimary, tokens.bgSurface) {
                                         val stamp = SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(Date())
                                         backupExportLauncher.launch("echo-backup-$stamp.json")
                                     }
@@ -1493,7 +1597,7 @@ private fun FeatureToggleRow(
                     color = tokens.textPrimary,
                     fontSize = 14.sp,
                     fontFamily = EchoUiZhFontFamily,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.SemiBold
                 )
                 Text(subtitle, color = tokens.textMuted, fontSize = 11.5.sp, lineHeight = 16.sp)
             }
@@ -1501,8 +1605,11 @@ private fun FeatureToggleRow(
                 checked = checked,
                 onCheckedChange = onCheckedChange,
                 colors = SwitchDefaults.colors(
-                    checkedThumbColor = Color.White,
-                    checkedTrackColor = tokens.accent
+                    checkedThumbColor = tokens.bgSurface,
+                    checkedTrackColor = tokens.textPrimary,
+                    uncheckedThumbColor = tokens.bgSurface,
+                    uncheckedTrackColor = tokens.borderHairline,
+                    uncheckedBorderColor = Color.Transparent
                 )
             )
         }
@@ -1544,16 +1651,21 @@ private fun CompactInput(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 9.dp)
+                .padding(horizontal = 12.dp, vertical = 9.dp),
+            contentAlignment = Alignment.CenterStart
         ) {
             if (value.isEmpty()) {
-                Text(placeholder, color = tokens.textMuted, fontSize = 12.5.sp)
+                Text(placeholder, color = tokens.textMuted, fontSize = 13.sp)
             }
             BasicTextField(
                 value = value,
                 onValueChange = onValueChange,
                 singleLine = singleLine,
-                textStyle = TextStyle(color = tokens.textPrimary, fontSize = 13.sp),
+                textStyle = TextStyle(
+                    color = tokens.textPrimary,
+                    fontSize = 13.sp,
+                    fontFamily = EchoUiZhFontFamily
+                ),
                 cursorBrush = SolidColor(tokens.accent),
                 modifier = Modifier.fillMaxWidth()
             )
@@ -1613,5 +1725,79 @@ private fun formatRuleSubtitle(rule: FilterRuleEntity): String {
         append("${formatRuleActionLabel(rule.action)} · ${formatRuleScope(rule.packageFilter)}")
         if (rule.activeTimeRange.isNotBlank()) append(" · ${rule.activeTimeRange}")
         if (rule.pattern.isNotBlank()) append(" · 关键词：${rule.pattern}")
+    }
+}
+
+@Composable
+private fun AppIconGrid(
+    icons: List<EchoAppIcon>,
+    selectedKey: String,
+    onSelect: (EchoAppIcon) -> Unit
+) {
+    val tokens = LocalUxjlTokens.current
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        icons.chunked(3).forEach { rowIcons ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                rowIcons.forEach { icon ->
+                    val isSelected = icon.key == selectedKey
+                    Surface(
+                        onClick = { onSelect(icon) },
+                        color = tokens.bgSurface,
+                        shape = RoundedCornerShape(18.dp),
+                        border = BorderStroke(
+                            width = if (isSelected) 1.75.dp else 0.75.dp,
+                            color = if (isSelected) tokens.textPrimary else tokens.borderHairline
+                        ),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(60.dp)
+                                    .clip(RoundedCornerShape(15.dp))
+                                    .border(0.5.dp, tokens.borderHairline, RoundedCornerShape(15.dp))
+                            ) {
+                                Image(
+                                    painter = painterResource(id = icon.previewRes),
+                                    contentDescription = icon.label,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                            Text(
+                                text = icon.label,
+                                color = tokens.textPrimary,
+                                fontSize = 12.5.sp,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = icon.subtitle,
+                                color = tokens.textMuted,
+                                fontSize = 10.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+                repeat(3 - rowIcons.size) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+        }
     }
 }

@@ -1192,15 +1192,22 @@ private fun NotificationDetailSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Box(modifier = Modifier.weight(1f)) {
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
                         if (replyDraft.isEmpty()) {
-                            Text("直接快捷回复（无需打开原应用）…", color = tokens.textMuted, fontSize = 13.sp)
+                            Text("直接快捷回复（无需打开原应用）…", color = tokens.textMuted, fontSize = 13.5.sp)
                         }
                         BasicTextField(
                             value = replyDraft,
                             onValueChange = { replyDraft = it },
                             singleLine = true,
-                            textStyle = TextStyle(color = tokens.textPrimary, fontSize = 13.5.sp),
+                            textStyle = TextStyle(
+                                color = tokens.textPrimary,
+                                fontSize = 13.5.sp,
+                                fontFamily = EchoUiZhFontFamily
+                            ),
                             cursorBrush = SolidColor(tokens.accent),
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -1243,11 +1250,9 @@ private fun NotificationDetailSheet(
                     Surface(
                         onClick = {
                             val ok = NotificationActionCache.triggerAction(act)
-                            Toast.makeText(
-                                context,
-                                if (ok) "已执行：${act.title}" else "原通知动作已过期",
-                                Toast.LENGTH_SHORT
-                            ).show()
+                            if (!ok) {
+                                echoToast.show("原通知动作已过期")
+                            }
                         },
                         color = tokens.bgSubtle,
                         shape = CircleShape,
@@ -1266,11 +1271,9 @@ private fun NotificationDetailSheet(
                     Surface(
                         onClick = {
                             val ok = AlertDispatcher.restoreToShade(context, item)
-                            Toast.makeText(
-                                context,
-                                if (ok) "已重新挂回系统通知栏" else "请先在系统设置中开启 Echo 通知权限",
-                                Toast.LENGTH_SHORT
-                            ).show()
+                            echoToast.show(
+                                if (ok) "已重新挂回系统通知栏" else "请先在系统设置中开启 Echo 通知权限"
+                            )
                         },
                         color = tokens.bgSubtle,
                         shape = CircleShape,
@@ -1340,7 +1343,7 @@ private fun NotificationDetailSheet(
             if (!item.isClipboard) {
                 Surface(
                     onClick = onDirectJump,
-                    color = tokens.accent,
+                    color = tokens.textPrimary,
                     shape = CircleShape,
                     modifier = Modifier.weight(1f)
                 ) {
@@ -1352,13 +1355,13 @@ private fun NotificationDetailSheet(
                         Icon(
                             imageVector = EchoIcons.ExternalLink,
                             contentDescription = null,
-                            tint = Color.White,
+                            tint = tokens.bgSurface,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = if (hasDirect) "直达原对话" else "打开原应用",
-                            color = Color.White,
+                            color = tokens.bgSurface,
                             fontSize = 13.5.sp,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -1421,162 +1424,6 @@ private fun drawableToBitmap(drawable: Drawable): Bitmap? {
     drawable.setBounds(0, 0, canvas.width, canvas.height)
     drawable.draw(canvas)
     return bmp
-}
-
-@Composable
-private fun SidebarPane(
-    state: UiState,
-    onSelectView: (NavView) -> Unit,
-    onToggleCategory: (AppCategory) -> Unit,
-    onTogglePackage: (String) -> Unit,
-    onOpenMutedSheet: () -> Unit,
-    onOpenRulesSheet: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val tokens = LocalUxjlTokens.current
-    val categories = remember(state.allItems) {
-        AppCategory.entries
-            .map { cat -> cat to state.allItems.count { it.category == cat.code } }
-            .filter { it.second > 0 }
-    }
-    val apps = remember(state.allItems) {
-        state.allItems
-            .groupBy { it.packageName }
-            .map { (pkg, list) -> Triple(pkg, list.first().appName, list.size) }
-            .sortedByDescending { it.third }
-    }
-
-    Column(
-        modifier = modifier
-            .background(tokens.bgSubtle)
-            .padding(horizontal = 14.dp, vertical = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "Echo",
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                color = tokens.textPrimary
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Surface(onClick = onOpenRulesSheet, color = tokens.accentSoft, shape = CircleShape) {
-                    Text(
-                        text = "规则 ${state.rules.count { it.enabled }}",
-                        color = tokens.accent,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
-                }
-                if (state.mutedApps.isNotEmpty()) {
-                    Surface(onClick = onOpenMutedSheet, color = tokens.amberSoft, shape = CircleShape) {
-                        Text(
-                            text = "屏蔽 ${state.mutedApps.size}",
-                            color = tokens.amber,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
-                    }
-                }
-            }
-        }
-
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            item(key = "nav_all") {
-                SidebarNavItem("全部记录", state.allItems.size, state.view == NavView.ALL && state.selectedCategory == null && state.selectedPackage == null) {
-                    onSelectView(NavView.ALL)
-                }
-            }
-            item(key = "nav_threads") {
-                SidebarNavItem("会话聚合", state.threads.size, state.view == NavView.THREADS) {
-                    onSelectView(NavView.THREADS)
-                }
-            }
-            item(key = "nav_otp") {
-                SidebarNavItem("验证码", state.allItems.count { it.otpCode != null }, state.view == NavView.OTP) {
-                    onSelectView(NavView.OTP)
-                }
-            }
-            item(key = "nav_pickup") {
-                SidebarNavItem("取件码", state.allItems.count { !it.pickupCode.isNullOrBlank() && !it.isPickedUp }, state.view == NavView.PICKUP) {
-                    onSelectView(NavView.PICKUP)
-                }
-            }
-            item(key = "nav_bills") {
-                SidebarNavItem("账单", state.allItems.count { it.billAmountCents != null }, state.view == NavView.BILLS) {
-                    onSelectView(NavView.BILLS)
-                }
-            }
-            item(key = "nav_media") {
-                SidebarNavItem("截屏与图片", state.allItems.count { it.imagePath != null }, state.view == NavView.MEDIA) {
-                    onSelectView(NavView.MEDIA)
-                }
-            }
-            item(key = "nav_filtered") {
-                SidebarNavItem("已拦截降噪", state.allItems.count { it.wasFiltered }, state.view == NavView.FILTERED) {
-                    onSelectView(NavView.FILTERED)
-                }
-            }
-            item(key = "nav_clip") {
-                SidebarNavItem("剪贴板", state.allItems.count { it.isClipboard }, state.view == NavView.CLIPBOARD) {
-                    onSelectView(NavView.CLIPBOARD)
-                }
-            }
-            item(key = "nav_star") {
-                SidebarNavItem("已标星", state.allItems.count { it.isStarred }, state.view == NavView.STARRED) {
-                    onSelectView(NavView.STARRED)
-                }
-            }
-
-            if (state.flags.enableAutoCategorize && categories.isNotEmpty()) {
-                item(key = "header_cat") {
-                    Text(
-                        text = "智能分类",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = tokens.textMuted,
-                        modifier = Modifier.padding(start = 10.dp, top = 12.dp, bottom = 4.dp)
-                    )
-                }
-                items(categories, key = { "cat_${it.first.code}" }) { (cat, count) ->
-                    SidebarNavItem(
-                        label = cat.label,
-                        count = count,
-                        active = state.selectedCategory == cat,
-                        onClick = { onToggleCategory(cat) }
-                    )
-                }
-            }
-
-            if (apps.isNotEmpty()) {
-                item(key = "header_apps") {
-                    Text(
-                        text = "应用来源",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = tokens.textMuted,
-                        modifier = Modifier.padding(start = 10.dp, top = 12.dp, bottom = 4.dp)
-                    )
-                }
-                items(apps, key = { "pkg_${it.first}" }) { (pkg, name, count) ->
-                    SidebarNavItem(
-                        label = name,
-                        count = count,
-                        active = state.selectedPackage == pkg,
-                        onClick = { onTogglePackage(pkg) }
-                    )
-                }
-            }
-        }
-    }
 }
 
 @Composable
@@ -1722,7 +1569,10 @@ private fun FeedPane(
                         tint = tokens.textMuted,
                         modifier = Modifier.size(17.dp)
                     )
-                    Box(modifier = Modifier.weight(1f)) {
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
                         if (state.query.isEmpty()) {
                             Text(
                                 text = "搜索发件人、内容或验证码…",
@@ -1734,7 +1584,11 @@ private fun FeedPane(
                             value = state.query,
                             onValueChange = viewModel::updateQuery,
                             singleLine = true,
-                            textStyle = TextStyle(color = tokens.textPrimary, fontSize = 14.sp),
+                            textStyle = TextStyle(
+                                color = tokens.textPrimary,
+                                fontSize = 14.sp,
+                                fontFamily = EchoUiZhFontFamily
+                            ),
                             cursorBrush = SolidColor(tokens.accent),
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -1806,39 +1660,7 @@ private fun FeedPane(
             if (state.view == NavView.BILLS) {
                 item(key = "bill_summary") {
                     val b = state.billSummary
-                    Surface(
-                        color = tokens.bgSurface,
-                        shape = RoundedCornerShape(18.dp),
-                        border = BorderStroke(0.5.dp, tokens.borderHairline)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text("今日支出 / 收入", color = tokens.textMuted, fontSize = 11.5.sp)
-                                Text(
-                                    text = "-¥${BillExtractor.formatYuan(b.todayExpenseCents)}  +¥${BillExtractor.formatYuan(b.todayIncomeCents)}",
-                                    color = tokens.textPrimary,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = FontFamily.Monospace
-                                )
-                            }
-                            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text("本月支出 / 收入", color = tokens.textMuted, fontSize = 11.5.sp)
-                                Text(
-                                    text = "-¥${BillExtractor.formatYuan(b.monthExpenseCents)}  +¥${BillExtractor.formatYuan(b.monthIncomeCents)}",
-                                    color = tokens.accent,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = FontFamily.Monospace
-                                )
-                            }
-                        }
-                    }
+                    BillSummaryCard(summary = b)
                 }
             }
 
@@ -1856,14 +1678,21 @@ private fun FeedPane(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Box(modifier = Modifier.weight(1f)) {
+                            Box(
+                                modifier = Modifier.weight(1f),
+                                contentAlignment = Alignment.CenterStart
+                            ) {
                                 if (clipDraft.isEmpty()) {
                                     Text("输入或粘贴文本存入剪贴板历史…", color = tokens.textMuted, fontSize = 13.5.sp)
                                 }
                                 BasicTextField(
                                     value = clipDraft,
                                     onValueChange = { clipDraft = it },
-                                    textStyle = TextStyle(color = tokens.textPrimary, fontSize = 13.5.sp),
+                                    textStyle = TextStyle(
+                                        color = tokens.textPrimary,
+                                        fontSize = 13.5.sp,
+                                        fontFamily = EchoUiZhFontFamily
+                                    ),
                                     cursorBrush = SolidColor(tokens.accent),
                                     modifier = Modifier.fillMaxWidth()
                                 )
@@ -2368,16 +2197,17 @@ private fun NotificationCard(
             if (item.billAmountCents != null) {
                 val isIncome = item.billType == "INCOME"
                 Surface(
-                    color = if (isIncome) tokens.greenSoft else tokens.amberSoft,
-                    shape = CircleShape
+                    color = if (isIncome) tokens.greenSoft else tokens.bgSubtle,
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(0.5.dp, if (isIncome) tokens.green.copy(alpha = 0.25f) else tokens.borderHairline)
                 ) {
                     Text(
-                        text = if (isIncome) "收入 +¥${BillExtractor.formatYuan(item.billAmountCents)}" else "支出 -¥${BillExtractor.formatYuan(item.billAmountCents)}",
-                        color = if (isIncome) tokens.green else tokens.amber,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                        text = if (isIncome) "收入 +¥${BillExtractor.formatYuan(item.billAmountCents)}" else "支出 ¥${BillExtractor.formatYuan(item.billAmountCents)}",
+                        color = if (isIncome) tokens.green else tokens.textPrimary,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = EchoUiZhFontFamily,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                     )
                 }
             }
@@ -2741,24 +2571,26 @@ private fun LargeScreenAppDirectoryPane(
             .sortedByDescending { it.latestTimestamp }
     }
 
-    val primaryViews = remember(state.allItems, state.threads) {
+    val primaryViews = remember(state.allItems, state.threads, tokens.isDark) {
         val nonClip = state.allItems.filter { !it.isClipboard }
+        val dark = tokens.isDark
         listOf(
-            SidebarViewDef(NavView.ALL, "全部", top.uxjl.echo.R.drawable.ic_ph_inbox, Color(0xFF2563EB), nonClip.count { !it.wasFiltered }),
-            SidebarViewDef(NavView.THREADS, "会话", top.uxjl.echo.R.drawable.ic_ph_chat, Color(0xFF059669), state.threads.size),
-            SidebarViewDef(NavView.PICKUP, "取件码", top.uxjl.echo.R.drawable.ic_ph_package, Color(0xFFD97706), nonClip.count { it.pickupCode != null }),
-            SidebarViewDef(NavView.BILLS, "账单", top.uxjl.echo.R.drawable.ic_ph_receipt, Color(0xFF6366F1), nonClip.count { it.billAmountCents != null })
+            SidebarViewDef(NavView.ALL, "全部", top.uxjl.echo.R.drawable.ic_ph_inbox, if (dark) Color(0xFF60A5FA) else Color(0xFF2563EB), nonClip.count { !it.wasFiltered }),
+            SidebarViewDef(NavView.THREADS, "会话", top.uxjl.echo.R.drawable.ic_ph_chat, if (dark) Color(0xFF34D399) else Color(0xFF059669), state.threads.size),
+            SidebarViewDef(NavView.PICKUP, "取件码", top.uxjl.echo.R.drawable.ic_ph_package, if (dark) Color(0xFFFBBF24) else Color(0xFFD97706), nonClip.count { it.pickupCode != null }),
+            SidebarViewDef(NavView.BILLS, "账单", top.uxjl.echo.R.drawable.ic_ph_receipt, if (dark) Color(0xFF818CF8) else Color(0xFF6366F1), nonClip.count { it.billAmountCents != null })
         )
     }
 
-    val secondaryViews = remember(state.allItems) {
+    val secondaryViews = remember(state.allItems, tokens.isDark) {
         val nonClip = state.allItems.filter { !it.isClipboard }
+        val dark = tokens.isDark
         listOf(
-            SidebarViewDef(NavView.OTP, "验证码", top.uxjl.echo.R.drawable.ic_ph_key, Color(0xFF0284C7), nonClip.count { it.otpCode != null }),
-            SidebarViewDef(NavView.STARRED, "标星", top.uxjl.echo.R.drawable.ic_ph_star, Color(0xFFCA8A04), state.allItems.count { it.isStarred }),
-            SidebarViewDef(NavView.MEDIA, "图片", top.uxjl.echo.R.drawable.ic_ph_image, Color(0xFFE11D48), nonClip.count { it.imagePath != null }),
-            SidebarViewDef(NavView.CLIPBOARD, "剪贴板", top.uxjl.echo.R.drawable.ic_ph_clipboard, Color(0xFF7C3AED), state.allItems.count { it.isClipboard }),
-            SidebarViewDef(NavView.FILTERED, "已拦截", top.uxjl.echo.R.drawable.ic_ph_shield_off, Color(0xFF64748B), nonClip.count { it.wasFiltered })
+            SidebarViewDef(NavView.OTP, "验证码", top.uxjl.echo.R.drawable.ic_ph_key, if (dark) Color(0xFF38BDF8) else Color(0xFF0284C7), nonClip.count { it.otpCode != null }),
+            SidebarViewDef(NavView.STARRED, "标星", top.uxjl.echo.R.drawable.ic_ph_star, if (dark) Color(0xFFFACC15) else Color(0xFFCA8A04), state.allItems.count { it.isStarred }),
+            SidebarViewDef(NavView.MEDIA, "图片", top.uxjl.echo.R.drawable.ic_ph_image, if (dark) Color(0xFFFB7185) else Color(0xFFE11D48), nonClip.count { it.imagePath != null }),
+            SidebarViewDef(NavView.CLIPBOARD, "剪贴板", top.uxjl.echo.R.drawable.ic_ph_clipboard, if (dark) Color(0xFFA78BFA) else Color(0xFF7C3AED), state.allItems.count { it.isClipboard }),
+            SidebarViewDef(NavView.FILTERED, "已拦截", top.uxjl.echo.R.drawable.ic_ph_shield_off, if (dark) Color(0xFF94A3B8) else Color(0xFF64748B), nonClip.count { it.wasFiltered })
         )
     }
 
@@ -2868,15 +2700,22 @@ private fun LargeScreenAppDirectoryPane(
                         tint = tokens.textMuted,
                         modifier = Modifier.size(16.dp)
                     )
-                    Box(modifier = Modifier.weight(1f)) {
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
                         if (state.query.isEmpty()) {
-                            Text("搜索内容或验证码...", color = tokens.textMuted, fontSize = 12.5.sp, maxLines = 1)
+                            Text("搜索内容或验证码...", color = tokens.textMuted, fontSize = 13.sp, maxLines = 1)
                         }
                         BasicTextField(
                             value = state.query,
                             onValueChange = viewModel::updateQuery,
                             singleLine = true,
-                            textStyle = TextStyle(color = tokens.textPrimary, fontSize = 13.sp),
+                            textStyle = TextStyle(
+                                color = tokens.textPrimary,
+                                fontSize = 13.sp,
+                                fontFamily = EchoUiZhFontFamily
+                            ),
                             cursorBrush = SolidColor(tokens.accent),
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -3099,7 +2938,7 @@ private fun SidebarOthersToggleRow(
     onClick: () -> Unit
 ) {
     val tokens = LocalUxjlTokens.current
-    val othersAccent = if (hasActiveChild) tokens.accent else Color(0xFF475569)
+    val othersAccent = if (hasActiveChild) tokens.accent else if (tokens.isDark) Color(0xFF94A3B8) else Color(0xFF475569)
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 90f else 0f,
         animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
@@ -3382,33 +3221,70 @@ private fun BillSummaryCard(summary: BillSummary) {
     Surface(
         color = tokens.bgSurface,
         shape = RoundedCornerShape(18.dp),
-        border = BorderStroke(0.5.dp, tokens.borderHairline),
+        border = BorderStroke(0.75.dp, tokens.borderHairline),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            horizontalArrangement = Arrangement.SpaceBetween
+                .padding(horizontal = 18.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("今日支出 / 收入", color = tokens.textMuted, fontSize = 11.5.sp)
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 Text(
-                    text = "-¥${BillExtractor.formatYuan(summary.todayExpenseCents)}  +¥${BillExtractor.formatYuan(summary.todayIncomeCents)}",
+                    text = "今日支出",
+                    color = tokens.textMuted,
+                    fontSize = 12.sp,
+                    fontFamily = EchoUiZhFontFamily
+                )
+                Text(
+                    text = "¥${BillExtractor.formatYuan(summary.todayExpenseCents)}",
                     color = tokens.textPrimary,
-                    fontSize = 14.sp,
+                    fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace
+                    fontFamily = EchoUiZhFontFamily,
+                    maxLines = 1
+                )
+                Text(
+                    text = "收入 ¥${BillExtractor.formatYuan(summary.todayIncomeCents)}",
+                    color = if (summary.todayIncomeCents > 0L) tokens.green else tokens.textMuted,
+                    fontSize = 12.sp,
+                    fontFamily = EchoUiZhFontFamily
                 )
             }
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("本月支出 / 收入", color = tokens.textMuted, fontSize = 11.5.sp)
+            Box(
+                modifier = Modifier
+                    .padding(horizontal = 14.dp)
+                    .width(0.75.dp)
+                    .height(48.dp)
+                    .background(tokens.borderHairline)
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 Text(
-                    text = "-¥${BillExtractor.formatYuan(summary.monthExpenseCents)}  +¥${BillExtractor.formatYuan(summary.monthIncomeCents)}",
-                    color = tokens.accent,
-                    fontSize = 14.sp,
+                    text = "本月支出",
+                    color = tokens.textMuted,
+                    fontSize = 12.sp,
+                    fontFamily = EchoUiZhFontFamily
+                )
+                Text(
+                    text = "¥${BillExtractor.formatYuan(summary.monthExpenseCents)}",
+                    color = tokens.textPrimary,
+                    fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace
+                    fontFamily = EchoUiZhFontFamily,
+                    maxLines = 1
+                )
+                Text(
+                    text = "收入 ¥${BillExtractor.formatYuan(summary.monthIncomeCents)}",
+                    color = if (summary.monthIncomeCents > 0L) tokens.green else tokens.textMuted,
+                    fontSize = 12.sp,
+                    fontFamily = EchoUiZhFontFamily
                 )
             }
         }
