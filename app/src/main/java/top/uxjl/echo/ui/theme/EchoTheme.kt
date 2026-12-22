@@ -268,11 +268,11 @@ fun EchoTheme(
         )
     }
 
-    val roseSelectionColors = remember(darkTheme) {
-        val rose = if (darkTheme) Color(0xFFFB7185) else Color(0xFFE11D48)
+    val selectionColors = remember(darkTheme) {
+        val ink = if (darkTheme) Color(0xFFE5E9F2) else Color(0xFF151821)
         TextSelectionColors(
-            handleColor = rose,
-            backgroundColor = rose.copy(alpha = if (darkTheme) 0.24f else 0.14f)
+            handleColor = ink,
+            backgroundColor = ink.copy(alpha = if (darkTheme) 0.22f else 0.14f)
         )
     }
 
@@ -284,7 +284,7 @@ fun EchoTheme(
             typography = EchoTypography
         ) {
             CompositionLocalProvider(
-                LocalTextSelectionColors provides roseSelectionColors,
+                LocalTextSelectionColors provides selectionColors,
                 content = content
             )
         }

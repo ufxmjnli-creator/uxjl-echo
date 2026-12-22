@@ -31,7 +31,7 @@ data class EchoFeatureFlags(
     val webhookOnlyOtp: Boolean = false,
     val retentionDays: Int = 0,
     val selectedIconKey: String = "default",
-    val enableHolidayAutoIcon: Boolean = false
+    val enableHolidayAutoIcon: Boolean = true
 )
 
 object EchoFeatureConfig {
@@ -100,7 +100,7 @@ object EchoFeatureConfig {
                 webhookOnlyOtp = prefs.getBoolean(KEY_WEBHOOK_ONLY_OTP, false),
                 retentionDays = prefs.getInt(KEY_RETENTION_DAYS, 0),
                 selectedIconKey = prefs.getString(KEY_SELECTED_ICON, "default") ?: "default",
-                enableHolidayAutoIcon = prefs.getBoolean(KEY_HOLIDAY_AUTO_ICON, false)
+                enableHolidayAutoIcon = prefs.getBoolean(KEY_HOLIDAY_AUTO_ICON, true)
             )
             initialized = true
         }

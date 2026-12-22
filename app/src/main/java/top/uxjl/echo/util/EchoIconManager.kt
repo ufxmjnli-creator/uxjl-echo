@@ -45,7 +45,7 @@ enum class EchoAppIcon(
         key = "christmas",
         aliasName = "top.uxjl.echo.IconChristmas",
         label = "圣诞限定",
-        subtitle = "12月24日–26日",
+        subtitle = "12.24–26",
         previewRes = R.drawable.ic_icon_preview_christmas,
         isFestive = true
     ),
@@ -61,7 +61,7 @@ enum class EchoAppIcon(
         key = "spring",
         aliasName = "top.uxjl.echo.IconSpring",
         label = "新春灯笼",
-        subtitle = "正月初一至初七",
+        subtitle = "初一至初七",
         previewRes = R.drawable.ic_icon_preview_spring,
         isFestive = true
     ),
@@ -77,7 +77,7 @@ enum class EchoAppIcon(
         key = "duanwu",
         aliasName = "top.uxjl.echo.IconDuanwu",
         label = "端午粽子",
-        subtitle = "五月初四–初六",
+        subtitle = "初四至初六",
         previewRes = R.drawable.ic_icon_preview_duanwu,
         isFestive = true
     ),
@@ -85,7 +85,7 @@ enum class EchoAppIcon(
         key = "midautumn",
         aliasName = "top.uxjl.echo.IconMidAutumn",
         label = "中秋满月",
-        subtitle = "八月十四–十六",
+        subtitle = "十四至十六",
         previewRes = R.drawable.ic_icon_preview_midautumn,
         isFestive = true
     );

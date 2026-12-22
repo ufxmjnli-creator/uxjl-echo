@@ -392,7 +392,7 @@ fun MainScreen(
                     } else if (selectedThread != null) {
                         val rightMod = if (isFoldablePortrait) Modifier.weight(0.50f).fillMaxHeight() else Modifier.weight(1f).fillMaxHeight()
                         InlineDrilldownPane(
-                            title = selectedThread.title,
+                            title = "会话",
                             onBack = { activeThreadKey = null },
                             modifier = rightMod
                         ) {
@@ -715,9 +715,7 @@ private fun InlineDrilldownPane(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
         ) {
-            SelectionContainer {
-                content()
-            }
+            content()
         }
     }
 }
@@ -1008,7 +1006,14 @@ private fun NotificationDetailSheet(
     }
 
     val fullTime = remember(item.timestamp) {
-        SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date(item.timestamp))
+        val nowCal = java.util.Calendar.getInstance()
+        val itemCal = java.util.Calendar.getInstance().apply { timeInMillis = item.timestamp }
+        val pattern = if (nowCal.get(java.util.Calendar.YEAR) == itemCal.get(java.util.Calendar.YEAR)) {
+            "MM-dd HH:mm"
+        } else {
+            "yyyy-MM-dd HH:mm"
+        }
+        SimpleDateFormat(pattern, Locale.getDefault()).format(Date(item.timestamp))
     }
 
     Column(
@@ -1070,21 +1075,24 @@ private fun NotificationDetailSheet(
             }
         }
 
-        Text(
-            text = item.title,
-            color = tokens.textPrimary,
-            fontSize = 17.sp,
-            fontWeight = FontWeight.Bold,
-            lineHeight = 23.sp,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis
-        )
+        SelectionContainer {
+            Text(
+                text = item.title,
+                color = tokens.textPrimary,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+                lineHeight = 23.sp,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
 
         if (!item.isClipboard && threadCount >= 2 && item.category != AppCategory.SYSTEM.code) {
             Surface(
                 onClick = onOpenThread,
-                color = tokens.accentSoft,
+                color = tokens.bgSubtle,
                 shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(0.5.dp, tokens.borderHairline),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -1096,7 +1104,7 @@ private fun NotificationDetailSheet(
                 ) {
                     Text(
                         text = "查看同会话上下文",
-                        color = tokens.accent,
+                        color = tokens.textPrimary,
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
@@ -1105,9 +1113,9 @@ private fun NotificationDetailSheet(
                     )
                     Text(
                         text = "共 $threadCount 条 ›",
-                        color = tokens.accent,
+                        color = tokens.textSecondary,
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Medium,
                         maxLines = 1
                     )
                 }
@@ -1135,12 +1143,14 @@ private fun NotificationDetailSheet(
                     .verticalScroll(rememberScrollState())
                     .padding(14.dp)
             ) {
-                Text(
-                    text = item.content.ifEmpty { "(无正文内容)" },
-                    color = tokens.textPrimary,
-                    fontSize = 14.5.sp,
-                    lineHeight = 22.sp
-                )
+                SelectionContainer {
+                    Text(
+                        text = item.content.ifEmpty { "(无正文内容)" },
+                        color = tokens.textPrimary,
+                        fontSize = 14.5.sp,
+                        lineHeight = 22.sp
+                    )
+                }
             }
         }
 
@@ -1289,14 +1299,15 @@ private fun NotificationDetailSheet(
                     }
                     Surface(
                         onClick = onCreateRuleFromItem,
-                        color = tokens.accentSoft,
-                        shape = CircleShape
+                        color = tokens.bgSubtle,
+                        shape = CircleShape,
+                        border = BorderStroke(0.5.dp, tokens.borderHairline)
                     ) {
                         Text(
                             text = "按此条建规则",
-                            color = tokens.accent,
+                            color = tokens.textPrimary,
                             fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Medium,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                         )
                     }
@@ -1802,6 +1813,7 @@ private fun PermissionOnboardingScreen(
     val context = LocalContext.current
     var attemptedGrant by remember { mutableStateOf(false) }
     var showRestrictedTip by remember { mutableStateOf(false) }
+    var activeLegalDoc by remember { mutableStateOf<AboutDoc?>(null) }
 
     Box(
         modifier = Modifier
@@ -1812,25 +1824,26 @@ private fun PermissionOnboardingScreen(
         Column(
             modifier = Modifier
                 .align(Alignment.Center)
-                .widthIn(max = 400.dp)
-                .verticalScroll(rememberScrollState()),
+                .widthIn(max = 380.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 border = arcGlassBorder(tokens),
                 shadowElevation = if (!tokens.isDark) 4.dp else 0.dp,
-                modifier = Modifier.size(68.dp)
+                modifier = Modifier.size(72.dp)
             ) {
                 Image(
-                    painter = painterResource(id = top.uxjl.echo.R.drawable.ic_launcher_art),
+                    painter = painterResource(id = top.uxjl.echo.R.drawable.ic_icon_preview_default),
                     contentDescription = "Echo",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
             }
 
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
             Text(
                 text = buildAnnotatedString {
@@ -1847,46 +1860,31 @@ private fun PermissionOnboardingScreen(
                 textAlign = TextAlign.Center
             )
 
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Text(
+                text = "静默归档通知、提取验证码与账单。读取通知与本机应用信息仅用于本地归类与过滤，所有数据仅存于本机。",
+                color = tokens.textSecondary,
+                fontSize = 13.5.sp,
+                lineHeight = 21.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 6.dp)
+            )
+
             Spacer(modifier = Modifier.height(34.dp))
-
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(20.dp)
-            ) {
-                OnboardingValueRow(
-                    iconRes = top.uxjl.echo.R.drawable.ic_ph_inbox,
-                    tint = Color(0xFF2563EB),
-                    title = "自动归档通知",
-                    subtitle = "静默保存各应用通知与会话，随时回看。"
-                )
-                OnboardingValueRow(
-                    iconRes = top.uxjl.echo.R.drawable.ic_ph_key,
-                    tint = Color(0xFF059669),
-                    title = "提取关键信息",
-                    subtitle = "自动识别验证码、取件码与账单，轻点即可复制。"
-                )
-                OnboardingValueRow(
-                    iconRes = top.uxjl.echo.R.drawable.ic_ph_shield_off,
-                    tint = Color(0xFFD97706),
-                    title = "数据留在本地",
-                    subtitle = "按规则过滤干扰推送，所有内容仅存于本机。"
-                )
-            }
-
-            Spacer(modifier = Modifier.height(40.dp))
 
             Surface(
                 onClick = {
                     attemptedGrant = true
                     onGrantPermission()
                 },
-                color = tokens.accent,
+                color = tokens.textPrimary,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
                     text = "开启通知使用权",
-                    color = Color.White,
+                    color = tokens.bgSurface,
                     fontSize = 15.5.sp,
                     fontFamily = EchoUiZhFontFamily,
                     fontWeight = FontWeight.SemiBold,
@@ -1910,6 +1908,33 @@ private fun PermissionOnboardingScreen(
                     .clickable(onClick = onSkipToBrowse)
                     .padding(horizontal = 18.dp, vertical = 9.dp)
             )
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "隐私与数据",
+                    color = tokens.textMuted,
+                    fontSize = 12.sp,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable { activeLegalDoc = AboutDoc.PRIVACY }
+                        .padding(horizontal = 6.dp, vertical = 3.dp)
+                )
+                Text("·", color = tokens.textMuted, fontSize = 12.sp)
+                Text(
+                    text = "使用条款",
+                    color = tokens.textMuted,
+                    fontSize = 12.sp,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable { activeLegalDoc = AboutDoc.TERMS }
+                        .padding(horizontal = 6.dp, vertical = 3.dp)
+                )
+            }
 
             if (attemptedGrant) {
                 Spacer(modifier = Modifier.height(8.dp))
@@ -1968,54 +1993,60 @@ private fun PermissionOnboardingScreen(
                 }
             }
         }
-    }
-}
 
-@Composable
-private fun OnboardingValueRow(
-    @DrawableRes iconRes: Int,
-    tint: Color,
-    title: String,
-    subtitle: String
-) {
-    val tokens = LocalUxjlTokens.current
-    val badgeShape = RoundedCornerShape(11.dp)
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .background(tint.copy(alpha = 0.11f), badgeShape)
-                .border(0.5.dp, tint.copy(alpha = 0.18f), badgeShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                painter = painterResource(id = iconRes),
-                contentDescription = null,
-                tint = tint,
-                modifier = Modifier.size(20.dp)
-            )
-        }
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Text(
-                text = title,
-                color = tokens.textPrimary,
-                fontSize = 15.sp,
-                fontFamily = EchoUiZhFontFamily,
-                fontWeight = FontWeight.SemiBold
-            )
-            Text(
-                text = subtitle,
-                color = tokens.textSecondary,
-                fontSize = 13.sp,
-                lineHeight = 18.sp
-            )
+        activeLegalDoc?.let { doc ->
+            Dialog(
+                onDismissRequest = { activeLegalDoc = null },
+                properties = DialogProperties(usePlatformDefaultWidth = false)
+            ) {
+                Surface(
+                    color = tokens.bgCanvas,
+                    shape = RoundedCornerShape(24.dp),
+                    border = BorderStroke(0.75.dp, tokens.borderHairline),
+                    modifier = Modifier
+                        .fillMaxWidth(0.90f)
+                        .widthIn(max = 460.dp)
+                        .heightIn(max = 560.dp)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = doc.title,
+                                color = tokens.textPrimary,
+                                fontSize = 17.sp,
+                                fontFamily = EchoUiZhFontFamily,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "关闭",
+                                color = tokens.textSecondary,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .clickable { activeLegalDoc = null }
+                                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
+                        ) {
+                            AboutDocumentView(doc = doc)
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -2436,15 +2467,17 @@ private fun ThreadConversationSheet(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${thread.appName} · 共 ${thread.count} 条无痕留档",
+                    text = "${thread.appName} · ${thread.count} 条消息",
                     color = tokens.textMuted,
-                    fontSize = 12.sp
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
-            Surface(onClick = onDirectJump, color = tokens.accent, shape = CircleShape) {
+            Surface(onClick = onDirectJump, color = tokens.textPrimary, shape = CircleShape) {
                 Text(
                     text = "打开原对话",
-                    color = Color.White,
+                    color = tokens.bgSurface,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)

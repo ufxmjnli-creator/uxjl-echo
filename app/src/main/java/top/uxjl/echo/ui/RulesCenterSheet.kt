@@ -77,6 +77,7 @@ import top.uxjl.echo.data.FilterRuleEntity
 import top.uxjl.echo.data.RuleAction
 import top.uxjl.echo.ui.theme.EchoUiZhFontFamily
 import top.uxjl.echo.ui.theme.LocalUxjlTokens
+import top.uxjl.echo.ui.theme.verticalFadingEdge
 import top.uxjl.echo.util.EchoAppIcon
 import top.uxjl.echo.util.EchoIconManager
 import java.text.SimpleDateFormat
@@ -95,7 +96,7 @@ private enum class SettingsSection(val title: String) {
     ABOUT("关于 Echo")
 }
 
-private enum class AboutDoc(val title: String) {
+internal enum class AboutDoc(val title: String) {
     PRIVACY("隐私与数据"),
     TERMS("使用条款"),
     LICENSES("开源许可")
@@ -281,11 +282,13 @@ fun RulesCenterSheet(
             },
             label = "settingsDrilldown"
         ) { route ->
+            val sectionScroll = rememberScrollState()
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(bottom = navBarBottom + 24.dp),
+                    .verticalFadingEdge(topFade = if (sectionScroll.canScrollBackward) 20.dp else 0.dp)
+                    .verticalScroll(sectionScroll)
+                    .padding(top = 2.dp, bottom = navBarBottom + 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 if (route.aboutDoc != null) {
@@ -402,30 +405,39 @@ fun RulesCenterSheet(
                         val standardIcons = remember { EchoAppIcon.entries.filter { !it.isFestive } }
                         val festiveIcons = remember { EchoAppIcon.entries.filter { it.isFestive } }
 
+                        val handleSelectIcon: (EchoAppIcon) -> Unit = { icon ->
+                            val shouldPauseHoliday = f.enableHolidayAutoIcon && activeHoliday != null && icon != activeHoliday
+                            onUpdateFlags {
+                                it.copy(
+                                    selectedIconKey = icon.key,
+                                    enableHolidayAutoIcon = if (shouldPauseHoliday) false else it.enableHolidayAutoIcon
+                                )
+                            }
+                            if (shouldPauseHoliday) {
+                                echoToast.show("已选「${icon.label}」，已暂停节日自动换标")
+                            }
+                        }
+
                         SettingsGroupHeader("常规图标")
                         AppIconGrid(
                             icons = standardIcons,
                             selectedKey = currentKey,
-                            onSelect = { icon ->
-                                onUpdateFlags { it.copy(selectedIconKey = icon.key) }
-                            }
+                            onSelect = handleSelectIcon
                         )
 
                         SettingsGroupHeader("节日限定")
                         AppIconGrid(
                             icons = festiveIcons,
                             selectedKey = currentKey,
-                            onSelect = { icon ->
-                                onUpdateFlags { it.copy(selectedIconKey = icon.key) }
-                            }
+                            onSelect = handleSelectIcon
                         )
                     }
 
                     SettingsSection.ABOUT -> {
                         val versionName = remember {
                             runCatching {
-                                context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.6"
-                            }.getOrDefault("1.6")
+                                context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.6.1"
+                            }.getOrDefault("1.6.1")
                         }
                         val heroIcon = remember(state.flags.selectedIconKey, state.flags.enableHolidayAutoIcon) {
                             EchoIconManager.resolveTargetIcon(state.flags)
@@ -944,7 +956,7 @@ fun RulesCenterSheet(
                                         )
                                     )
                                 }
-                                if (state.lanMirror.running) {
+                                AnimatedVisibility(visible = state.lanMirror.running) {
                                     Surface(
                                         color = tokens.bgSubtle,
                                         shape = RoundedCornerShape(12.dp),
@@ -953,15 +965,30 @@ fun RulesCenterSheet(
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(horizontal = 12.dp, vertical = 9.dp),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Column {
-                                                Text(state.lanMirror.url, color = tokens.accent, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
-                                                Text("配对码：${state.lanMirror.pin}", color = tokens.textPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                                            Column(
+                                                modifier = Modifier.weight(1f),
+                                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                                            ) {
+                                                Text(
+                                                    text = state.lanMirror.url,
+                                                    color = tokens.accent,
+                                                    fontSize = 13.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = "配对码：${state.lanMirror.pin}",
+                                                    color = tokens.textPrimary,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
                                             }
-                                            SmallActionPill("复制地址", tokens.bgSubtle, tokens.textPrimary) {
+                                            SmallActionPill("复制", tokens.bgSurface, tokens.textPrimary) {
                                                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                                 cm?.setPrimaryClip(ClipData.newPlainText("Echo LAN", "${state.lanMirror.url} (PIN: ${state.lanMirror.pin})"))
                                                 echoToast.show("已复制地址与配对码")
@@ -972,84 +999,115 @@ fun RulesCenterSheet(
                             }
                         }
 
-                        FeatureToggleRow(
-                            title = "Webhook 转发",
-                            subtitle = "通过 HTTPS 将通知转发到你指定的服务，可限制为仅转发验证码。",
-                            checked = f.enableWebhook,
-                            onCheckedChange = { v -> onUpdateFlags { it.copy(enableWebhook = v) } }
-                        )
-
-                        if (f.enableWebhook) {
-                            Surface(
-                                color = tokens.bgSurface,
-                                shape = RoundedCornerShape(16.dp),
-                                border = BorderStroke(0.75.dp, tokens.borderHairline)
+                        Surface(
+                            color = tokens.bgSurface,
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(0.75.dp, tokens.borderHairline)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(14.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text("转发地址（仅支持 HTTPS）", color = tokens.textPrimary, fontSize = 13.5.sp, fontFamily = EchoUiZhFontFamily, fontWeight = FontWeight.SemiBold)
-                                    CompactInput(draftWebhookUrl, { draftWebhookUrl = it }, "https://...（GET 模式支持 {title} {content} {app} {otp}）")
-                                    Row(
-                                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text("Webhook 转发", color = tokens.textPrimary, fontSize = 14.sp, fontFamily = EchoUiZhFontFamily, fontWeight = FontWeight.SemiBold)
+                                        Text("通过 HTTPS 将通知转发到你指定的服务。", color = tokens.textMuted, fontSize = 11.5.sp, lineHeight = 16.sp)
+                                    }
+                                    Switch(
+                                        checked = f.enableWebhook,
+                                        onCheckedChange = { v -> onUpdateFlags { it.copy(enableWebhook = v) } },
+                                        colors = SwitchDefaults.colors(
+                                            checkedThumbColor = tokens.bgSurface,
+                                            checkedTrackColor = tokens.textPrimary,
+                                            uncheckedThumbColor = tokens.bgSurface,
+                                            uncheckedTrackColor = tokens.borderHairline,
+                                            uncheckedBorderColor = Color.Transparent
+                                        )
+                                    )
+                                }
+                                AnimatedVisibility(visible = f.enableWebhook) {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
-                                        listOf("POST" to "POST 推送", "GET" to "GET 链接模板").forEach { (m, label) ->
-                                            val selected = draftWebhookMethod == m
-                                            Surface(
-                                                onClick = {
-                                                    draftWebhookMethod = m
-                                                    onUpdateFlags { it.copy(webhookUrl = draftWebhookUrl.trim(), webhookMethod = m) }
-                                                },
-                                                color = if (selected) tokens.textPrimary else tokens.bgSubtle,
-                                                shape = CircleShape,
-                                                border = BorderStroke(0.5.dp, tokens.borderHairline)
-                                            ) {
-                                                Text(
-                                                    text = label,
-                                                    color = if (selected) tokens.bgSurface else tokens.textSecondary,
-                                                    fontSize = 11.5.sp,
-                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                                )
+                                        HorizontalDivider(thickness = 0.5.dp, color = tokens.borderHairline)
+                                        CompactInput(draftWebhookUrl, { draftWebhookUrl = it }, "HTTPS 地址（GET 支持 {title} {content} {otp}）")
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            listOf("POST" to "POST 推送", "GET" to "GET 模板").forEach { (m, label) ->
+                                                val selected = draftWebhookMethod == m
+                                                Surface(
+                                                    onClick = {
+                                                        draftWebhookMethod = m
+                                                        onUpdateFlags { it.copy(webhookUrl = draftWebhookUrl.trim(), webhookMethod = m) }
+                                                    },
+                                                    color = if (selected) tokens.textPrimary else tokens.bgSubtle,
+                                                    shape = CircleShape,
+                                                    border = BorderStroke(0.5.dp, tokens.borderHairline)
+                                                ) {
+                                                    Text(
+                                                        text = label,
+                                                        color = if (selected) tokens.bgSurface else tokens.textSecondary,
+                                                        fontSize = 12.sp,
+                                                        fontWeight = FontWeight.Medium,
+                                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                                    )
+                                                }
                                             }
                                         }
-                                        Surface(
-                                            onClick = {
-                                                draftWebhookOnlyOtp = !draftWebhookOnlyOtp
-                                                onUpdateFlags { it.copy(webhookUrl = draftWebhookUrl.trim(), webhookOnlyOtp = draftWebhookOnlyOtp) }
-                                            },
-                                            color = if (draftWebhookOnlyOtp) tokens.textPrimary else tokens.bgSubtle,
-                                            shape = CircleShape,
-                                            border = BorderStroke(0.5.dp, tokens.borderHairline)
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Text(
-                                                text = if (draftWebhookOnlyOtp) "仅转发验证码：开" else "转发全部通知",
-                                                color = if (draftWebhookOnlyOtp) tokens.bgSurface else tokens.textSecondary,
-                                                fontSize = 11.5.sp,
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                                text = "仅转发验证码",
+                                                color = tokens.textPrimary,
+                                                fontSize = 13.sp,
+                                                fontFamily = EchoUiZhFontFamily,
+                                                fontWeight = FontWeight.Medium
+                                            )
+                                            Switch(
+                                                checked = draftWebhookOnlyOtp,
+                                                onCheckedChange = { v ->
+                                                    draftWebhookOnlyOtp = v
+                                                    onUpdateFlags { it.copy(webhookUrl = draftWebhookUrl.trim(), webhookOnlyOtp = v) }
+                                                },
+                                                colors = SwitchDefaults.colors(
+                                                    checkedThumbColor = tokens.bgSurface,
+                                                    checkedTrackColor = tokens.textPrimary,
+                                                    uncheckedThumbColor = tokens.bgSurface,
+                                                    uncheckedTrackColor = tokens.borderHairline,
+                                                    uncheckedBorderColor = Color.Transparent
+                                                )
                                             )
                                         }
-                                    }
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        SmallActionPill("保存设置", tokens.bgSubtle, tokens.textPrimary) {
-                                            onUpdateFlags {
-                                                it.copy(
-                                                    webhookUrl = draftWebhookUrl.trim(),
-                                                    webhookMethod = draftWebhookMethod,
-                                                    webhookOnlyOtp = draftWebhookOnlyOtp
-                                                )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            SmallActionPill("保存设置", tokens.textPrimary, tokens.bgSurface) {
+                                                onUpdateFlags {
+                                                    it.copy(
+                                                        webhookUrl = draftWebhookUrl.trim(),
+                                                        webhookMethod = draftWebhookMethod,
+                                                        webhookOnlyOtp = draftWebhookOnlyOtp
+                                                    )
+                                                }
+                                                echoToast.show("转发设置已保存")
                                             }
-                                            echoToast.show("转发设置已保存")
-                                        }
-                                        SmallActionPill(if (syncing) "发送中…" else "发一条测试", tokens.textPrimary, tokens.bgSurface) {
-                                            if (!syncing) {
-                                                syncing = true
-                                                onTestWebhook(draftWebhookUrl, draftWebhookMethod, draftWebhookOnlyOtp) { _, msg ->
-                                                    syncing = false
-                                                    echoToast.show(msg)
+                                            SmallActionPill(if (syncing) "发送中…" else "发送测试", tokens.bgSubtle, tokens.textPrimary) {
+                                                if (!syncing) {
+                                                    syncing = true
+                                                    onTestWebhook(draftWebhookUrl, draftWebhookMethod, draftWebhookOnlyOtp) { _, msg ->
+                                                        syncing = false
+                                                        echoToast.show(msg)
+                                                    }
                                                 }
                                             }
                                         }
@@ -1165,72 +1223,81 @@ fun RulesCenterSheet(
                     }
 
                     SettingsSection.DATA_BACKUP -> {
-                        SettingsPageIntro("管理历史记录的保留期限、本地图片缓存以及数据导出与恢复。")
-                        Surface(
-                            color = tokens.bgSurface,
-                            shape = RoundedCornerShape(16.dp),
-                            border = BorderStroke(0.75.dp, tokens.borderHairline)
-                        ) {
+                        SettingsPageIntro("管理本机记录保留期限、图片缓存以及数据导出与恢复。")
+
+                        SettingsGroupHeader("存储空间")
+                        SettingsGroupCard {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(14.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Text("保留期限", color = tokens.textPrimary, fontSize = 14.sp, fontFamily = EchoUiZhFontFamily, fontWeight = FontWeight.SemiBold)
-                                Text("已标星的通知与验证码不受自动清理影响，会一直保留。", color = tokens.textMuted, fontSize = 12.sp)
-                                Row(
-                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text("保留期限", color = tokens.textPrimary, fontSize = 14.sp, fontFamily = EchoUiZhFontFamily, fontWeight = FontWeight.SemiBold)
+                                    Text("已标星的通知与验证码不受自动清理影响。", color = tokens.textMuted, fontSize = 11.5.sp)
+                                }
+                                Surface(
+                                    color = tokens.bgSubtle,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    listOf(0 to "永久保留", 7 to "7 天", 30 to "30 天", 90 to "90 天").forEach { (days, label) ->
-                                        val active = state.flags.retentionDays == days
-                                        Surface(
-                                            onClick = {
-                                                onRunRetentionCleanup(days) { msg ->
-                                                    mediaCacheBytes = onGetMediaCacheBytes()
-                                                    echoToast.show(msg)
-                                                }
-                                            },
-                                            color = if (active) tokens.textPrimary else tokens.bgSubtle,
-                                            shape = CircleShape,
-                                            border = BorderStroke(0.5.dp, tokens.borderHairline)
-                                        ) {
-                                            Text(
-                                                text = label,
-                                                color = if (active) tokens.bgSurface else tokens.textSecondary,
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Medium,
-                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                                            )
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(3.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        listOf(0 to "永久", 7 to "7 天", 30 to "30 天", 90 to "90 天").forEach { (days, label) ->
+                                            val active = state.flags.retentionDays == days
+                                            Surface(
+                                                onClick = {
+                                                    onRunRetentionCleanup(days) { msg ->
+                                                        mediaCacheBytes = onGetMediaCacheBytes()
+                                                        echoToast.show(msg)
+                                                    }
+                                                },
+                                                color = if (active) tokens.bgSurface else Color.Transparent,
+                                                shape = RoundedCornerShape(9.dp),
+                                                shadowElevation = if (active && !tokens.isDark) 1.dp else 0.dp,
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Text(
+                                                    text = label,
+                                                    color = if (active) tokens.textPrimary else tokens.textSecondary,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(vertical = 7.dp)
+                                                )
+                                            }
                                         }
                                     }
                                 }
                             }
-                        }
-
-                        Surface(
-                            color = tokens.bgSurface,
-                            shape = RoundedCornerShape(16.dp),
-                            border = BorderStroke(0.75.dp, tokens.borderHairline)
-                        ) {
+                            SettingsGroupDivider()
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(14.dp),
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
                                     Text("通知图片缓存", color = tokens.textPrimary, fontSize = 14.sp, fontFamily = EchoUiZhFontFamily, fontWeight = FontWeight.SemiBold)
                                     val sizeLabel = if (mediaCacheBytes < 1024 * 1024) {
                                         String.format(Locale.getDefault(), "%.1f KB", mediaCacheBytes / 1024.0)
                                     } else {
                                         String.format(Locale.getDefault(), "%.2f MB", mediaCacheBytes / (1024.0 * 1024.0))
                                     }
-                                    Text("当前占用 $sizeLabel", color = tokens.textMuted, fontSize = 12.sp)
+                                    Text("当前占用 $sizeLabel", color = tokens.textMuted, fontSize = 11.5.sp)
                                 }
-                                SmallActionPill("清理缓存", tokens.bgSubtle, tokens.textPrimary) {
+                                SmallActionPill("清理", tokens.bgSubtle, tokens.textPrimary) {
                                     onClearMediaCache { removed ->
                                         mediaCacheBytes = onGetMediaCacheBytes()
                                         echoToast.show("已清理 $removed 张图片缓存")
@@ -1239,49 +1306,33 @@ fun RulesCenterSheet(
                             }
                         }
 
-                        Surface(
-                            color = tokens.bgSurface,
-                            shape = RoundedCornerShape(16.dp),
-                            border = BorderStroke(0.75.dp, tokens.borderHairline)
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text("导出为表格 (CSV)", color = tokens.textPrimary, fontSize = 14.sp, fontFamily = EchoUiZhFontFamily, fontWeight = FontWeight.SemiBold)
-                                Text("导出为通用 CSV 表格文件，可使用电子表格应用查看账单、取件码和消息记录。", color = tokens.textMuted, fontSize = 12.sp, lineHeight = 17.sp)
-                                SmallActionPill("导出全部 ${state.allItems.size} 条记录", tokens.textPrimary, tokens.bgSurface) {
+                        SettingsGroupHeader("导出与迁移")
+                        SettingsGroupCard {
+                            DataActionRow(
+                                title = "导出为表格 (CSV)",
+                                subtitle = "导出全部 ${state.allItems.size} 条记录，便于查看账单与取件码",
+                                onClick = {
                                     val stamp = SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(Date())
                                     csvLauncher.launch("echo-history-$stamp.csv")
                                 }
-                            }
-                        }
-
-                        Surface(
-                            color = tokens.bgSurface,
-                            shape = RoundedCornerShape(16.dp),
-                            border = BorderStroke(0.75.dp, tokens.borderHairline)
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text("备份与恢复", color = tokens.textPrimary, fontSize = 14.sp, fontFamily = EchoUiZhFontFamily, fontWeight = FontWeight.SemiBold)
-                                Text("将历史通知、自定义规则和设置导出为备份文件，方便在更换设备或重新安装后恢复。", color = tokens.textMuted, fontSize = 12.sp, lineHeight = 17.sp)
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    SmallActionPill("导出备份文件", tokens.textPrimary, tokens.bgSurface) {
-                                        val stamp = SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(Date())
-                                        backupExportLauncher.launch("echo-backup-$stamp.json")
-                                    }
-                                    SmallActionPill("从备份恢复", tokens.bgSubtle, tokens.textPrimary) {
-                                        backupImportLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
-                                    }
+                            )
+                            SettingsGroupDivider()
+                            DataActionRow(
+                                title = "导出备份文件",
+                                subtitle = "保存历史通知、自定义规则与偏好设置",
+                                onClick = {
+                                    val stamp = SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(Date())
+                                    backupExportLauncher.launch("echo-backup-$stamp.json")
                                 }
-                            }
+                            )
+                            SettingsGroupDivider()
+                            DataActionRow(
+                                title = "从备份恢复",
+                                subtitle = "导入此前导出的 JSON 备份文件",
+                                onClick = {
+                                    backupImportLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                                }
+                            )
                         }
                     }
                 }
@@ -1321,7 +1372,7 @@ private fun AboutLinkRow(
 }
 
 @Composable
-private fun AboutDocumentView(doc: AboutDoc) {
+internal fun AboutDocumentView(doc: AboutDoc) {
     val tokens = LocalUxjlTokens.current
     Surface(
         color = tokens.bgSurface,
@@ -1336,29 +1387,34 @@ private fun AboutDocumentView(doc: AboutDoc) {
         ) {
             when (doc) {
                 AboutDoc.PRIVACY -> {
-                    DocParagraph("Echo 旨在保护你的信息，并可让你选择要共享的内容。")
+                    DocParagraph("Echo 旨在保护你的信息，并可让你自主决定数据去向。更新日期：2026 年 12 月。")
                     DocSection(
                         heading = "本机储存",
-                        body = "你的通知记录、筛选规则、剪贴板片段与偏好设置仅储存在你的设备上，不会发送给开发者或任何第三方。"
+                        body = "你的通知记录、筛选规则、剪贴板片段与偏好设置均以隔离方式储存在本机应用沙盒内，不会上传至开发者服务器或任何第三方。"
                     )
                     DocSection(
-                        heading = "所需权限",
-                        body = "通知使用权用于在你的设备上读取、归类并按规则清理系统通知。你可以随时在系统设置中关闭此权限。\n\n生物识别仅在你开启隐私锁后，用于调用系统安全模块验证身份。Echo 不会读取或保存你的生物特征数据。\n\n网络访问默认处于关闭状态。仅当你主动开启局域网跨屏同步、转发通知到其他工具或在线更新规则时，设备才会向你指定的地址或同一局域网内的浏览器发送数据。"
+                        heading = "所需权限与用途",
+                        body = "通知使用权：仅在设备本地用于读取、归类、提取验证码或账单，并按你的规则静默处理系统通知。你可以随时在系统设置中撤销此权限。\n\n已安装应用列表：仅在设备本地用于匹配通知来源应用的名称与图标，以及帮助你按应用配置过滤规则，不会收集或上传你的应用清单。\n\n生物识别：仅在你主动开启应用锁定时，调用系统安全模块验证身份，Echo 不会读取或保存任何生物特征数据。\n\n网络访问：默认处于关闭状态。仅当你主动开启局域网跨屏同步、Webhook 转发或在线同步规则时，设备才会向你指定的地址或同一局域网内的浏览器发送数据。"
                     )
                     DocSection(
                         heading = "第三方组件",
                         body = "Echo 不包含第三方广告、数据分析或崩溃追踪组件。"
                     )
                     DocSection(
-                        heading = "管理你的数据",
-                        body = "你可以随时在“设置”>“数据与备份”中导出记录、调整自动清理周期或清理图片缓存。卸载应用后，本机保存的相关数据将被一并清除。"
+                        heading = "管理与删除数据",
+                        body = "你可以随时在“设置”>“数据与备份”中导出记录、调整自动清理周期或清理图片缓存。卸载应用后，本机保存的全部记录与设置将被系统一并清除。"
+                    )
+                    DocSection(
+                        heading = "开发者与联系方式",
+                        body = "开发者：神仙锦鲤\n隐私与数据问题请联系：me@uxjl.top"
                     )
                 }
 
                 AboutDoc.TERMS -> {
+                    DocParagraph("更新日期：2026 年 12 月。")
                     DocSection(
                         heading = "适用范围",
-                        body = "本条款适用于你在个人设备上安装和使用 Echo。"
+                        body = "本条款适用于你在个人设备上安装和使用 Echo。如有疑问，请联系 me@uxjl.top。"
                     )
                     DocSection(
                         heading = "本机运行与系统限制",
@@ -1799,5 +1855,47 @@ private fun AppIconGrid(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DataActionRow(
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    val tokens = LocalUxjlTokens.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 13.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = title,
+                color = tokens.textPrimary,
+                fontSize = 14.sp,
+                fontFamily = EchoUiZhFontFamily,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = subtitle,
+                color = tokens.textMuted,
+                fontSize = 11.5.sp,
+                lineHeight = 16.sp
+            )
+        }
+        Icon(
+            imageVector = EchoIcons.ChevronRight,
+            contentDescription = null,
+            tint = tokens.textMuted.copy(alpha = 0.7f),
+            modifier = Modifier.size(16.dp)
+        )
     }
 }
