@@ -31,6 +31,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -2587,19 +2588,19 @@ private fun LargeScreenAppDirectoryPane(
         val nonClip = state.allItems.filter { !it.isClipboard }
         listOf(
             SidebarViewDef(NavView.ALL, "全部", top.uxjl.echo.R.drawable.ic_ph_inbox, Color(0xFF2563EB), nonClip.count { !it.wasFiltered }),
-            SidebarViewDef(NavView.THREADS, "会话", top.uxjl.echo.R.drawable.ic_ph_chat, Color(0xFF10B981), state.threads.size),
-            SidebarViewDef(NavView.PICKUP, "取件码", top.uxjl.echo.R.drawable.ic_ph_package, Color(0xFFF59E0B), nonClip.count { it.pickupCode != null }),
-            SidebarViewDef(NavView.BILLS, "账单", top.uxjl.echo.R.drawable.ic_ph_receipt, Color(0xFFEF4444), nonClip.count { it.billAmountCents != null })
+            SidebarViewDef(NavView.THREADS, "会话", top.uxjl.echo.R.drawable.ic_ph_chat, Color(0xFF059669), state.threads.size),
+            SidebarViewDef(NavView.PICKUP, "取件码", top.uxjl.echo.R.drawable.ic_ph_package, Color(0xFFD97706), nonClip.count { it.pickupCode != null }),
+            SidebarViewDef(NavView.BILLS, "账单", top.uxjl.echo.R.drawable.ic_ph_receipt, Color(0xFF6366F1), nonClip.count { it.billAmountCents != null })
         )
     }
 
     val secondaryViews = remember(state.allItems) {
         val nonClip = state.allItems.filter { !it.isClipboard }
         listOf(
-            SidebarViewDef(NavView.OTP, "验证码", top.uxjl.echo.R.drawable.ic_ph_key, Color(0xFF6366F1), nonClip.count { it.otpCode != null }),
-            SidebarViewDef(NavView.STARRED, "标星", top.uxjl.echo.R.drawable.ic_ph_star, Color(0xFFEAB308), state.allItems.count { it.isStarred }),
-            SidebarViewDef(NavView.MEDIA, "图片", top.uxjl.echo.R.drawable.ic_ph_image, Color(0xFF0EA5E9), nonClip.count { it.imagePath != null }),
-            SidebarViewDef(NavView.CLIPBOARD, "剪贴板", top.uxjl.echo.R.drawable.ic_ph_clipboard, Color(0xFF8B5CF6), state.allItems.count { it.isClipboard }),
+            SidebarViewDef(NavView.OTP, "验证码", top.uxjl.echo.R.drawable.ic_ph_key, Color(0xFF0284C7), nonClip.count { it.otpCode != null }),
+            SidebarViewDef(NavView.STARRED, "标星", top.uxjl.echo.R.drawable.ic_ph_star, Color(0xFFCA8A04), state.allItems.count { it.isStarred }),
+            SidebarViewDef(NavView.MEDIA, "图片", top.uxjl.echo.R.drawable.ic_ph_image, Color(0xFFE11D48), nonClip.count { it.imagePath != null }),
+            SidebarViewDef(NavView.CLIPBOARD, "剪贴板", top.uxjl.echo.R.drawable.ic_ph_clipboard, Color(0xFF7C3AED), state.allItems.count { it.isClipboard }),
             SidebarViewDef(NavView.FILTERED, "已拦截", top.uxjl.echo.R.drawable.ic_ph_shield_off, Color(0xFF64748B), nonClip.count { it.wasFiltered })
         )
     }
@@ -2850,46 +2851,65 @@ private fun SidebarNavItemRow(
     onClick: () -> Unit
 ) {
     val tokens = LocalUxjlTokens.current
+    val badgeBg by animateColorAsState(
+        targetValue = accentColor.copy(alpha = if (selected) 0.15f else 0.09f),
+        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        label = "sidebar_badge_bg"
+    )
+    val badgeBorder by animateColorAsState(
+        targetValue = accentColor.copy(alpha = if (selected) 0.22f else 0.12f),
+        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        label = "sidebar_badge_border"
+    )
     val iconTint by animateColorAsState(
-        targetValue = if (selected) accentColor else tokens.iconDefault,
+        targetValue = accentColor.copy(alpha = if (selected) 1.0f else 0.85f),
         animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
         label = "sidebar_icon_tint"
     )
     val iconScale by animateFloatAsState(
-        targetValue = if (selected) 1.12f else 1.0f,
+        targetValue = if (selected) 1.06f else 1.0f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMedium
         ),
         label = "sidebar_icon_scale"
     )
+    val badgeSize = if (indented) 26.dp else 28.dp
+    val badgeShape = RoundedCornerShape(9.dp)
     Surface(
         onClick = onClick,
         color = if (selected) tokens.bgSurface else Color.Transparent,
         shape = RoundedCornerShape(13.dp),
         border = if (selected) arcGlassBorder(tokens) else null,
-                modifier = Modifier
+        modifier = Modifier
             .fillMaxWidth()
             .padding(start = if (indented) 10.dp else 0.dp)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = verticalPad + 1.dp),
+                .padding(horizontal = 9.dp, vertical = verticalPad),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(11.dp)
         ) {
-            Icon(
-                painter = painterResource(id = iconRes),
-                contentDescription = null,
-                tint = iconTint,
+            Box(
                 modifier = Modifier
-                    .size(if (indented) 20.5.dp else 22.dp)
+                    .size(badgeSize)
+                    .background(badgeBg, badgeShape)
+                    .border(0.5.dp, badgeBorder, badgeShape)
                     .graphicsLayer {
                         scaleX = iconScale
                         scaleY = iconScale
-                    }
-            )
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(id = iconRes),
+                    contentDescription = null,
+                    tint = iconTint,
+                    modifier = Modifier.size(if (indented) 16.5.dp else 18.dp)
+                )
+            }
             Text(
                 text = label,
                 color = if (selected) accentColor else tokens.textPrimary,
@@ -2920,36 +2940,56 @@ private fun SidebarOthersToggleRow(
     onClick: () -> Unit
 ) {
     val tokens = LocalUxjlTokens.current
+    val othersAccent = if (hasActiveChild) tokens.accent else Color(0xFF475569)
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 90f else 0f,
         animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
         label = "others_chevron_rotation"
     )
+    val badgeBg by animateColorAsState(
+        targetValue = othersAccent.copy(alpha = if (hasActiveChild || expanded) 0.14f else 0.09f),
+        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        label = "others_badge_bg"
+    )
+    val badgeBorder by animateColorAsState(
+        targetValue = othersAccent.copy(alpha = if (hasActiveChild || expanded) 0.22f else 0.12f),
+        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        label = "others_badge_border"
+    )
     val iconTint by animateColorAsState(
-        targetValue = if (hasActiveChild) tokens.accent else tokens.iconDefault,
+        targetValue = othersAccent.copy(alpha = if (hasActiveChild || expanded) 1.0f else 0.85f),
         animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
         label = "others_icon_tint"
     )
+    val badgeShape = RoundedCornerShape(9.dp)
     Surface(
         onClick = onClick,
         color = if (hasActiveChild) tokens.bgSurface else Color.Transparent,
         shape = RoundedCornerShape(13.dp),
         border = if (hasActiveChild) arcGlassBorder(tokens) else null,
-                modifier = Modifier.fillMaxWidth()
+        modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = verticalPad + 1.dp),
+                .padding(horizontal = 9.dp, vertical = verticalPad),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(11.dp)
         ) {
-            Icon(
-                painter = painterResource(id = top.uxjl.echo.R.drawable.ic_ph_more_grid),
-                contentDescription = null,
-                tint = iconTint,
-                modifier = Modifier.size(22.dp)
-            )
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .background(badgeBg, badgeShape)
+                    .border(0.5.dp, badgeBorder, badgeShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(id = top.uxjl.echo.R.drawable.ic_ph_more_grid),
+                    contentDescription = null,
+                    tint = iconTint,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
             Text(
                 text = "其他",
                 color = tokens.textPrimary,

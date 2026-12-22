@@ -19,7 +19,9 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -57,6 +59,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
@@ -81,7 +84,26 @@ private enum class SettingsSection(val title: String) {
     INTERACTION_PRIVACY("交互与隐私"),
     SYNC_EXTENSIONS("同步与扩展"),
     KEEP_ALIVE("后台保活指南"),
-    DATA_BACKUP("数据与备份")
+    DATA_BACKUP("数据与备份"),
+    ABOUT("关于 Echo")
+}
+
+private enum class AboutDoc(val title: String) {
+    PRIVACY("隐私与数据"),
+    TERMS("使用条款"),
+    LICENSES("开源许可")
+}
+
+private data class SettingsRoute(
+    val section: SettingsSection? = null,
+    val aboutDoc: AboutDoc? = null
+) {
+    val depth: Int
+        get() = when {
+            aboutDoc != null -> 2
+            section != null -> 1
+            else -> 0
+        }
 }
 
 @Composable
@@ -111,18 +133,25 @@ fun RulesCenterSheet(
     val tokens = LocalUxjlTokens.current
     val context = LocalContext.current
     var activeSection by remember { mutableStateOf<SettingsSection?>(null) }
+    var activeAboutDoc by remember { mutableStateOf<AboutDoc?>(null) }
     var showAddForm by remember { mutableStateOf(false) }
     var showImportBox by remember { mutableStateOf(false) }
 
-    // Intercept system edge-swipe back: Level 2 -> Level 1 -> Close Settings
-    BackHandler(enabled = activeSection != null || embedded) {
-        if (activeSection != null) {
-            activeSection = null
-            showAddForm = false
-            showImportBox = false
-        } else {
-            onBack()
+    val navigateBack: () -> Unit = {
+        when {
+            activeAboutDoc != null -> activeAboutDoc = null
+            activeSection != null -> {
+                activeSection = null
+                showAddForm = false
+                showImportBox = false
+            }
+            else -> onBack()
         }
+    }
+
+    // Intercept system edge-swipe back: Level 3 (About Doc) -> Level 2 (Section) -> Level 1 (Settings) -> Feed
+    BackHandler(enabled = activeAboutDoc != null || activeSection != null || embedded) {
+        navigateBack()
     }
 
     var draftName by remember { mutableStateOf("") }
@@ -132,6 +161,7 @@ fun RulesCenterSheet(
 
     LaunchedEffect(prefillRule) {
         if (prefillRule != null) {
+            activeAboutDoc = null
             activeSection = SettingsSection.NOISE_RULES
             showAddForm = true
             showImportBox = false
@@ -167,6 +197,9 @@ fun RulesCenterSheet(
         }
     }
 
+    val currentRoute = SettingsRoute(section = activeSection, aboutDoc = activeAboutDoc)
+    val headerTitle = activeAboutDoc?.title ?: activeSection?.title ?: "设置"
+
     Column(
         modifier = if (embedded) {
             Modifier
@@ -189,15 +222,7 @@ fun RulesCenterSheet(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Surface(
-                onClick = {
-                    if (activeSection != null) {
-                        activeSection = null
-                        showAddForm = false
-                        showImportBox = false
-                    } else {
-                        onBack()
-                    }
-                },
+                onClick = navigateBack,
                 color = tokens.bgSurface,
                 shape = CircleShape,
                 border = BorderStroke(0.75.dp, tokens.borderHairline)
@@ -208,14 +233,14 @@ fun RulesCenterSheet(
                 ) {
                     Icon(
                         imageVector = EchoIcons.ArrowLeft,
-                        contentDescription = if (activeSection != null) "返回设置列表" else "返回",
+                        contentDescription = "返回",
                         tint = tokens.textPrimary,
                         modifier = Modifier.size(18.dp)
                     )
                 }
             }
             Text(
-                text = activeSection?.title ?: "设置",
+                text = headerTitle,
                 color = tokens.textPrimary,
                 fontSize = 18.sp,
                 fontFamily = EchoUiZhFontFamily,
@@ -236,10 +261,10 @@ fun RulesCenterSheet(
         }
 
         AnimatedContent(
-            targetState = activeSection,
+            targetState = currentRoute,
             modifier = contentModifier,
             transitionSpec = {
-                if (targetState != null) {
+                if (targetState.depth > initialState.depth) {
                     (slideInHorizontally(tween(180)) { it / 6 } + fadeIn(tween(180)))
                         .togetherWith(slideOutHorizontally(tween(160)) { -it / 8 } + fadeOut(tween(140)))
                 } else {
@@ -248,34 +273,36 @@ fun RulesCenterSheet(
                 }
             },
             label = "settingsDrilldown"
-        ) { section ->
+        ) { route ->
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                when (section) {
+                if (route.aboutDoc != null) {
+                    AboutDocumentView(doc = route.aboutDoc)
+                } else when (route.section) {
                     null -> {
                         SettingsGroupHeader("通知与降噪")
                         SettingsGroupCard {
                             SettingsNavRow(
                                 iconRes = R.drawable.ic_ph_set_shield,
-                                iconTint = tokens.accent,
+                                iconTint = Color(0xFF2563EB),
                                 title = "主动降噪与规则",
                                 onClick = { activeSection = SettingsSection.NOISE_RULES }
                             )
                             SettingsGroupDivider()
                             SettingsNavRow(
                                 iconRes = R.drawable.ic_ph_set_sliders,
-                                iconTint = Color(0xFF0EA5E9),
+                                iconTint = Color(0xFF0284C7),
                                 title = "智能过滤与识别",
                                 onClick = { activeSection = SettingsSection.SMART_FILTER }
                             )
                             SettingsGroupDivider()
                             SettingsNavRow(
                                 iconRes = R.drawable.ic_ph_set_chart,
-                                iconTint = tokens.amber,
+                                iconTint = Color(0xFFD97706),
                                 title = "噪音统计",
                                 onClick = { activeSection = SettingsSection.NOISE_STATS }
                             )
@@ -285,14 +312,14 @@ fun RulesCenterSheet(
                         SettingsGroupCard {
                             SettingsNavRow(
                                 iconRes = R.drawable.ic_ph_set_privacy,
-                                iconTint = Color(0xFF8B5CF6),
+                                iconTint = Color(0xFF6366F1),
                                 title = "交互与隐私",
                                 onClick = { activeSection = SettingsSection.INTERACTION_PRIVACY }
                             )
                             SettingsGroupDivider()
                             SettingsNavRow(
                                 iconRes = R.drawable.ic_ph_set_devices,
-                                iconTint = tokens.green,
+                                iconTint = Color(0xFF059669),
                                 title = "同步与扩展",
                                 onClick = { activeSection = SettingsSection.SYNC_EXTENSIONS }
                             )
@@ -302,14 +329,14 @@ fun RulesCenterSheet(
                         SettingsGroupCard {
                             SettingsNavRow(
                                 iconRes = R.drawable.ic_ph_set_keepalive,
-                                iconTint = Color(0xFF14B8A6),
+                                iconTint = Color(0xFF0D9488),
                                 title = "后台保活指南",
                                 onClick = { activeSection = SettingsSection.KEEP_ALIVE }
                             )
                             SettingsGroupDivider()
                             SettingsNavRow(
                                 iconRes = R.drawable.ic_ph_set_backup,
-                                iconTint = tokens.textSecondary,
+                                iconTint = Color(0xFF475569),
                                 title = "数据与备份",
                                 onClick = {
                                     mediaCacheBytes = onGetMediaCacheBytes()
@@ -317,7 +344,86 @@ fun RulesCenterSheet(
                                 }
                             )
                         }
+
+                        Spacer(modifier = Modifier.height(2.dp))
+                        SettingsGroupCard {
+                            SettingsNavRow(
+                                iconRes = R.drawable.ic_ph_set_about,
+                                iconTint = Color(0xFF64748B),
+                                title = "关于 Echo",
+                                onClick = { activeSection = SettingsSection.ABOUT }
+                            )
+                        }
                         Spacer(modifier = Modifier.height(6.dp))
+                    }
+
+                    SettingsSection.ABOUT -> {
+                        val versionName = remember {
+                            runCatching {
+                                context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "2.2.5"
+                            }.getOrDefault("2.2.5")
+                        }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 12.dp, bottom = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Image(
+                                painter = painterResource(id = R.drawable.ic_launcher_art),
+                                contentDescription = "Echo",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(58.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .border(0.75.dp, tokens.borderHairline, RoundedCornerShape(16.dp))
+                            )
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = "Echo",
+                                    color = tokens.textPrimary,
+                                    fontSize = 20.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "版本 $versionName",
+                                    color = tokens.textMuted,
+                                    fontSize = 12.5.sp
+                                )
+                            }
+                        }
+
+                        SettingsGroupCard {
+                            AboutLinkRow("隐私与数据") { activeAboutDoc = AboutDoc.PRIVACY }
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                thickness = 0.5.dp,
+                                color = tokens.borderHairline
+                            )
+                            AboutLinkRow("使用条款") { activeAboutDoc = AboutDoc.TERMS }
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                thickness = 0.5.dp,
+                                color = tokens.borderHairline
+                            )
+                            AboutLinkRow("开源许可") { activeAboutDoc = AboutDoc.LICENSES }
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "© 2026 Echo",
+                                color = tokens.textMuted,
+                                fontSize = 11.5.sp
+                            )
+                        }
                     }
 
                     SettingsSection.NOISE_RULES -> {
@@ -1087,6 +1193,188 @@ fun RulesCenterSheet(
 }
 
 @Composable
+private fun AboutLinkRow(
+    title: String,
+    onClick: () -> Unit
+) {
+    val tokens = LocalUxjlTokens.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = title,
+            color = tokens.textPrimary,
+            fontSize = 14.5.sp,
+            fontFamily = EchoUiZhFontFamily,
+            fontWeight = FontWeight.Medium
+        )
+        Icon(
+            imageVector = EchoIcons.ChevronRight,
+            contentDescription = null,
+            tint = tokens.textMuted.copy(alpha = 0.7f),
+            modifier = Modifier.size(16.dp)
+        )
+    }
+}
+
+@Composable
+private fun AboutDocumentView(doc: AboutDoc) {
+    val tokens = LocalUxjlTokens.current
+    Surface(
+        color = tokens.bgSurface,
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(0.75.dp, tokens.borderHairline)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            when (doc) {
+                AboutDoc.PRIVACY -> {
+                    DocParagraph("Echo 旨在保护你的信息，并可让你选择要共享的内容。")
+                    DocSection(
+                        heading = "本机储存",
+                        body = "你的通知记录、筛选规则、剪贴板片段与偏好设置仅储存在你的设备上，不会发送给开发者或任何第三方。"
+                    )
+                    DocSection(
+                        heading = "所需权限",
+                        body = "通知使用权用于在你的设备上读取、归类并按规则清理系统通知。你可以随时在系统设置中关闭此权限。\n\n生物识别仅在你开启隐私锁后，用于调用系统安全模块验证身份。Echo 不会读取或保存你的生物特征数据。\n\n网络访问默认处于关闭状态。仅当你主动开启局域网跨屏同步、转发通知到其他工具或在线更新规则时，设备才会向你指定的地址或同一局域网内的浏览器发送数据。"
+                    )
+                    DocSection(
+                        heading = "第三方组件",
+                        body = "Echo 不包含第三方广告、数据分析或崩溃追踪组件。"
+                    )
+                    DocSection(
+                        heading = "管理你的数据",
+                        body = "你可以随时在“设置”>“数据与备份”中导出记录、调整自动清理周期或清理图片缓存。卸载应用后，本机保存的相关数据将被一并清除。"
+                    )
+                }
+
+                AboutDoc.TERMS -> {
+                    DocSection(
+                        heading = "适用范围",
+                        body = "本条款适用于你在个人设备上安装和使用 Echo。"
+                    )
+                    DocSection(
+                        heading = "本机运行与系统限制",
+                        body = "Echo 依赖操作系统提供的通知服务在设备本地运行。受不同设备的省电策略或后台管理机制影响，应用无法保证在所有情况下都能完整捕获或即时处理每一条通知。"
+                    )
+                    DocSection(
+                        heading = "网络与外部服务",
+                        body = "当你主动开启局域网同步、通知转发或在线规则订阅功能时，相关数据将传输至你自行配置的终端或第三方服务。你需要自行评估目标网络环境与第三方服务的安全性与合规性。"
+                    )
+                    DocSection(
+                        heading = "合理使用",
+                        body = "你应仅在本人合法拥有或获得明确授权的设备上使用 Echo，不得将其用于未经授权获取、监控或传播他人信息。"
+                    )
+                    DocSection(
+                        heading = "免责说明",
+                        body = "本软件按“现状”提供，不附带任何明示或默示的担保。在适用法律允许的范围内，开发者不对因使用或无法使用本软件所引起的间接损失承担责任。"
+                    )
+                }
+
+                AboutDoc.LICENSES -> {
+                    DocParagraph("Echo 使用了以下开源字体、图标与软件组件。")
+                    LicenseItem(
+                        name = "Plus Jakarta Sans",
+                        copyright = "Copyright © 2020 The Plus Jakarta Sans Project Authors",
+                        license = "SIL Open Font License 1.1"
+                    )
+                    LicenseItem(
+                        name = "Resource Han Rounded (资源圆体)",
+                        copyright = "Copyright © 2014–2021 Adobe / CyanoHao",
+                        license = "SIL Open Font License 1.1"
+                    )
+                    LicenseItem(
+                        name = "Phosphor Icons",
+                        copyright = "Copyright © 2020 Phosphor Icons",
+                        license = "MIT License"
+                    )
+                    LicenseItem(
+                        name = "AndroidX, Jetpack Compose & Room",
+                        copyright = "Copyright © The Android Open Source Project",
+                        license = "Apache License 2.0"
+                    )
+                    LicenseItem(
+                        name = "Kotlin Standard Library & Coroutines",
+                        copyright = "Copyright © JetBrains s.r.o.",
+                        license = "Apache License 2.0"
+                    )
+                    HorizontalDivider(thickness = 0.5.dp, color = tokens.borderHairline)
+                    DocSection(
+                        heading = "许可摘要",
+                        body = "SIL Open Font License 1.1 允许在保留原始版权声明且不单独出售字体文件本身的前提下，免费嵌入、修改及分发字体。\n\nMIT License 与 Apache License 2.0 允许在保留版权声明与许可声明的前提下，自由使用、修改及分发相关软件组件，相关组件均按“现状”提供，不附带任何担保。"
+                    )
+                }
+            }
+        }
+    }
+    Spacer(modifier = Modifier.height(6.dp))
+}
+
+@Composable
+private fun DocParagraph(text: String) {
+    val tokens = LocalUxjlTokens.current
+    Text(
+        text = text,
+        color = tokens.textPrimary,
+        fontSize = 13.5.sp,
+        lineHeight = 21.sp
+    )
+}
+
+@Composable
+private fun DocSection(heading: String, body: String) {
+    val tokens = LocalUxjlTokens.current
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Text(
+            text = heading,
+            color = tokens.textPrimary,
+            fontSize = 14.sp,
+            fontFamily = EchoUiZhFontFamily,
+            fontWeight = FontWeight.SemiBold
+        )
+        Text(
+            text = body,
+            color = tokens.textSecondary,
+            fontSize = 13.sp,
+            lineHeight = 20.5.sp
+        )
+    }
+}
+
+@Composable
+private fun LicenseItem(name: String, copyright: String, license: String) {
+    val tokens = LocalUxjlTokens.current
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            text = name,
+            color = tokens.textPrimary,
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+        Text(
+            text = copyright,
+            color = tokens.textMuted,
+            fontSize = 11.5.sp
+        )
+        Text(
+            text = license,
+            color = tokens.accent,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Medium
+        )
+    }
+}
+
+@Composable
 private fun SettingsPageIntro(text: String) {
     val tokens = LocalUxjlTokens.current
     Text(
@@ -1155,7 +1443,8 @@ private fun SettingsNavRow(
             modifier = Modifier
                 .size(32.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(iconTint.copy(alpha = 0.12f)),
+                .background(iconTint.copy(alpha = 0.11f))
+                .border(0.5.dp, iconTint.copy(alpha = 0.16f), RoundedCornerShape(10.dp)),
             contentAlignment = Alignment.Center
         ) {
             Icon(
