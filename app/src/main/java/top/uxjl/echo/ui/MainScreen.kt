@@ -2191,6 +2191,40 @@ private fun OnboardingValueRow(
 }
 
 @Composable
+private fun PermissionBanner(onGrant: () -> Unit) {
+    val tokens = LocalUxjlTokens.current
+    Surface(
+        color = tokens.bgSurface,
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(0.5.dp, tokens.borderHairline)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("需要开启通知使用权", color = tokens.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text("仅在本地记录通知与验证码，不上传任何数据", color = tokens.textMuted, fontSize = 12.sp)
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+            Surface(onClick = onGrant, color = tokens.accent, shape = CircleShape) {
+                Text(
+                    text = "去开启",
+                    color = Color.White,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
 private fun NotificationCard(
     item: NotificationEntity,
     tapToOpenApp: Boolean,
