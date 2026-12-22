@@ -29,10 +29,6 @@ object PendingIntentCache {
         }
     }
 
-    fun get(notificationId: Long): PendingIntent? {
-        return synchronized(lock) { map[notificationId] }
-    }
-
     fun hasDirectIntent(notificationId: Long): Boolean {
         synchronized(lock) {
             return map.containsKey(notificationId)

@@ -1,7 +1,6 @@
 package top.uxjl.echo.ui
 
 import android.app.Application
-import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
@@ -21,18 +20,9 @@ import top.uxjl.echo.data.RuleAction
 import top.uxjl.echo.util.AppCategory
 import top.uxjl.echo.util.NotificationMediaStore
 import top.uxjl.echo.util.PendingIntentCache
-import top.uxjl.echo.util.OnlineRuleUpdater
 import top.uxjl.echo.util.PresetRules
-import top.uxjl.echo.util.CsvExporter
-import top.uxjl.echo.util.EchoBackupManager
-import top.uxjl.echo.util.LanMirrorServer
-import top.uxjl.echo.util.LanMirrorState
-import java.util.Calendar
-import top.uxjl.echo.util.NotificationActionCache
-import top.uxjl.echo.widget.EchoWidgetProvider
-import top.uxjl.echo.util.WebhookDispatcher
 
-enum class NavView { ALL, THREADS, OTP, PICKUP, BILLS, MEDIA, FILTERED, CLIPBOARD, STARRED }
+enum class NavView { ALL, OTP, MEDIA, FILTERED, CLIPBOARD, STARRED }
 
 private data class FilterCriteria(
     val view: NavView,
@@ -48,36 +38,9 @@ data class AppNoiseStat(
     val filteredCount: Int
 )
 
-data class BillSummary(
-    val todayExpenseCents: Long = 0L,
-    val todayIncomeCents: Long = 0L,
-    val monthExpenseCents: Long = 0L,
-    val monthIncomeCents: Long = 0L
-)
-
-data class RulePrefill(
-    val name: String,
-    val packageFilter: String,
-    val pattern: String
-)
-
-data class NotificationThread(
-    val key: String,
-    val packageName: String,
-    val appName: String,
-    val title: String,
-    val category: String,
-    val latestItem: NotificationEntity,
-    val count: Int,
-    val items: List<NotificationEntity>
-)
-
 data class UiState(
     val allItems: List<NotificationEntity> = emptyList(),
     val filteredItems: List<NotificationEntity> = emptyList(),
-    val threads: List<NotificationThread> = emptyList(),
-    val billSummary: BillSummary = BillSummary(),
-    val lanMirror: LanMirrorState = LanMirrorState(),
     val mutedApps: List<MutedAppEntity> = emptyList(),
     val rules: List<FilterRuleEntity> = emptyList(),
     val noiseStats: List<AppNoiseStat> = emptyList(),
@@ -102,10 +65,6 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
             if (dao.countRules() == 0) {
                 dao.insertRules(PresetRules.defaults())
             }
-            val days = EchoFeatureConfig.current(application).retentionDays
-            if (days > 0) {
-                purgeExpiredInternal(days)
-            }
         }
     }
 
@@ -118,26 +77,19 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
         FilterCriteria(view, category, pkg, query)
     }
 
-    private val metaState = combine(EchoFeatureConfig.flags, LanMirrorServer.state) { f, lan -> f to lan }
-
     val uiState: StateFlow<UiState> = combine(
         dao.observeAll(),
         dao.observeMutedApps(),
         dao.observeRules(),
-        metaState,
+        EchoFeatureConfig.flags,
         filterCriteria
-    ) { items, mutedApps, rules, meta, criteria ->
-        val flags = meta.first
-        val lanMirror = meta.second
+    ) { items, mutedApps, rules, flags, criteria ->
         val q = criteria.query.trim().lowercase()
         val effectiveCategory = if (flags.enableAutoCategorize) criteria.selectedCategory else null
-        val rawFiltered = items.filter { item ->
+        val filtered = items.filter { item ->
             val matchView = when (criteria.view) {
                 NavView.ALL -> true
-                NavView.THREADS -> !item.isClipboard
                 NavView.OTP -> item.otpCode != null
-                NavView.PICKUP -> !item.pickupCode.isNullOrBlank()
-                NavView.BILLS -> item.billAmountCents != null
                 NavView.MEDIA -> item.imagePath != null
                 NavView.FILTERED -> item.wasFiltered
                 NavView.CLIPBOARD -> item.isClipboard
@@ -151,14 +103,8 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
                 item.title.lowercase().contains(q) ||
                 item.content.lowercase().contains(q) ||
                 item.appName.lowercase().contains(q) ||
-                (item.otpCode?.contains(q) == true) ||
-                (item.pickupCode?.lowercase()?.contains(q) == true)
+                (item.otpCode?.contains(q) == true)
             matchView && matchCategory && matchPkg && matchQuery
-        }
-        val filtered = if (criteria.view == NavView.PICKUP) {
-            rawFiltered.sortedWith(compareBy<NotificationEntity> { it.isPickedUp }.thenByDescending { it.timestamp })
-        } else {
-            rawFiltered
         }
 
         val stats = items
@@ -175,59 +121,9 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
             .sortedByDescending { it.totalCount }
             .take(10)
 
-        val threads = items
-            .filter { !it.isClipboard && !it.wasFiltered }
-            .filter { item ->
-                q.isEmpty() ||
-                    item.title.lowercase().contains(q) ||
-                    item.content.lowercase().contains(q) ||
-                    item.appName.lowercase().contains(q)
-            }
-            .groupBy { "${it.packageName}::${it.title.trim()}" }
-            .filter { (_, list) ->
-                list.size >= 2 || list.any { it.category == AppCategory.SOCIAL.code }
-            }
-            .map { (key, list) ->
-                val chrono = list.sortedBy { it.timestamp }
-                val latest = chrono.last()
-                NotificationThread(
-                    key = key,
-                    packageName = latest.packageName,
-                    appName = latest.appName,
-                    title = latest.title,
-                    category = latest.category,
-                    latestItem = latest,
-                    count = chrono.size,
-                    items = chrono
-                )
-            }
-            .sortedByDescending { it.latestItem.timestamp }
-
-        val nowCal = Calendar.getInstance()
-        val curYear = nowCal.get(Calendar.YEAR)
-        val curMonth = nowCal.get(Calendar.MONTH)
-        val curDay = nowCal.get(Calendar.DAY_OF_YEAR)
-        var tExp = 0L; var tInc = 0L; var mExp = 0L; var mInc = 0L
-        val itemCal = Calendar.getInstance()
-        for (it in items) {
-            val cents = it.billAmountCents ?: continue
-            itemCal.timeInMillis = it.timestamp
-            if (itemCal.get(Calendar.YEAR) == curYear && itemCal.get(Calendar.MONTH) == curMonth) {
-                val isInc = it.billType == "INCOME"
-                if (isInc) mInc += cents else mExp += cents
-                if (itemCal.get(Calendar.DAY_OF_YEAR) == curDay) {
-                    if (isInc) tInc += cents else tExp += cents
-                }
-            }
-        }
-        val billSummary = BillSummary(tExp, tInc, mExp, mInc)
-
         UiState(
             allItems = items,
             filteredItems = filtered,
-            threads = threads,
-            billSummary = billSummary,
-            lanMirror = lanMirror,
             mutedApps = mutedApps,
             rules = rules,
             noiseStats = stats,
@@ -275,7 +171,6 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             dao.deleteById(item.id)
             PendingIntentCache.remove(item.id)
-            NotificationActionCache.remove(item.id)
             NotificationMediaStore.deleteFile(getApplication(), item.imagePath)
         }
     }
@@ -303,8 +198,7 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
         packageFilter: String,
         pattern: String,
         action: String,
-        cooldownSec: Int,
-        activeTimeRange: String = ""
+        cooldownSec: Int
     ) {
         val cleanName = name.trim()
         if (cleanName.isEmpty()) return
@@ -318,34 +212,9 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
                     isRegex = true,
                     action = action.ifBlank { RuleAction.DISMISS_ARCHIVE },
                     cooldownSec = cooldownSec.coerceAtLeast(0),
-                    isPreset = false,
-                    activeTimeRange = activeTimeRange.trim()
+                    isPreset = false
                 )
             )
-        }
-    }
-
-    fun testWebhook(url: String, method: String, onlyOtp: Boolean, onDone: (Boolean, String) -> Unit) {
-        updateFeatureFlags {
-            it.copy(
-                webhookUrl = url.trim(),
-                webhookMethod = method,
-                webhookOnlyOtp = onlyOtp
-            )
-        }
-        viewModelScope.launch {
-            val res = WebhookDispatcher.dispatch(
-                rawUrl = url,
-                method = method,
-                appName = "Echo 回声",
-                packageName = "top.uxjl.echo",
-                title = "Webhook 测试通知",
-                content = "你的验证码是 849201，这是一条来自 Echo v1.6.0 的转发测试。",
-                otpCode = "849201",
-                category = AppCategory.TOOLS.code,
-                timestamp = System.currentTimeMillis()
-            )
-            onDone(res.ok, res.message)
         }
     }
 
@@ -375,39 +244,6 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
         return PresetRules.exportToJson(uiState.value.rules)
     }
 
-    fun syncRulesOnline(url: String, onDone: (Boolean, String) -> Unit) {
-        updateFeatureFlags { it.copy(ruleSyncUrl = url.trim()) }
-        viewModelScope.launch {
-            val res = OnlineRuleUpdater.fetchRules(url)
-            if (!res.ok) {
-                onDone(false, res.message)
-                return@launch
-            }
-            val existingByName = uiState.value.rules.associateBy { it.name }
-            var added = 0
-            var updated = 0
-            for (incoming in res.rules) {
-                val prev = existingByName[incoming.name]
-                if (prev != null) {
-                    dao.insertRule(incoming.copy(id = prev.id, isPreset = prev.isPreset))
-                    updated++
-                } else {
-                    dao.insertRule(incoming)
-                    added++
-                }
-            }
-            onDone(true, "规则同步完成：新增 $added 条，更新 $updated 条")
-        }
-    }
-
-    fun syncDictOnline(url: String, onDone: (Boolean, String) -> Unit) {
-        updateFeatureFlags { it.copy(dictSyncUrl = url.trim()) }
-        viewModelScope.launch {
-            val res = OnlineRuleUpdater.fetchAppDict(getApplication(), url)
-            onDone(res.ok, res.message)
-        }
-    }
-
     fun addClipboardNote(text: String) {
         val clean = text.trim()
         if (clean.isEmpty()) return
@@ -423,77 +259,6 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
                     category = AppCategory.TOOLS.code
                 )
             )
-        }
-    }
-
-    private suspend fun purgeExpiredInternal(days: Int): Int {
-        val cutoff = System.currentTimeMillis() - days * 86_400_000L
-        val expiredImages = dao.getExpiredImagePaths(cutoff)
-        expiredImages.forEach { path ->
-            NotificationMediaStore.deleteFile(getApplication(), path)
-        }
-        return dao.purgeOlderThan(cutoff)
-    }
-
-    fun runRetentionCleanup(days: Int, onDone: (String) -> Unit) {
-        updateFeatureFlags { it.copy(retentionDays = days) }
-        if (days <= 0) {
-            onDone("已设为永久保留")
-            return
-        }
-        viewModelScope.launch {
-            val removed = purgeExpiredInternal(days)
-            onDone("已清理 $days 天前非标星/非验证码记录：$removed 条")
-        }
-    }
-
-    fun getMediaCacheBytes(): Long {
-        return NotificationMediaStore.totalCacheBytes(getApplication())
-    }
-
-    fun clearMediaCache(onDone: (Int) -> Unit) {
-        viewModelScope.launch {
-            val count = NotificationMediaStore.clearAllCache(getApplication())
-            dao.clearAllImagePaths()
-            onDone(count)
-        }
-    }
-
-    fun exportCsvToUri(uri: Uri, onDone: (Boolean, String) -> Unit) {
-        viewModelScope.launch {
-            val res = CsvExporter.exportToUri(getApplication(), uri, uiState.value.allItems)
-            onDone(res.first, res.second)
-        }
-    }
-
-    fun togglePickedUp(item: NotificationEntity) {
-        viewModelScope.launch {
-            dao.setPickedUp(item.id, !item.isPickedUp)
-            EchoWidgetProvider.requestUpdate(getApplication())
-        }
-    }
-
-    fun exportBackupToUri(uri: Uri, onDone: (Boolean, String) -> Unit) {
-        viewModelScope.launch {
-            val s = uiState.value
-            val res = EchoBackupManager.exportBackup(getApplication(), uri, s.allItems, s.rules, s.mutedApps)
-            onDone(res.first, res.second)
-        }
-    }
-
-    fun importBackupFromUri(uri: Uri, onDone: (Boolean, String) -> Unit) {
-        viewModelScope.launch {
-            val res = EchoBackupManager.importBackup(getApplication(), uri, dao, uiState.value.rules)
-            EchoWidgetProvider.requestUpdate(getApplication())
-            onDone(res.first, res.second)
-        }
-    }
-
-    fun toggleLanMirror() {
-        if (LanMirrorServer.state.value.running) {
-            LanMirrorServer.stop()
-        } else {
-            LanMirrorServer.start(getApplication())
         }
     }
 }

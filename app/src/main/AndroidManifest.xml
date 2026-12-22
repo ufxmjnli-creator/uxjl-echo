@@ -2,19 +2,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
-    <!-- Strictly used only when user manually enables & triggers one-way HTTPS rule/dict sync -->
-    <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Optional: used only when user creates Priority Alert or Privacy Mask rules -->
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.VIBRATE" />
 
     <application
         android:name=".EchoApp"
         android:allowBackup="false"
-        android:usesCleartextTraffic="false"
-        android:icon="@mipmap/ic_launcher"
+        android:icon="@drawable/ic_launcher_foreground"
         android:label="Echo"
-        android:roundIcon="@mipmap/ic_launcher_round"
+        android:roundIcon="@drawable/ic_launcher_foreground"
         android:supportsRtl="true"
         android:theme="@style/Theme.Echo">
 
@@ -38,29 +32,5 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
-
-        <service
-            android:name=".service.EchoTileService"
-            android:exported="true"
-            android:icon="@drawable/ic_qs_echo"
-            android:label="Echo 降噪"
-            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
-            <intent-filter>
-                <action android:name="android.service.quicksettings.action.QS_TILE" />
-            </intent-filter>
-        </service>
-
-        <receiver
-            android:name=".widget.EchoWidgetProvider"
-            android:exported="true"
-            android:label="Echo 验证码与近期通知">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="top.uxjl.echo.widget.ACTION_COPY_CODE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/echo_widget_info" />
-        </receiver>
     </application>
 </manifest>

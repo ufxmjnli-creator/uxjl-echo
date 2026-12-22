@@ -72,7 +72,6 @@ object PresetRules {
                     put("isRegex", r.isRegex)
                     put("action", r.action)
                     put("cooldownSec", r.cooldownSec)
-                    if (r.activeTimeRange.isNotBlank()) put("activeTimeRange", r.activeTimeRange)
                 }
             )
         }
@@ -103,8 +102,7 @@ object PresetRules {
                     isRegex = obj.optBoolean("isRegex", true),
                     action = obj.optString("action", RuleAction.DISMISS_ARCHIVE),
                     cooldownSec = obj.optInt("cooldownSec", 0).coerceAtLeast(0),
-                    isPreset = false,
-                    activeTimeRange = obj.optString("activeTimeRange", "").trim()
+                    isPreset = false
                 )
             )
         }
