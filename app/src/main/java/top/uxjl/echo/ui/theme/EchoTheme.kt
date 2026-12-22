@@ -2,6 +2,9 @@ package top.uxjl.echo.ui.theme
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
+import androidx.compose.foundation.text.selection.TextSelectionColors
+import androidx.compose.runtime.remember
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -265,7 +268,18 @@ fun EchoTheme(
         )
     }
 
-    CompositionLocalProvider(LocalUxjlTokens provides tokens) {
+    val roseSelectionColors = remember(darkTheme) {
+        val rose = if (darkTheme) Color(0xFFFB7185) else Color(0xFFE11D48)
+        TextSelectionColors(
+            handleColor = rose,
+            backgroundColor = rose.copy(alpha = if (darkTheme) 0.24f else 0.14f)
+        )
+    }
+
+    CompositionLocalProvider(
+        LocalUxjlTokens provides tokens,
+        LocalTextSelectionColors provides roseSelectionColors
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = EchoTypography,

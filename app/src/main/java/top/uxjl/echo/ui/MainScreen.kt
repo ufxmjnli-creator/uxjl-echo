@@ -3,6 +3,13 @@ package top.uxjl.echo.ui
 import androidx.annotation.DrawableRes
 import androidx.compose.ui.res.painterResource
 import android.net.Uri
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import android.provider.MediaStore
+import android.content.ContentValues
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -186,6 +193,7 @@ fun MainScreen(
     var showSettingsPane by remember { mutableStateOf(false) }
     var rulePrefill by remember { mutableStateOf<RulePrefill?>(null) }
     var browseWithoutPermission by remember { mutableStateOf(false) }
+    val echoToast = remember { EchoToastState() }
 
     val handleJump: (NotificationEntity) -> Unit = { item ->
         if (!state.flags.enableDirectJump) {
@@ -193,17 +201,23 @@ fun MainScreen(
             if (launchIntent != null) {
                 launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 context.startActivity(launchIntent)
+            } else if (item.imagePath != null) {
+                previewImagePath = item.imagePath
             } else {
-                Toast.makeText(context, "无法打开 ${item.appName}", Toast.LENGTH_SHORT).show()
+                echoToast.show("此系统通知无法直接跳转", EchoToastKind.WARNING)
             }
         } else {
             when (PendingIntentCache.launch(context, item.id, item.packageName)) {
                 JumpOutcome.DIRECT_THREAD -> Unit
                 JumpOutcome.APP_FALLBACK -> {
-                    Toast.makeText(context, "直达会话已过期，已为你打开原应用", Toast.LENGTH_SHORT).show()
+                    echoToast.show("原会话已过期，已为你打开 ${item.appName}", EchoToastKind.INFO)
                 }
                 JumpOutcome.FAILED -> {
-                    Toast.makeText(context, "无法打开 ${item.appName}", Toast.LENGTH_SHORT).show()
+                    if (item.imagePath != null) {
+                        previewImagePath = item.imagePath
+                    } else {
+                        echoToast.show("此系统通知无法直接跳转", EchoToastKind.WARNING)
+                    }
                 }
             }
         }
@@ -214,14 +228,16 @@ fun MainScreen(
     }
     val selectedThread = activeThreadKey?.let { key -> state.threads.firstOrNull { it.key == key } }
 
-    BackHandler(enabled = previewImagePath != null || activeDetailItem != null || activeThreadKey != null) {
+    BackHandler(enabled = previewImagePath != null || activeDetailItem != null || activeThreadKey != null || showRulesSheet) {
         when {
             previewImagePath != null -> previewImagePath = null
             activeDetailItem != null -> activeDetailItem = null
             activeThreadKey != null -> activeThreadKey = null
+            showRulesSheet -> showRulesSheet = false
         }
     }
 
+    CompositionLocalProvider(LocalEchoToast provides echoToast) {
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
@@ -268,6 +284,8 @@ fun MainScreen(
                         allowWholeScroll = allowWholeSidebarScroll,
                         onSelectAppKey = { appKey ->
                             showSettingsPane = false
+                            activeDetailItem = null
+                            activeThreadKey = null
                             selectedAppPkg = appKey
                             if (appKey != null && state.view == NavView.CLIPBOARD) {
                                 viewModel.selectView(NavView.ALL)
@@ -275,7 +293,7 @@ fun MainScreen(
                         },
                         onGrantPermission = { openNotificationListenerSettings(context) },
                         viewModel = viewModel,
-                        onOpenRulesSheet = { showSettingsPane = !showSettingsPane },
+                        onOpenRulesSheet = { activeDetailItem = null; activeThreadKey = null; showSettingsPane = !showSettingsPane },
                         modifier = leftMod
                     )
 
@@ -316,6 +334,74 @@ fun MainScreen(
                                 onBack = { showSettingsPane = false }
                             )
                         }
+                    } else if (!isTabletLandscape3Pane && syncedDetail != null) {
+                        val detail = syncedDetail
+                        val rightMod = if (isFoldablePortrait) Modifier.weight(0.50f).fillMaxHeight() else Modifier.weight(1f).fillMaxHeight()
+                        val isMuted = state.mutedApps.any { it.packageName == detail.packageName }
+                        val dThreadKey = "${detail.packageName}::${detail.title.trim()}"
+                        val dThreadCount = state.threads.firstOrNull { it.key == dThreadKey }?.count ?: 0
+                        InlineDrilldownPane(
+                            title = "通知详情",
+                            onBack = { activeDetailItem = null },
+                            modifier = rightMod
+                        ) {
+                            NotificationDetailSheet(
+                                item = detail,
+                                isMuted = isMuted,
+                                threadCount = dThreadCount,
+                                onOpenThread = {
+                                    activeDetailItem = null
+                                    activeThreadKey = dThreadKey
+                                },
+                                onCreateRuleFromItem = {
+                                    rulePrefill = RulePrefill(
+                                        name = "处理 ${detail.appName} 类似通知",
+                                        packageFilter = detail.packageName,
+                                        pattern = detail.title.take(18)
+                                    )
+                                    activeDetailItem = null
+                                    showSettingsPane = true
+                                },
+                                onDismiss = { activeDetailItem = null },
+                                onDirectJump = { handleJump(detail) },
+                                onOpenImage = { path -> previewImagePath = path },
+                                onToggleMute = {
+                                    if (isMuted) {
+                                        viewModel.unmuteApp(detail.packageName)
+                                        echoToast.show("已恢复记录 ${detail.appName}", EchoToastKind.SUCCESS)
+                                    } else {
+                                        viewModel.muteApp(detail.packageName, detail.appName)
+                                        echoToast.show("已屏蔽 ${detail.appName} 的后续通知", EchoToastKind.WARNING)
+                                    }
+                                },
+                                onToggleStar = {
+                                    viewModel.toggleStar(detail)
+                                    activeDetailItem = detail.copy(isStarred = !detail.isStarred)
+                                },
+                                onTogglePickedUp = {
+                                    viewModel.togglePickedUp(detail)
+                                    activeDetailItem = detail.copy(isPickedUp = !detail.isPickedUp)
+                                },
+                                onDelete = {
+                                    viewModel.deleteItem(detail)
+                                    activeDetailItem = null
+                                    echoToast.show("已删除该条通知", EchoToastKind.INFO)
+                                }
+                            )
+                        }
+                    } else if (selectedThread != null) {
+                        val rightMod = if (isFoldablePortrait) Modifier.weight(0.50f).fillMaxHeight() else Modifier.weight(1f).fillMaxHeight()
+                        InlineDrilldownPane(
+                            title = selectedThread.title,
+                            onBack = { activeThreadKey = null },
+                            modifier = rightMod
+                        ) {
+                            ThreadConversationSheet(
+                                thread = selectedThread,
+                                onDirectJump = { handleJump(selectedThread.latestItem) },
+                                onOpenImage = { path -> previewImagePath = path }
+                            )
+                        }
                     } else {
                         val feedMod = when {
                             isFoldablePortrait -> Modifier.weight(0.50f).fillMaxHeight()
@@ -333,10 +419,10 @@ fun MainScreen(
                             onToggleMuteApp = { pkg, appName, currentlyMuted ->
                                 if (currentlyMuted) {
                                     viewModel.unmuteApp(pkg)
-                                    Toast.makeText(context, "已恢复记录 $appName", Toast.LENGTH_SHORT).show()
+                                    echoToast.show("已恢复记录 $appName")
                                 } else {
                                     viewModel.muteApp(pkg, appName)
-                                    Toast.makeText(context, "已屏蔽 $appName 的后续通知", Toast.LENGTH_SHORT).show()
+                                    echoToast.show("已屏蔽 $appName 的后续通知")
                                 }
                             },
                             modifier = feedMod
@@ -388,10 +474,10 @@ fun MainScreen(
                                             onToggleMute = {
                                                 if (isMuted) {
                                                     viewModel.unmuteApp(paneDetail.packageName)
-                                                    Toast.makeText(context, "已恢复记录 ${paneDetail.appName}", Toast.LENGTH_SHORT).show()
+                                                    echoToast.show("已恢复记录 ${paneDetail.appName}")
                                                 } else {
                                                     viewModel.muteApp(paneDetail.packageName, paneDetail.appName)
-                                                    Toast.makeText(context, "已屏蔽 ${paneDetail.appName} 的后续通知", Toast.LENGTH_SHORT).show()
+                                                    echoToast.show("已屏蔽 ${paneDetail.appName} 的后续通知")
                                                 }
                                             },
                                             onToggleStar = { viewModel.toggleStar(paneDetail) },
@@ -414,30 +500,124 @@ fun MainScreen(
                 }
             }
             else -> {
-                FeedPane(
-                    state = state,
-                    showCompactStrip = true,
-                    isParallelMode = false,
-                    selectedItemId = null,
-                    selectedThreadKey = null,
-                    hasListenerPermission = hasListenerPermission,
-                    viewModel = viewModel,
-                    onOpenDetail = { activeDetailItem = it },
-                    onOpenThread = { activeThreadKey = it.key },
-                    onDirectJump = handleJump,
-                    onOpenImage = { previewImagePath = it },
-                    onOpenMutedSheet = { showMutedSheet = true },
-                    onOpenRulesSheet = { showRulesSheet = true },
-                    modifier = Modifier.fillMaxSize()
-                )
+                when {
+                    showRulesSheet -> {
+                        RulesCenterSheet(
+                            state = state,
+                            onUpdateFlags = viewModel::updateFeatureFlags,
+                            onToggleRule = viewModel::toggleRule,
+                            onAddRule = viewModel::addCustomRule,
+                            onDeleteRule = viewModel::deleteRule,
+                            onExportJson = viewModel::exportRulesJson,
+                            onImportJson = viewModel::importRulesFromJson,
+                            onSyncRulesOnline = viewModel::syncRulesOnline,
+                            onSyncDictOnline = viewModel::syncDictOnline,
+                            onTestWebhook = viewModel::testWebhook,
+                            onRunRetentionCleanup = viewModel::runRetentionCleanup,
+                            onGetMediaCacheBytes = viewModel::getMediaCacheBytes,
+                            onClearMediaCache = viewModel::clearMediaCache,
+                            onExportCsv = viewModel::exportCsvToUri,
+                            onExportBackup = viewModel::exportBackupToUri,
+                            onImportBackup = viewModel::importBackupFromUri,
+                            onToggleLanMirror = viewModel::toggleLanMirror,
+                            prefillRule = rulePrefill,
+                            onClearPrefill = { rulePrefill = null },
+                            embedded = true,
+                            onBack = { showRulesSheet = false }
+                        )
+                    }
+                    syncedDetail != null -> {
+                        val detail = syncedDetail
+                        val isMuted = state.mutedApps.any { it.packageName == detail.packageName }
+                        val dThreadKey = "${detail.packageName}::${detail.title.trim()}"
+                        val dThreadCount = state.threads.firstOrNull { it.key == dThreadKey }?.count ?: 0
+                        InlineDrilldownPane(
+                            title = "通知详情",
+                            onBack = { activeDetailItem = null },
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            NotificationDetailSheet(
+                                item = detail,
+                                isMuted = isMuted,
+                                threadCount = dThreadCount,
+                                onOpenThread = {
+                                    activeDetailItem = null
+                                    activeThreadKey = dThreadKey
+                                },
+                                onCreateRuleFromItem = {
+                                    rulePrefill = RulePrefill(
+                                        name = "处理 ${detail.appName} 类似通知",
+                                        packageFilter = detail.packageName,
+                                        pattern = detail.title.take(18)
+                                    )
+                                    activeDetailItem = null
+                                    showRulesSheet = true
+                                },
+                                onDismiss = { activeDetailItem = null },
+                                onDirectJump = { handleJump(detail) },
+                                onOpenImage = { path -> previewImagePath = path },
+                                onToggleMute = {
+                                    if (isMuted) {
+                                        viewModel.unmuteApp(detail.packageName)
+                                        echoToast.show("已恢复记录 ${detail.appName}", EchoToastKind.SUCCESS)
+                                    } else {
+                                        viewModel.muteApp(detail.packageName, detail.appName)
+                                        echoToast.show("已屏蔽 ${detail.appName} 的后续通知", EchoToastKind.WARNING)
+                                    }
+                                },
+                                onToggleStar = {
+                                    viewModel.toggleStar(detail)
+                                    activeDetailItem = detail.copy(isStarred = !detail.isStarred)
+                                },
+                                onTogglePickedUp = {
+                                    viewModel.togglePickedUp(detail)
+                                    activeDetailItem = detail.copy(isPickedUp = !detail.isPickedUp)
+                                },
+                                onDelete = {
+                                    viewModel.deleteItem(detail)
+                                    activeDetailItem = null
+                                    echoToast.show("已删除该条通知", EchoToastKind.INFO)
+                                }
+                            )
+                        }
+                    }
+                    selectedThread != null -> {
+                        InlineDrilldownPane(
+                            title = selectedThread.title,
+                            onBack = { activeThreadKey = null },
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            ThreadConversationSheet(
+                                thread = selectedThread,
+                                onDirectJump = { handleJump(selectedThread.latestItem) },
+                                onOpenImage = { path -> previewImagePath = path }
+                            )
+                        }
+                    }
+                    else -> {
+                        FeedPane(
+                            state = state,
+                            showCompactStrip = true,
+                            isParallelMode = false,
+                            selectedItemId = null,
+                            selectedThreadKey = null,
+                            hasListenerPermission = hasListenerPermission,
+                            viewModel = viewModel,
+                            onOpenDetail = { activeDetailItem = it },
+                            onOpenThread = { activeThreadKey = it.key },
+                            onDirectJump = handleJump,
+                            onOpenImage = { previewImagePath = it },
+                            onOpenMutedSheet = { showMutedSheet = true },
+                            onOpenRulesSheet = { showRulesSheet = true },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                }
             }
         }
 
         // Adaptive 3-button navigation protection strip:
-        // Gesture pill (tappableElement.bottom == 0dp) stays 100% transparent;
-        // 3-button nav (tappableElement.bottom > 0dp) gets a unified-canvas translucent backdrop so icons stay crisp.
         val tappableBottom = WindowInsets.tappableElement.asPaddingValues().calculateBottomPadding()
-        // Only apply subtle backing for real 3-button nav bars (>= 36dp), never over gesture pills in landscape/foldables.
         if (tappableBottom >= 36.dp) {
             Box(
                 modifier = Modifier
@@ -447,87 +627,11 @@ fun MainScreen(
                     .background(tokens.bgCanvas.copy(alpha = 0.88f))
             )
         }
-    }
 
-    if (syncedDetail != null) {
-        val detail = syncedDetail
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        val isMuted = state.mutedApps.any { it.packageName == detail.packageName }
-        ModalBottomSheet(
-            onDismissRequest = { activeDetailItem = null },
-            sheetState = sheetState,
-            containerColor = tokens.bgSurfaceSolid,
-            contentColor = tokens.textPrimary,
-            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-        ) {
-            val detailThreadKey = "${detail.packageName}::${detail.title.trim()}"
-            val detailThreadCount = state.threads.firstOrNull { it.key == detailThreadKey }?.count ?: 0
-            NotificationDetailSheet(
-                item = detail,
-                isMuted = isMuted,
-                threadCount = detailThreadCount,
-                onOpenThread = {
-                    activeDetailItem = null
-                    activeThreadKey = detailThreadKey
-                },
-                onCreateRuleFromItem = {
-                    rulePrefill = RulePrefill(
-                        name = "处理 ${detail.appName} 类似通知",
-                        packageFilter = detail.packageName,
-                        pattern = detail.title.take(18)
-                    )
-                    activeDetailItem = null
-                    showRulesSheet = true
-                },
-                onDismiss = { activeDetailItem = null },
-                onDirectJump = {
-                    handleJump(detail)
-                    activeDetailItem = null
-                },
-                onOpenImage = { path -> previewImagePath = path },
-                onToggleMute = {
-                    if (isMuted) {
-                        viewModel.unmuteApp(detail.packageName)
-                        Toast.makeText(context, "已恢复记录 ${detail.appName}", Toast.LENGTH_SHORT).show()
-                    } else {
-                        viewModel.muteApp(detail.packageName, detail.appName)
-                        Toast.makeText(context, "已屏蔽 ${detail.appName} 的后续通知", Toast.LENGTH_SHORT).show()
-                    }
-                },
-                onToggleStar = {
-                    viewModel.toggleStar(detail)
-                    activeDetailItem = detail.copy(isStarred = !detail.isStarred)
-                },
-                onTogglePickedUp = {
-                    viewModel.togglePickedUp(detail)
-                    activeDetailItem = detail.copy(isPickedUp = !detail.isPickedUp)
-                },
-                onDelete = {
-                    viewModel.deleteItem(detail)
-                    activeDetailItem = null
-                }
-            )
-        }
-    }
-
-    if (selectedThread != null) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
-            onDismissRequest = { activeThreadKey = null },
-            sheetState = sheetState,
-            containerColor = tokens.bgSurfaceSolid,
-            contentColor = tokens.textPrimary,
-            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-        ) {
-            ThreadConversationSheet(
-                thread = selectedThread,
-                onDirectJump = {
-                    handleJump(selectedThread.latestItem)
-                    activeThreadKey = null
-                },
-                onOpenImage = { path -> previewImagePath = path }
-            )
-        }
+        EchoToastHost(
+            state = echoToast,
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
     }
 
     if (showMutedSheet) {
@@ -548,46 +652,73 @@ fun MainScreen(
         }
     }
 
-    if (showRulesSheet) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
-            onDismissRequest = { showRulesSheet = false },
-            sheetState = sheetState,
-            containerColor = tokens.bgSurfaceSolid,
-            contentColor = tokens.textPrimary,
-            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-        ) {
-            RulesCenterSheet(
-                state = state,
-                onUpdateFlags = viewModel::updateFeatureFlags,
-                onToggleRule = viewModel::toggleRule,
-                onAddRule = viewModel::addCustomRule,
-                onDeleteRule = viewModel::deleteRule,
-                onExportJson = viewModel::exportRulesJson,
-                onImportJson = viewModel::importRulesFromJson,
-                onSyncRulesOnline = viewModel::syncRulesOnline,
-                onSyncDictOnline = viewModel::syncDictOnline,
-                onTestWebhook = viewModel::testWebhook,
-                onRunRetentionCleanup = viewModel::runRetentionCleanup,
-                onGetMediaCacheBytes = viewModel::getMediaCacheBytes,
-                onClearMediaCache = viewModel::clearMediaCache,
-                onExportCsv = viewModel::exportCsvToUri,
-                onExportBackup = viewModel::exportBackupToUri,
-                onImportBackup = viewModel::importBackupFromUri,
-                onToggleLanMirror = viewModel::toggleLanMirror,
-                prefillRule = rulePrefill,
-                onClearPrefill = { rulePrefill = null },
-                onBack = { showRulesSheet = false }
-            )
-        }
-    }
-
     val imgPath = previewImagePath
     if (imgPath != null) {
         FullscreenImageDialog(
             relativePath = imgPath,
             onDismiss = { previewImagePath = null }
         )
+    }
+    }
+}
+
+@Composable
+private fun InlineDrilldownPane(
+    title: String,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val tokens = LocalUxjlTokens.current
+    Column(
+        modifier = modifier
+            .padding(top = 10.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Surface(
+                onClick = onBack,
+                color = tokens.bgSurface,
+                shape = CircleShape,
+                border = BorderStroke(0.75.dp, tokens.borderHairline)
+            ) {
+                Box(
+                    modifier = Modifier.size(34.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = EchoIcons.ArrowLeft,
+                        contentDescription = "返回",
+                        tint = tokens.textPrimary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+            Text(
+                text = title,
+                color = tokens.textPrimary,
+                fontSize = 18.sp,
+                fontFamily = EchoUiZhFontFamily,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+        ) {
+            SelectionContainer {
+                content()
+            }
+        }
     }
 }
 
@@ -597,15 +728,18 @@ private fun FullscreenImageDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val echoToast = LocalEchoToast.current
+    val scope = rememberCoroutineScope()
     val bitmap by produceState<ImageBitmap?>(initialValue = null, relativePath) {
         value = withContext(Dispatchers.IO) {
             val file = NotificationMediaStore.resolveFile(context, relativePath) ?: return@withContext null
-            NotificationMediaStore.decodeSampledBitmap(file, maxEdge = 1600)?.asImageBitmap()
+            NotificationMediaStore.decodeSampledBitmap(file, maxEdge = 1800)?.asImageBitmap()
         }
     }
 
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
+    var dragDismissY by remember { mutableFloatStateOf(0f) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -614,12 +748,29 @@ private fun FullscreenImageDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.94f))
+                .background(Color.Black.copy(alpha = (1f - (kotlin.math.abs(dragDismissY) / 900f)).coerceIn(0.45f, 1f)))
                 .pointerInput(Unit) {
                     detectTransformGestures { _, pan, zoom, _ ->
                         val nextScale = (scale * zoom).coerceIn(1f, 4f)
                         scale = nextScale
                         offset = if (nextScale > 1f) offset + pan else Offset.Zero
+                    }
+                }
+                .pointerInput(scale) {
+                    if (scale <= 1.02f) {
+                        detectVerticalDragGestures(
+                            onDragEnd = {
+                                if (kotlin.math.abs(dragDismissY) > 160f) {
+                                    onDismiss()
+                                } else {
+                                    dragDismissY = 0f
+                                }
+                            },
+                            onDragCancel = { dragDismissY = 0f },
+                            onVerticalDrag = { _, dragAmount ->
+                                dragDismissY += dragAmount
+                            }
+                        )
                     }
                 }
         ) {
@@ -630,40 +781,87 @@ private fun FullscreenImageDialog(
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(16.dp)
+                        .padding(horizontal = 8.dp, vertical = 24.dp)
                         .graphicsLayer(
                             scaleX = scale,
                             scaleY = scale,
                             translationX = offset.x,
-                            translationY = offset.y
+                            translationY = offset.y + dragDismissY
                         )
                 )
             } else {
                 Text(
                     text = "图片加载中…",
-                    color = Color.White.copy(alpha = 0.7f),
+                    color = Color.White.copy(alpha = 0.72f),
                     fontSize = 14.sp,
                     modifier = Modifier.align(Alignment.Center)
                 )
             }
 
-            Surface(
-                onClick = onDismiss,
-                color = Color.White.copy(alpha = 0.16f),
-                shape = CircleShape,
+            Row(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .statusBarsPadding()
-                    .padding(16.dp)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = EchoIcons.Close,
-                    contentDescription = "关闭预览",
-                    tint = Color.White,
-                    modifier = Modifier
-                        .padding(10.dp)
-                        .size(20.dp)
-                )
+                Surface(
+                    onClick = {
+                        scope.launch {
+                            val ok = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    val srcFile = NotificationMediaStore.resolveFile(context, relativePath) ?: return@runCatching false
+                                    val values = ContentValues().apply {
+                                        put(MediaStore.Images.Media.DISPLAY_NAME, "Echo_${System.currentTimeMillis()}.jpg")
+                                        put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                            put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Echo")
+                                        }
+                                    }
+                                    val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return@runCatching false
+                                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                                        srcFile.inputStream().use { inp -> inp.copyTo(out) }
+                                    }
+                                    true
+                                }.getOrDefault(false)
+                            }
+                            if (ok) {
+                                echoToast.show("已保存到相册", EchoToastKind.SUCCESS)
+                            } else {
+                                echoToast.show("保存失败", EchoToastKind.WARNING)
+                            }
+                        }
+                    },
+                    color = Color.White.copy(alpha = 0.16f),
+                    shape = CircleShape
+                ) {
+                    Text(
+                        text = "保存",
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontFamily = EchoUiZhFontFamily,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                    )
+                }
+                Surface(
+                    onClick = onDismiss,
+                    color = Color.White.copy(alpha = 0.16f),
+                    shape = CircleShape
+                ) {
+                    Box(
+                        modifier = Modifier.size(36.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = EchoIcons.Close,
+                            contentDescription = "关闭预览",
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
             }
         }
     }
@@ -795,6 +993,7 @@ private fun NotificationDetailSheet(
 ) {
     val tokens = LocalUxjlTokens.current
     val context = LocalContext.current
+    val echoToast = LocalEchoToast.current
     val haptic = LocalHapticFeedback.current
     var copiedFull by remember(item.id) { mutableStateOf(false) }
     val hasDirect = remember(item.id) { PendingIntentCache.hasDirectIntent(item.id) }
@@ -1010,10 +1209,10 @@ private fun NotificationDetailSheet(
                             if (replyDraft.isNotBlank()) {
                                 val ok = NotificationActionCache.sendReply(context, replyAction, replyDraft)
                                 if (ok) {
-                                    Toast.makeText(context, "快捷回复已发送", Toast.LENGTH_SHORT).show()
+                                    echoToast.show("快捷回复已发送")
                                     replyDraft = ""
                                 } else {
-                                    Toast.makeText(context, "快捷回复通道已过期，请直接打开原对话", Toast.LENGTH_SHORT).show()
+                                    echoToast.show("快捷回复通道已过期，请直接打开原对话")
                                 }
                             }
                         },
@@ -1771,6 +1970,7 @@ private fun PermissionOnboardingScreen(
 ) {
     val tokens = LocalUxjlTokens.current
     val context = LocalContext.current
+    var attemptedGrant by remember { mutableStateOf(false) }
     var showRestrictedTip by remember { mutableStateOf(false) }
 
     Box(
@@ -1782,15 +1982,15 @@ private fun PermissionOnboardingScreen(
         Column(
             modifier = Modifier
                 .align(Alignment.Center)
-                .widthIn(max = 420.dp)
+                .widthIn(max = 400.dp)
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 border = arcGlassBorder(tokens),
-                shadowElevation = if (!tokens.isDark) 6.dp else 0.dp,
-                modifier = Modifier.size(72.dp)
+                shadowElevation = if (!tokens.isDark) 4.dp else 0.dp,
+                modifier = Modifier.size(68.dp)
             ) {
                 Image(
                     painter = painterResource(id = top.uxjl.echo.R.drawable.ic_launcher_art),
@@ -1800,7 +2000,7 @@ private fun PermissionOnboardingScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(18.dp))
 
             Text(
                 text = buildAnnotatedString {
@@ -1817,68 +2017,60 @@ private fun PermissionOnboardingScreen(
                 textAlign = TextAlign.Center
             )
 
-            Spacer(modifier = Modifier.height(6.dp))
-
-            Text(
-                text = "极简本地通知归档与主动降噪工具",
-                color = tokens.textMuted,
-                fontSize = 14.sp,
-                fontFamily = EchoUiZhFontFamily,
-                textAlign = TextAlign.Center
-            )
-
             Spacer(modifier = Modifier.height(34.dp))
 
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(22.dp)
+                verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
                 OnboardingValueRow(
                     iconRes = top.uxjl.echo.R.drawable.ic_ph_inbox,
                     tint = Color(0xFF2563EB),
-                    title = "自动归档，不再错过",
-                    subtitle = "静默留存各应用通知与会话脉络，重要消息随时回溯"
+                    title = "自动归档通知",
+                    subtitle = "静默保存各应用通知与会话，随时回看。"
                 )
                 OnboardingValueRow(
                     iconRes = top.uxjl.echo.R.drawable.ic_ph_key,
-                    tint = Color(0xFF10B981),
-                    title = "智能提取验证码与取件码",
-                    subtitle = "自动识别验证码、快递取件码与账单，一键复制省心省力"
+                    tint = Color(0xFF059669),
+                    title = "提取关键信息",
+                    subtitle = "自动识别验证码、取件码与账单，轻点即可复制。"
                 )
                 OnboardingValueRow(
                     iconRes = top.uxjl.echo.R.drawable.ic_ph_shield_off,
-                    tint = Color(0xFFF59E0B),
-                    title = "主动拦截与本地隐私",
-                    subtitle = "按规则屏蔽垃圾推送，所有数据仅存于本机、零联网上传"
+                    tint = Color(0xFFD97706),
+                    title = "数据留在本地",
+                    subtitle = "按规则过滤干扰推送，所有内容仅存于本机。"
                 )
             }
 
-            Spacer(modifier = Modifier.height(38.dp))
+            Spacer(modifier = Modifier.height(40.dp))
 
             Surface(
-                onClick = onGrantPermission,
-                color = tokens.textPrimary,
-                shape = CircleShape,
-                shadowElevation = if (!tokens.isDark) 3.dp else 0.dp,
+                onClick = {
+                    attemptedGrant = true
+                    onGrantPermission()
+                },
+                color = tokens.accent,
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
                     text = "开启通知使用权",
-                    color = tokens.bgCanvas,
+                    color = Color.White,
                     fontSize = 15.5.sp,
                     fontFamily = EchoUiZhFontFamily,
                     fontWeight = FontWeight.SemiBold,
                     textAlign = TextAlign.Center,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 15.dp)
+                        .padding(vertical = 14.dp)
                 )
             }
 
             Spacer(modifier = Modifier.height(10.dp))
 
             Text(
-                text = "暂不开启，先逛逛",
+                text = "稍后设置",
                 color = tokens.textSecondary,
                 fontSize = 14.sp,
                 fontFamily = EchoUiZhFontFamily,
@@ -1889,58 +2081,59 @@ private fun PermissionOnboardingScreen(
                     .padding(horizontal = 18.dp, vertical = 9.dp)
             )
 
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Text(
-                text = if (showRestrictedTip) "收起受限设置说明" else "开关呈灰色无法开启？",
-                color = tokens.textMuted,
-                fontSize = 12.sp,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable { showRestrictedTip = !showRestrictedTip }
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
-            )
-
-            AnimatedVisibility(
-                visible = showRestrictedTip,
-                enter = expandVertically(tween(220, easing = FastOutSlowInEasing)) + fadeIn(tween(180)),
-                exit = shrinkVertically(tween(180, easing = FastOutSlowInEasing)) + fadeOut(tween(140))
-            ) {
-                Surface(
-                    color = tokens.bgSurface,
-                    shape = RoundedCornerShape(16.dp),
-                    border = arcGlassBorder(tokens),
+            if (attemptedGrant) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = if (showRestrictedTip) "收起受限设置说明" else "开关呈灰色无法开启？",
+                    color = tokens.textMuted,
+                    fontSize = 12.sp,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 10.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { showRestrictedTip = !showRestrictedTip }
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+
+                AnimatedVisibility(
+                    visible = showRestrictedTip,
+                    enter = expandVertically(tween(220, easing = FastOutSlowInEasing)) + fadeIn(tween(180)),
+                    exit = shrinkVertically(tween(180, easing = FastOutSlowInEasing)) + fadeOut(tween(140))
                 ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    Surface(
+                        color = tokens.bgSurface,
+                        shape = RoundedCornerShape(16.dp),
+                        border = arcGlassBorder(tokens),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 10.dp)
                     ) {
-                        Text(
-                            text = "Android 13 及以上系统对侧载应用默认开启「受限设置」保护：进入 Echo 应用详情 → 点击右上角「⋮」→ 选择「允许受限设置」，验证密码后再返回开启即可。",
-                            color = tokens.textSecondary,
-                            fontSize = 12.5.sp,
-                            lineHeight = 19.sp
-                        )
-                        Text(
-                            text = "前往 Echo 应用详情 →",
-                            color = tokens.accent,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable {
-                                    context.startActivity(
-                                        Intent(
-                                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                            Uri.fromParts("package", context.packageName, null)
-                                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    )
-                                }
-                                .padding(vertical = 2.dp)
-                        )
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "Android 13 及以上系统会限制侧载应用开启敏感权限。前往 Echo 应用详情，轻点右上角菜单并选择「允许受限设置」，验证后即可开启。",
+                                color = tokens.textSecondary,
+                                fontSize = 12.5.sp,
+                                lineHeight = 19.sp
+                            )
+                            Text(
+                                text = "前往 Echo 应用详情",
+                                color = tokens.accent,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        context.startActivity(
+                                            Intent(
+                                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                                Uri.fromParts("package", context.packageName, null)
+                                            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        )
+                                    }
+                                    .padding(vertical = 2.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -1956,22 +2149,29 @@ private fun OnboardingValueRow(
     subtitle: String
 ) {
     val tokens = LocalUxjlTokens.current
+    val badgeShape = RoundedCornerShape(11.dp)
     Row(
         modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(16.dp)
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Icon(
-            painter = painterResource(id = iconRes),
-            contentDescription = null,
-            tint = tint,
+        Box(
             modifier = Modifier
-                .padding(top = 2.dp)
-                .size(26.dp)
-        )
+                .size(36.dp)
+                .background(tint.copy(alpha = 0.11f), badgeShape)
+                .border(0.5.dp, tint.copy(alpha = 0.18f), badgeShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                painter = painterResource(id = iconRes),
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(20.dp)
+            )
+        }
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(3.dp)
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Text(
                 text = title,
@@ -1984,47 +2184,12 @@ private fun OnboardingValueRow(
                 text = subtitle,
                 color = tokens.textSecondary,
                 fontSize = 13.sp,
-                fontFamily = EchoUiZhFontFamily,
-                lineHeight = 18.5.sp
+                lineHeight = 18.sp
             )
         }
     }
 }
 
-@Composable
-private fun PermissionBanner(onGrant: () -> Unit) {
-    val tokens = LocalUxjlTokens.current
-    Surface(
-        color = tokens.bgSurface,
-        shape = RoundedCornerShape(18.dp),
-        border = BorderStroke(0.5.dp, tokens.borderHairline)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("需要开启通知使用权", color = tokens.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                Text("仅在本地记录通知与验证码，不上传任何数据", color = tokens.textMuted, fontSize = 12.sp)
-            }
-            Spacer(modifier = Modifier.width(10.dp))
-            Surface(onClick = onGrant, color = tokens.accent, shape = CircleShape) {
-                Text(
-                    text = "去开启",
-                    color = Color.White,
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
-                )
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun NotificationCard(
     item: NotificationEntity,
@@ -2040,6 +2205,7 @@ private fun NotificationCard(
 ) {
     val tokens = LocalUxjlTokens.current
     val context = LocalContext.current
+    val echoToast = LocalEchoToast.current
     val haptic = LocalHapticFeedback.current
     var copiedOtp by remember(item.id) { mutableStateOf(false) }
     val hasDirect = remember(item.id) { PendingIntentCache.hasDirectIntent(item.id) }
@@ -2195,7 +2361,7 @@ private fun NotificationCard(
                             .clickable {
                                 copyToClipboard(context, item.pickupCode)
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                Toast.makeText(context, "已复制取件码: ${item.pickupCode}", Toast.LENGTH_SHORT).show()
+                                echoToast.show("已复制取件码: ${item.pickupCode}")
                             }
                     ) {
                         Text(
@@ -2377,6 +2543,7 @@ private fun ThreadConversationSheet(
 ) {
     val tokens = LocalUxjlTokens.current
     val context = LocalContext.current
+    val echoToast = LocalEchoToast.current
     val haptic = LocalHapticFeedback.current
     val timeFmt = remember { SimpleDateFormat("MM-dd HH:mm:ss", Locale.getDefault()) }
 
@@ -2438,7 +2605,7 @@ private fun ThreadConversationSheet(
                         .clickable {
                             copyToClipboard(context, msg.content)
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            Toast.makeText(context, "已复制该条内容", Toast.LENGTH_SHORT).show()
+                            echoToast.show("已复制该条内容")
                         }
                 ) {
                     Column(

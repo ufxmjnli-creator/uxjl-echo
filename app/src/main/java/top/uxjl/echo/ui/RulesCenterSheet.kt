@@ -40,6 +40,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -78,12 +79,12 @@ import java.util.Date
 import java.util.Locale
 
 private enum class SettingsSection(val title: String) {
-    NOISE_RULES("主动降噪与规则"),
-    SMART_FILTER("智能过滤与识别"),
+    NOISE_RULES("降噪与规则"),
+    SMART_FILTER("过滤与识别"),
     NOISE_STATS("噪音统计"),
-    INTERACTION_PRIVACY("交互与隐私"),
-    SYNC_EXTENSIONS("同步与扩展"),
-    KEEP_ALIVE("后台保活指南"),
+    INTERACTION_PRIVACY("交互与安全"),
+    SYNC_EXTENSIONS("同步与转发"),
+    KEEP_ALIVE("后台运行"),
     DATA_BACKUP("数据与备份"),
     ABOUT("关于 Echo")
 }
@@ -132,6 +133,7 @@ fun RulesCenterSheet(
 ) {
     val tokens = LocalUxjlTokens.current
     val context = LocalContext.current
+    val echoToast = LocalEchoToast.current
     var activeSection by remember { mutableStateOf<SettingsSection?>(null) }
     var activeAboutDoc by remember { mutableStateOf<AboutDoc?>(null) }
     var showAddForm by remember { mutableStateOf(false) }
@@ -183,17 +185,17 @@ fun RulesCenterSheet(
 
     val csvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if (uri != null) {
-            onExportCsv(uri) { _, msg -> Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() }
+            onExportCsv(uri) { _, msg -> echoToast.show(msg) }
         }
     }
     val backupExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) {
-            onExportBackup(uri) { _, msg -> Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() }
+            onExportBackup(uri) { _, msg -> echoToast.show(msg) }
         }
     }
     val backupImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            onImportBackup(uri) { _, msg -> Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() }
+            onImportBackup(uri) { _, msg -> echoToast.show(msg) }
         }
     }
 
@@ -284,19 +286,19 @@ fun RulesCenterSheet(
                     AboutDocumentView(doc = route.aboutDoc)
                 } else when (route.section) {
                     null -> {
-                        SettingsGroupHeader("通知与降噪")
+                        SettingsGroupHeader("通知")
                         SettingsGroupCard {
                             SettingsNavRow(
                                 iconRes = R.drawable.ic_ph_set_shield,
                                 iconTint = Color(0xFF2563EB),
-                                title = "主动降噪与规则",
+                                title = "降噪与规则",
                                 onClick = { activeSection = SettingsSection.NOISE_RULES }
                             )
                             SettingsGroupDivider()
                             SettingsNavRow(
                                 iconRes = R.drawable.ic_ph_set_sliders,
                                 iconTint = Color(0xFF0284C7),
-                                title = "智能过滤与识别",
+                                title = "过滤与识别",
                                 onClick = { activeSection = SettingsSection.SMART_FILTER }
                             )
                             SettingsGroupDivider()
@@ -308,29 +310,29 @@ fun RulesCenterSheet(
                             )
                         }
 
-                        SettingsGroupHeader("交互与同步")
+                        SettingsGroupHeader("使用与连接")
                         SettingsGroupCard {
                             SettingsNavRow(
                                 iconRes = R.drawable.ic_ph_set_privacy,
                                 iconTint = Color(0xFF6366F1),
-                                title = "交互与隐私",
+                                title = "交互与安全",
                                 onClick = { activeSection = SettingsSection.INTERACTION_PRIVACY }
                             )
                             SettingsGroupDivider()
                             SettingsNavRow(
                                 iconRes = R.drawable.ic_ph_set_devices,
                                 iconTint = Color(0xFF059669),
-                                title = "同步与扩展",
+                                title = "同步与转发",
                                 onClick = { activeSection = SettingsSection.SYNC_EXTENSIONS }
                             )
                         }
 
-                        SettingsGroupHeader("系统与数据")
+                        SettingsGroupHeader("通用")
                         SettingsGroupCard {
                             SettingsNavRow(
                                 iconRes = R.drawable.ic_ph_set_keepalive,
                                 iconTint = Color(0xFF0D9488),
-                                title = "后台保活指南",
+                                title = "后台运行",
                                 onClick = { activeSection = SettingsSection.KEEP_ALIVE }
                             )
                             SettingsGroupDivider()
@@ -360,8 +362,8 @@ fun RulesCenterSheet(
                     SettingsSection.ABOUT -> {
                         val versionName = remember {
                             runCatching {
-                                context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.2"
-                            }.getOrDefault("1.2")
+                                context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.3"
+                            }.getOrDefault("1.3")
                         }
                         Column(
                             modifier = Modifier
@@ -454,7 +456,7 @@ fun RulesCenterSheet(
                                 val json = onExportJson()
                                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                 cm?.setPrimaryClip(ClipData.newPlainText("Echo Rules", json))
-                                Toast.makeText(context, "规则已复制到剪贴板", Toast.LENGTH_SHORT).show()
+                                echoToast.show("规则已复制到剪贴板")
                             }
                             SmallActionPill(if (showImportBox) "收起导入" else "导入规则", tokens.bgSurface, tokens.textPrimary) {
                                 showImportBox = !showImportBox
@@ -509,7 +511,7 @@ fun RulesCenterSheet(
                                     Surface(
                                         onClick = {
                                             if (draftName.isBlank()) {
-                                                Toast.makeText(context, "请填写规则名称", Toast.LENGTH_SHORT).show()
+                                                echoToast.show("请填写规则名称")
                                             } else {
                                                 onAddRule(
                                                     draftName,
@@ -524,7 +526,7 @@ fun RulesCenterSheet(
                                                 draftPattern = ""
                                                 draftTimeRange = ""
                                                 showAddForm = false
-                                                Toast.makeText(context, "规则已保存并生效", Toast.LENGTH_SHORT).show()
+                                                echoToast.show("规则已保存并生效")
                                             }
                                         },
                                         color = tokens.accent,
@@ -560,9 +562,9 @@ fun RulesCenterSheet(
                                         onClick = {
                                             onImportJson(draftImportJson) { count, err ->
                                                 if (err != null) {
-                                                    Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
+                                                    echoToast.show(err)
                                                 } else {
-                                                    Toast.makeText(context, "成功导入 $count 条规则", Toast.LENGTH_SHORT).show()
+                                                    echoToast.show("成功导入 $count 条规则")
                                                     draftImportJson = ""
                                                     showImportBox = false
                                                 }
@@ -866,7 +868,7 @@ fun RulesCenterSheet(
                                             SmallActionPill("复制地址", tokens.accentSoft, tokens.accent) {
                                                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                                 cm?.setPrimaryClip(ClipData.newPlainText("Echo LAN", "${state.lanMirror.url} (PIN: ${state.lanMirror.pin})"))
-                                                Toast.makeText(context, "已复制地址与配对码", Toast.LENGTH_SHORT).show()
+                                                echoToast.show("已复制地址与配对码")
                                             }
                                         }
                                     }
@@ -944,14 +946,14 @@ fun RulesCenterSheet(
                                                     webhookOnlyOtp = draftWebhookOnlyOtp
                                                 )
                                             }
-                                            Toast.makeText(context, "转发设置已保存", Toast.LENGTH_SHORT).show()
+                                            echoToast.show("转发设置已保存")
                                         }
                                         SmallActionPill(if (syncing) "发送中…" else "发一条测试", tokens.accent, Color.White) {
                                             if (!syncing) {
                                                 syncing = true
                                                 onTestWebhook(draftWebhookUrl, draftWebhookMethod, draftWebhookOnlyOtp) { _, msg ->
                                                     syncing = false
-                                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                                    echoToast.show(msg)
                                                 }
                                             }
                                         }
@@ -988,7 +990,7 @@ fun RulesCenterSheet(
                                                 syncing = true
                                                 onSyncRulesOnline(draftRuleUrl) { _, msg ->
                                                     syncing = false
-                                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                                    echoToast.show(msg)
                                                 }
                                             }
                                         }
@@ -998,7 +1000,7 @@ fun RulesCenterSheet(
                                                     syncing = true
                                                     onSyncDictOnline(draftDictUrl) { _, msg ->
                                                         syncing = false
-                                                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                                        echoToast.show(msg)
                                                     }
                                                 }
                                             }
@@ -1091,7 +1093,7 @@ fun RulesCenterSheet(
                                             onClick = {
                                                 onRunRetentionCleanup(days) { msg ->
                                                     mediaCacheBytes = onGetMediaCacheBytes()
-                                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                                    echoToast.show(msg)
                                                 }
                                             },
                                             color = if (active) tokens.textPrimary else tokens.bgSubtle,
@@ -1135,7 +1137,7 @@ fun RulesCenterSheet(
                                 SmallActionPill("清理缓存", tokens.bgSubtle, tokens.textPrimary) {
                                     onClearMediaCache { removed ->
                                         mediaCacheBytes = onGetMediaCacheBytes()
-                                        Toast.makeText(context, "已清理 $removed 张图片缓存", Toast.LENGTH_SHORT).show()
+                                        echoToast.show("已清理 $removed 张图片缓存")
                                     }
                                 }
                             }
@@ -1153,7 +1155,7 @@ fun RulesCenterSheet(
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text("导出为表格 (CSV)", color = tokens.textPrimary, fontSize = 14.sp, fontFamily = EchoUiZhFontFamily, fontWeight = FontWeight.SemiBold)
-                                Text("可直接用 Excel 或 WPS 打开不乱码，方便留存账单、取件码和聊天记录。", color = tokens.textMuted, fontSize = 12.sp, lineHeight = 17.sp)
+                                Text("导出为通用 CSV 表格文件，可使用电子表格应用查看账单、取件码和消息记录。", color = tokens.textMuted, fontSize = 12.sp, lineHeight = 17.sp)
                                 SmallActionPill("导出全部 ${state.allItems.size} 条记录", tokens.accent, Color.White) {
                                     val stamp = SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(Date())
                                     csvLauncher.launch("echo-history-$stamp.csv")
@@ -1173,7 +1175,7 @@ fun RulesCenterSheet(
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text("换机备份与恢复", color = tokens.textPrimary, fontSize = 14.sp, fontFamily = EchoUiZhFontFamily, fontWeight = FontWeight.SemiBold)
-                                Text("一键打包历史通知、自定义规则和全部设置，换手机或重装时可完整还原。", color = tokens.textMuted, fontSize = 12.sp, lineHeight = 17.sp)
+                                Text("将历史通知、自定义规则和设置导出为备份文件，方便在更换设备或重新安装后恢复。", color = tokens.textMuted, fontSize = 12.sp, lineHeight = 17.sp)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     SmallActionPill("导出备份文件", tokens.accent, Color.White) {
                                         val stamp = SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(Date())
