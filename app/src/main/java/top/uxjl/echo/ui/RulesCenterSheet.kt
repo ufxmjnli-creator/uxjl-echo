@@ -360,8 +360,8 @@ fun RulesCenterSheet(
                     SettingsSection.ABOUT -> {
                         val versionName = remember {
                             runCatching {
-                                context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "2.2.5"
-                            }.getOrDefault("2.2.5")
+                                context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.2"
+                            }.getOrDefault("1.2")
                         }
                         Column(
                             modifier = Modifier
@@ -419,7 +419,7 @@ fun RulesCenterSheet(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "© 2026 Echo",
+                                text = "© 2020-2026 神仙锦鲤",
                                 color = tokens.textMuted,
                                 fontSize = 11.5.sp
                             )
