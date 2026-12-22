@@ -436,8 +436,8 @@ fun RulesCenterSheet(
                     SettingsSection.ABOUT -> {
                         val versionName = remember {
                             runCatching {
-                                context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.6.1"
-                            }.getOrDefault("1.6.1")
+                                context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.6.2"
+                            }.getOrDefault("1.6.2")
                         }
                         val heroIcon = remember(state.flags.selectedIconKey, state.flags.enableHolidayAutoIcon) {
                             EchoIconManager.resolveTargetIcon(state.flags)

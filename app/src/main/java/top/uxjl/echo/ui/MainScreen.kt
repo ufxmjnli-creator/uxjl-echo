@@ -21,6 +21,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.animation.shrinkVertically
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -190,6 +194,7 @@ fun MainScreen(
     var previewImagePath by remember { mutableStateOf<String?>(null) }
     var showMutedSheet by remember { mutableStateOf(false) }
     var showRulesSheet by remember { mutableStateOf(false) }
+    var showCompactSidebar by remember { mutableStateOf(false) }
     var showSettingsPane by remember { mutableStateOf(false) }
     var rulePrefill by remember { mutableStateOf<RulePrefill?>(null) }
     var browseWithoutPermission by remember { mutableStateOf(false) }
@@ -228,9 +233,10 @@ fun MainScreen(
     }
     val selectedThread = activeThreadKey?.let { key -> state.threads.firstOrNull { it.key == key } }
 
-    BackHandler(enabled = previewImagePath != null || activeDetailItem != null || activeThreadKey != null || showRulesSheet) {
+    BackHandler(enabled = previewImagePath != null || showCompactSidebar || activeDetailItem != null || activeThreadKey != null || showRulesSheet) {
         when {
             previewImagePath != null -> previewImagePath = null
+            showCompactSidebar -> showCompactSidebar = false
             activeDetailItem != null -> activeDetailItem = null
             activeThreadKey != null -> activeThreadKey = null
             showRulesSheet -> showRulesSheet = false
@@ -583,7 +589,7 @@ fun MainScreen(
                     }
                     selectedThread != null -> {
                         InlineDrilldownPane(
-                            title = selectedThread.title,
+                            title = "会话",
                             onBack = { activeThreadKey = null },
                             modifier = Modifier.fillMaxSize()
                         ) {
@@ -595,22 +601,291 @@ fun MainScreen(
                         }
                     }
                     else -> {
-                        FeedPane(
-                            state = state,
-                            showCompactStrip = true,
-                            isParallelMode = false,
-                            selectedItemId = null,
-                            selectedThreadKey = null,
-                            hasListenerPermission = hasListenerPermission,
-                            viewModel = viewModel,
-                            onOpenDetail = { activeDetailItem = it },
-                            onOpenThread = { activeThreadKey = it.key },
-                            onDirectJump = handleJump,
-                            onOpenImage = { previewImagePath = it },
-                            onOpenMutedSheet = { showMutedSheet = true },
-                            onOpenRulesSheet = { showRulesSheet = true },
-                            modifier = Modifier.fillMaxSize()
-                        )
+                        var compactSearchOpen by remember { mutableStateOf(false) }
+                        val activeAppLabel = remember(selectedAppPkg, state.allItems) {
+                            selectedAppPkg?.let { key ->
+                                val parts = key.split("::")
+                                val pkg = parts[0]
+                                val isClone = parts.getOrNull(1) == "1"
+                                val match = state.allItems.firstOrNull { !it.isClipboard && it.packageName == pkg && it.isCloneApp == isClone }
+                                match?.let { if (isClone) "${it.appName} (分身)" else it.appName }
+                            }
+                        }
+                        val compactTitle = activeAppLabel ?: when (state.view) {
+                            NavView.ALL -> "Echo"
+                            NavView.THREADS -> "会话"
+                            NavView.PICKUP -> "取件码"
+                            NavView.BILLS -> "账单"
+                            NavView.OTP -> "验证码"
+                            NavView.STARRED -> "标星"
+                            NavView.MEDIA -> "图片"
+                            NavView.CLIPBOARD -> "剪贴板"
+                            NavView.FILTERED -> "已拦截"
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .pointerInput(showCompactSidebar) {
+                                    var totalDrag = 0f
+                                    var triggered = false
+                                    detectHorizontalDragGestures(
+                                        onDragStart = {
+                                            totalDrag = 0f
+                                            triggered = false
+                                        },
+                                        onHorizontalDrag = { _, dragAmount ->
+                                            totalDrag += dragAmount
+                                            if (!triggered && !showCompactSidebar && kotlin.math.abs(totalDrag) > 120f) {
+                                                triggered = true
+                                                showCompactSidebar = true
+                                            }
+                                        }
+                                    )
+                                }
+                        ) {
+                            Column(modifier = Modifier.fillMaxSize()) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    IconButton(
+                                        onClick = { showCompactSidebar = true },
+                                        modifier = Modifier.size(38.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = EchoIcons.Sidebar,
+                                            contentDescription = "打开侧边栏",
+                                            tint = tokens.iconDefault,
+                                            modifier = Modifier.size(21.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = compactTitle,
+                                        fontSize = if (compactTitle == "Echo") 22.sp else 19.sp,
+                                        fontFamily = if (compactTitle == "Echo") EchoBrandFontFamily else EchoUiZhFontFamily,
+                                        fontWeight = if (compactTitle == "Echo") FontWeight.Medium else FontWeight.SemiBold,
+                                        letterSpacing = (-0.3).sp,
+                                        color = tokens.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    if (!hasListenerPermission) {
+                                        Surface(
+                                            onClick = { openNotificationListenerSettings(context) },
+                                            color = tokens.amberSoft,
+                                            shape = CircleShape
+                                        ) {
+                                            Text(
+                                                text = "未监听",
+                                                color = tokens.amber,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                            )
+                                        }
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            if (compactSearchOpen || state.query.isNotEmpty()) {
+                                                viewModel.updateQuery("")
+                                                compactSearchOpen = false
+                                            } else {
+                                                compactSearchOpen = true
+                                            }
+                                        },
+                                        modifier = Modifier.size(36.dp)
+                                    ) {
+                                        if (compactSearchOpen || state.query.isNotEmpty()) {
+                                            Icon(
+                                                imageVector = EchoIcons.Close,
+                                                contentDescription = "关闭搜索",
+                                                tint = tokens.accent,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        } else {
+                                            Icon(
+                                                painter = painterResource(id = top.uxjl.echo.R.drawable.ic_ph_search),
+                                                contentDescription = "搜索",
+                                                tint = tokens.iconDefault,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+                                    }
+                                    IconButton(
+                                        onClick = { showRulesSheet = true },
+                                        modifier = Modifier.size(36.dp)
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(id = top.uxjl.echo.R.drawable.ic_ph_settings),
+                                            contentDescription = "设置",
+                                            tint = tokens.iconDefault,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+
+                                AnimatedVisibility(visible = compactSearchOpen || state.query.isNotEmpty()) {
+                                    Surface(
+                                        color = tokens.bgSurface,
+                                        shape = RoundedCornerShape(14.dp),
+                                        border = BorderStroke(0.5.dp, tokens.borderHairline),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = EchoIcons.Search,
+                                                contentDescription = null,
+                                                tint = tokens.textMuted,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Box(
+                                                modifier = Modifier.weight(1f),
+                                                contentAlignment = Alignment.CenterStart
+                                            ) {
+                                                if (state.query.isEmpty()) {
+                                                    Text(
+                                                        text = "搜索发件人、内容或验证码…",
+                                                        color = tokens.textMuted,
+                                                        fontSize = 13.5.sp,
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                                BasicTextField(
+                                                    value = state.query,
+                                                    onValueChange = viewModel::updateQuery,
+                                                    singleLine = true,
+                                                    textStyle = TextStyle(
+                                                        color = tokens.textPrimary,
+                                                        fontSize = 13.5.sp,
+                                                        fontFamily = EchoUiZhFontFamily
+                                                    ),
+                                                    cursorBrush = SolidColor(tokens.accent),
+                                                    modifier = Modifier.fillMaxWidth()
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                LargeScreenContentFeedPane(
+                                    state = state,
+                                    selectedAppKey = selectedAppPkg,
+                                    viewModel = viewModel,
+                                    onOpenDetail = { activeDetailItem = it },
+                                    onOpenThread = { activeThreadKey = it.key },
+                                    onDirectJump = handleJump,
+                                    onOpenImage = { previewImagePath = it },
+                                    onToggleMuteApp = { pkg, appName, currentlyMuted ->
+                                        if (currentlyMuted) {
+                                            viewModel.unmuteApp(pkg)
+                                            echoToast.show("已恢复记录 $appName")
+                                        } else {
+                                            viewModel.muteApp(pkg, appName)
+                                            echoToast.show("已屏蔽 $appName 的后续通知")
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth()
+                                )
+                            }
+
+                            AnimatedVisibility(
+                                visible = showCompactSidebar,
+                                enter = fadeIn(tween(200)),
+                                exit = fadeOut(tween(180))
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(Color.Black.copy(alpha = if (tokens.isDark) 0.54f else 0.26f))
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null,
+                                            onClick = { showCompactSidebar = false }
+                                        )
+                                )
+                            }
+
+                            AnimatedVisibility(
+                                visible = showCompactSidebar,
+                                enter = slideInHorizontally(
+                                    animationSpec = tween(240, easing = FastOutSlowInEasing),
+                                    initialOffsetX = { -it }
+                                ),
+                                exit = slideOutHorizontally(
+                                    animationSpec = tween(200, easing = FastOutSlowInEasing),
+                                    targetOffsetX = { -it }
+                                ),
+                                modifier = Modifier.align(Alignment.CenterStart)
+                            ) {
+                                val overlayWidth = minOf(windowWidth * 0.84f, 304.dp)
+                                Surface(
+                                    color = Color.Transparent,
+                                    shape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp),
+                                    border = BorderStroke(0.75.dp, tokens.borderHairline),
+                                    shadowElevation = if (!tokens.isDark) 12.dp else 0.dp,
+                                    modifier = Modifier
+                                        .width(overlayWidth)
+                                        .fillMaxHeight()
+                                        .clip(RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp))
+                                        .arcAmbientCanvas(tokens)
+                                        .pointerInput(Unit) {
+                                            var closeDrag = 0f
+                                            detectHorizontalDragGestures(
+                                                onDragStart = { closeDrag = 0f },
+                                                onHorizontalDrag = { _, dragAmount ->
+                                                    closeDrag += dragAmount
+                                                    if (closeDrag < -90f) {
+                                                        showCompactSidebar = false
+                                                    }
+                                                }
+                                            )
+                                        }
+                                ) {
+                                    LargeScreenAppDirectoryPane(
+                                        state = state,
+                                        selectedAppKey = selectedAppPkg,
+                                        hasListenerPermission = hasListenerPermission,
+                                        settingsActive = showRulesSheet,
+                                        compactRows = compactSidebarRows,
+                                        allowWholeScroll = allowWholeSidebarScroll,
+                                        onSelectAppKey = { appKey ->
+                                            selectedAppPkg = appKey
+                                            if (appKey != null && state.view == NavView.CLIPBOARD) {
+                                                viewModel.selectView(NavView.ALL)
+                                            }
+                                            showCompactSidebar = false
+                                        },
+                                        onGrantPermission = {
+                                            showCompactSidebar = false
+                                            openNotificationListenerSettings(context)
+                                        },
+                                        viewModel = viewModel,
+                                        onOpenRulesSheet = {
+                                            showCompactSidebar = false
+                                            showRulesSheet = true
+                                        },
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(end = 10.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

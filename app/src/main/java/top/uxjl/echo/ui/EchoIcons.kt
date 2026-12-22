@@ -249,4 +249,41 @@ object EchoIcons {
             }
         }.build()
     }
+
+    val Sidebar: ImageVector by lazy {
+        ImageVector.Builder("Sidebar", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                fill = SolidColor(Color.Black),
+                fillAlpha = DUOTONE_ALPHA
+            ) {
+                moveTo(4.5f, 5f)
+                horizontalLineTo(9.5f)
+                verticalLineTo(19f)
+                horizontalLineTo(4.5f)
+                arcToRelative(1.5f, 1.5f, 0f, false, true, -1.5f, -1.5f)
+                verticalLineTo(6.5f)
+                arcToRelative(1.5f, 1.5f, 0f, false, true, 1.5f, -1.5f)
+                close()
+            }
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = STROKE_W,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(5f, 4.5f)
+                horizontalLineTo(19f)
+                arcToRelative(2f, 2f, 0f, false, true, 2f, 2f)
+                verticalLineTo(17.5f)
+                arcToRelative(2f, 2f, 0f, false, true, -2f, 2f)
+                horizontalLineTo(5f)
+                arcToRelative(2f, 2f, 0f, false, true, -2f, -2f)
+                verticalLineTo(6.5f)
+                arcToRelative(2f, 2f, 0f, false, true, 2f, -2f)
+                close()
+                moveTo(9.5f, 4.5f)
+                verticalLineTo(19.5f)
+            }
+        }.build()
+    }
 }
