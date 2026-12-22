@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [NotificationEntity::class, MutedAppEntity::class, FilterRuleEntity::class],
-    version = 3,
+    version = 7,
     exportSchema = false
 )
 abstract class NotiDatabase : RoomDatabase() {
@@ -52,6 +52,35 @@ abstract class NotiDatabase : RoomDatabase() {
             }
         }
 
+
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE filter_rules ADD COLUMN activeTimeRange TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
+
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE notifications ADD COLUMN pickupCode TEXT")
+                db.execSQL("ALTER TABLE notifications ADD COLUMN isPickedUp INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE notifications ADD COLUMN billAmountCents INTEGER")
+                db.execSQL("ALTER TABLE notifications ADD COLUMN billType TEXT")
+            }
+        }
+
+        private val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE notifications ADD COLUMN isCloneApp INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         fun getInstance(context: Context): NotiDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -59,7 +88,7 @@ abstract class NotiDatabase : RoomDatabase() {
                     NotiDatabase::class.java,
                     "uxjl_echo.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                     .fallbackToDestructiveMigration()
                     .build()
                     .also { INSTANCE = it }

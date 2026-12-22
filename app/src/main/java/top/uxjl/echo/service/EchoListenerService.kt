@@ -1,10 +1,18 @@
 package top.uxjl.echo.service
 
 import android.app.Notification
+import android.app.Person
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import android.widget.Toast
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -13,18 +21,34 @@ import kotlinx.coroutines.launch
 import top.uxjl.echo.EchoApp
 import top.uxjl.echo.config.EchoFeatureConfig
 import top.uxjl.echo.data.NotificationEntity
+import top.uxjl.echo.util.AlertDispatcher
 import top.uxjl.echo.util.AppCategorizer
 import top.uxjl.echo.util.AppCategory
+import top.uxjl.echo.util.BillExtractor
+import top.uxjl.echo.util.NotificationActionCache
 import top.uxjl.echo.util.NotificationMediaStore
 import top.uxjl.echo.util.OtpExtractor
 import top.uxjl.echo.util.PendingIntentCache
+import top.uxjl.echo.util.PickupCodeExtractor
 import top.uxjl.echo.util.PresetRules
 import top.uxjl.echo.util.RuleEngine
 import top.uxjl.echo.util.RuleEvaluation
+import top.uxjl.echo.util.VoiceAnnouncer
+import top.uxjl.echo.util.WebhookDispatcher
+import top.uxjl.echo.widget.EchoWidgetProvider
 
 class EchoListenerService : NotificationListenerService() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    private val screenshotHintRegex = Regex("""截屏|截图|(?i)screenshot""")
+    private val systemNoiseRegex = Regex(
+        """电量|低电量|请为手机充电|正在充电|充电|省电模式|电池|USB|热点|投屏|录屏|VPN|正在运行|后台运行|选择输入法|更改键盘|物理键盘|(?i)(battery|charging|power saving|hotspot|usb debugging|choose input method|change keyboard)"""
+    )
+    private val progressTextRegex = Regex(
+        """(?:正在下载|下载中|正在上传|上传中|正在安装|正在更新|同步中|备份中|传输中).*\d{1,3}%"""
+    )
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         val statusBarNoti = sbn ?: return
@@ -37,19 +61,37 @@ class EchoListenerService : NotificationListenerService() {
         if ((flags and Notification.FLAG_ONGOING_EVENT) != 0) return
         if ((flags and Notification.FLAG_GROUP_SUMMARY) != 0) return
 
-        val extras = notification.extras ?: return
-        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
-        val bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.trim().orEmpty()
-        val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
-        val content = if (bigText.isNotEmpty()) bigText else text
-
+        val extras = notification.extras ?: Bundle.EMPTY
         val featureFlags = EchoFeatureConfig.current(applicationContext)
+
+        // 1. Filter media playback controller updates (Android 11+ MediaSession often omits FLAG_ONGOING_EVENT)
+        if (featureFlags.ignoreMediaPlayback && isMediaPlaybackNotification(notification, extras)) {
+            return
+        }
+
+        // 2. Deep multi-field title & content extraction (MessagingStyle / BigText / InboxStyle / Text / SubText / Ticker)
+        val title = extractTitle(extras)
+        val content = extractContent(notification, extras)
+
+        // 3. Filter progress bars & SystemUI low-battery/charging spam (while preserving screenshots)
+        if (featureFlags.ignoreSystemStatusNoise && isSystemStatusNoise(pkg, notification, extras, title, content)) {
+            return
+        }
+
         val contentIntent = if (featureFlags.enableDirectJump) notification.contentIntent else null
         val sbnKey = statusBarNoti.key
-        val appName = resolveAppName(pkg)
+        val isCloneApp = try {
+            statusBarNoti.user != android.os.Process.myUserHandle()
+        } catch (_: Throwable) {
+            false
+        }
+        val rawAppName = resolveAppName(pkg)
+        val appName = if (isCloneApp && !rawAppName.endsWith("(分身)")) "$rawAppName (分身)" else rawAppName
         val otp = if (featureFlags.enableOtpExtract) OtpExtractor.extract(title, content) else null
+        val pickupCode = if (featureFlags.enablePickupExtract) PickupCodeExtractor.extract(title, content) else null
+        val bill = if (featureFlags.enableBillExtract) BillExtractor.extract(title, content) else null
         val category = if (featureFlags.enableAutoCategorize) {
-            AppCategorizer.resolve(applicationContext, pkg, title, content)
+            AppCategorizer.resolve(applicationContext, pkg, appName, title, content)
         } else {
             AppCategory.OTHER
         }
@@ -78,7 +120,8 @@ class EchoListenerService : NotificationListenerService() {
                 RuleEvaluation()
             }
 
-            if (evaluation.shouldCancelFromShade) {
+            val autoDismissOtp = otp != null && featureFlags.enableAutoCopyOtp && featureFlags.enableAutoDismissOtp
+            if (evaluation.shouldCancelFromShade || autoDismissOtp) {
                 try {
                     cancelNotification(sbnKey)
                 } catch (_: Throwable) {
@@ -101,7 +144,7 @@ class EchoListenerService : NotificationListenerService() {
                 pkg = pkg,
                 title = effectiveTitle,
                 content = effectiveContent,
-                sinceMs = now - 5_000L
+                sinceMs = now - 30_000L
             )
             if (dupCount > 0) {
                 NotificationMediaStore.deleteFile(applicationContext, savedImagePath)
@@ -115,20 +158,196 @@ class EchoListenerService : NotificationListenerService() {
                     title = effectiveTitle,
                     content = effectiveContent,
                     otpCode = otp,
+                    pickupCode = pickupCode,
+                    billAmountCents = bill?.amountCents,
+                    billType = bill?.type,
                     timestamp = now,
                     isStarred = evaluation.shouldAutoStar,
                     sourceDevice = "本机",
                     category = category.code,
                     imagePath = savedImagePath,
                     wasFiltered = evaluation.shouldCancelFromShade,
-                    matchedRuleName = evaluation.matchedRuleName
+                    matchedRuleName = evaluation.matchedRuleName,
+                    isCloneApp = isCloneApp
                 )
             )
 
             if (featureFlags.enableDirectJump) {
                 PendingIntentCache.put(insertedId, contentIntent)
             }
+            NotificationActionCache.putFromNotification(insertedId, notification)
+            EchoWidgetProvider.requestUpdate(applicationContext)
+
+            // Feature: Voice readout (Bluetooth/headset gated by default)
+            if (featureFlags.enableVoiceReadout && !evaluation.shouldCancelFromShade) {
+                VoiceAnnouncer.speakIfEligible(
+                    context = applicationContext,
+                    headsetOnly = featureFlags.voiceReadoutHeadsetOnly,
+                    appName = appName,
+                    title = effectiveTitle,
+                    content = effectiveContent
+                )
+            }
+
+            // Feature: Auto-copy OTP to clipboard
+            if (otp != null && featureFlags.enableAutoCopyOtp) {
+                mainHandler.post {
+                    try {
+                        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        cm?.setPrimaryClip(ClipData.newPlainText("Echo OTP", otp))
+                        Toast.makeText(applicationContext, "Echo 已复制验证码: $otp", Toast.LENGTH_SHORT).show()
+                    } catch (_: Throwable) {
+                    }
+                }
+            }
+
+            // Feature: Priority Alert / Privacy Mask
+            if (evaluation.shouldPriorityAlert) {
+                AlertDispatcher.triggerPriorityAlert(
+                    context = applicationContext,
+                    appName = appName,
+                    title = effectiveTitle,
+                    content = effectiveContent,
+                    notificationId = insertedId
+                )
+            } else if (evaluation.shouldPrivacyMask) {
+                AlertDispatcher.postMaskedNotification(
+                    context = applicationContext,
+                    appName = appName,
+                    notificationId = insertedId
+                )
+            }
+
+            // Feature: Opt-in HTTPS Webhook forwarding
+            if (featureFlags.enableWebhook &&
+                featureFlags.webhookUrl.startsWith("https://", ignoreCase = true) &&
+                (!evaluation.shouldCancelFromShade || evaluation.shouldPrivacyMask || otp != null) &&
+                (!featureFlags.webhookOnlyOtp || otp != null)
+            ) {
+                WebhookDispatcher.dispatch(
+                    rawUrl = featureFlags.webhookUrl,
+                    method = featureFlags.webhookMethod,
+                    appName = appName,
+                    packageName = pkg,
+                    title = effectiveTitle,
+                    content = effectiveContent,
+                    otpCode = otp,
+                    category = category.code,
+                    timestamp = now
+                )
+            }
         }
+    }
+
+    private fun isMediaPlaybackNotification(notification: Notification, extras: Bundle): Boolean {
+        if (notification.category == Notification.CATEGORY_TRANSPORT) return true
+        if (extras.containsKey(Notification.EXTRA_MEDIA_SESSION)) return true
+        val template = extras.getString(Notification.EXTRA_TEMPLATE).orEmpty()
+        if (template.contains("MediaStyle", ignoreCase = true)) return true
+        val flags = notification.flags
+        if ((flags and Notification.FLAG_FOREGROUND_SERVICE) != 0 && (flags and Notification.FLAG_NO_CLEAR) != 0) {
+            return true
+        }
+        return false
+    }
+
+    private fun isSystemStatusNoise(
+        pkg: String,
+        notification: Notification,
+        extras: Bundle,
+        title: String,
+        content: String
+    ): Boolean {
+        // Progress bars (downloads, uploads, syncing)
+        val hasProgress = extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0) > 0 ||
+            extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)
+        if (hasProgress) return true
+        // Live ticking chronometers (voice/video call duration, stopwatch, screen recorder)
+        if (extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false)) return true
+
+        // Navigation turns, stopwatches, workouts, live location sharing, background services
+        if (notification.category == Notification.CATEGORY_PROGRESS ||
+            notification.category == Notification.CATEGORY_SERVICE ||
+            notification.category == Notification.CATEGORY_NAVIGATION ||
+            notification.category == Notification.CATEGORY_LOCATION_SHARING ||
+            (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && (
+                notification.category == Notification.CATEGORY_STOPWATCH ||
+                notification.category == Notification.CATEGORY_WORKOUT
+            ))
+        ) {
+            return true
+        }
+
+        // App stores / browsers posting text-based download progress (e.g. "正在下载 12%")
+        val combinedAll = "$title $content"
+        if (progressTextRegex.containsMatchIn(combinedAll)) return true
+
+        // SystemUI / Android low-battery, charging, USB, VPN status spam (keep screenshots!)
+        if (pkg == "com.android.systemui" || pkg == "android") {
+            val combined = "$title $content"
+            if (screenshotHintRegex.containsMatchIn(combined)) return false
+            val hasPicture = extras.containsKey(Notification.EXTRA_PICTURE) ||
+                (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && extras.containsKey(Notification.EXTRA_PICTURE_ICON))
+            if (hasPicture) return false
+            if (systemNoiseRegex.containsMatchIn(combined)) return true
+        }
+        return false
+    }
+
+    private fun extractTitle(extras: Bundle): String {
+        val candidates = listOf(
+            extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE),
+            extras.getCharSequence(Notification.EXTRA_TITLE_BIG),
+            extras.getCharSequence(Notification.EXTRA_TITLE)
+        )
+        return candidates.firstNotNullOfOrNull { it?.toString()?.trim()?.takeIf { s -> s.isNotEmpty() } }.orEmpty()
+    }
+
+    private fun extractContent(notification: Notification, extras: Bundle): String {
+        // 1. MessagingStyle EXTRA_MESSAGES (Telegram, WhatsApp, QQ/Feishu/DingTalk/Xiaohongshu)
+        @Suppress("DEPRECATION")
+        val msgParcelables = extras.getParcelableArray(Notification.EXTRA_MESSAGES)
+        if (!msgParcelables.isNullOrEmpty()) {
+            val formatted = msgParcelables.takeLast(1).mapNotNull { item ->
+                val b = item as? Bundle ?: return@mapNotNull null
+                val body = b.getCharSequence("text")?.toString()?.trim().orEmpty()
+                if (body.isEmpty()) return@mapNotNull null
+                val sender = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    @Suppress("DEPRECATION")
+                    (b.getParcelable<Person>("sender_person")?.name?.toString()
+                        ?: b.getCharSequence("sender")?.toString())?.trim().orEmpty()
+                } else {
+                    b.getCharSequence("sender")?.toString()?.trim().orEmpty()
+                }
+                if (sender.isNotEmpty()) "$sender: $body" else body
+            }
+            if (formatted.isNotEmpty()) return formatted.joinToString("\n")
+        }
+
+        // 2. BigTextStyle
+        val bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.trim().orEmpty()
+        if (bigText.isNotEmpty()) return bigText
+
+        // 3. InboxStyle EXTRA_TEXT_LINES (multi-line summaries, mail, chat stacks)
+        val lines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
+            ?.mapNotNull { it?.toString()?.trim()?.takeIf { s -> s.isNotEmpty() } }
+            .orEmpty()
+        if (lines.isNotEmpty()) return lines.joinToString("\n")
+
+        // 4. Standard EXTRA_TEXT
+        val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
+        if (text.isNotEmpty()) return text
+
+        // 5. SubText / SummaryText / InfoText fallbacks
+        val fallbackExtras = listOf(
+            extras.getCharSequence(Notification.EXTRA_SUB_TEXT),
+            extras.getCharSequence(Notification.EXTRA_SUMMARY_TEXT),
+            extras.getCharSequence(Notification.EXTRA_INFO_TEXT)
+        ).firstNotNullOfOrNull { it?.toString()?.trim()?.takeIf { s -> s.isNotEmpty() } }
+        if (!fallbackExtras.isNullOrEmpty()) return fallbackExtras
+
+        // 6. Legacy / custom RemoteViews tickerText fallback
+        return notification.tickerText?.toString()?.trim().orEmpty()
     }
 
     // Intentionally keep archived records when notifications are cleared or recalled
@@ -153,5 +372,6 @@ class EchoListenerService : NotificationListenerService() {
     override fun onDestroy() {
         super.onDestroy()
         serviceScope.cancel()
+        VoiceAnnouncer.shutdown()
     }
 }

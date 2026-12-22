@@ -1,48 +1,198 @@
 package top.uxjl.echo
 
 import android.content.ComponentName
+import android.content.res.Configuration
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.viewmodel.compose.viewModel
+import top.uxjl.echo.config.EchoFeatureConfig
 import top.uxjl.echo.service.EchoListenerService
-import top.uxjl.echo.ui.MainScreen
 import top.uxjl.echo.ui.EchoViewModel
+import top.uxjl.echo.ui.MainScreen
 import top.uxjl.echo.ui.theme.EchoTheme
+import top.uxjl.echo.ui.theme.EchoBrandFontFamily
+import top.uxjl.echo.ui.theme.LocalUxjlTokens
+import top.uxjl.echo.ui.theme.arcAmbientCanvas
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
 
     private var listenerGranted by mutableStateOf(false)
+    private var isLocked by mutableStateOf(false)
+    private var lastBackgroundAtMs: Long = 0L
 
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        applyImmersiveEdgeToEdge()
+        EchoFeatureConfig.init(this)
         listenerGranted = isNotificationServiceEnabled()
+
+        if (shouldRequireLock()) {
+            isLocked = true
+            promptBiometricUnlock()
+        }
 
         setContent {
             val windowSizeClass = calculateWindowSizeClass(this)
             val vm: EchoViewModel = viewModel()
             EchoTheme {
-                MainScreen(
-                    viewModel = vm,
-                    widthSizeClass = windowSizeClass.widthSizeClass,
-                    hasListenerPermission = listenerGranted
-                )
+                if (isLocked) {
+                    val tokens = LocalUxjlTokens.current
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .arcAmbientCanvas(tokens),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                            modifier = Modifier.padding(32.dp)
+                        ) {
+                            Text(
+                                text = "Echo 已锁定",
+                                color = tokens.textPrimary,
+                                fontSize = 22.sp,
+                                fontFamily = EchoBrandFontFamily,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "通知归档与聊天记录已受隐私锁保护",
+                                color = tokens.textMuted,
+                                fontSize = 13.5.sp
+                            )
+                            Surface(
+                                onClick = { promptBiometricUnlock() },
+                                color = tokens.accent,
+                                shape = CircleShape
+                            ) {
+                                Text(
+                                    text = "验证指纹 / 面容解锁",
+                                    color = Color.White,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 11.dp)
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    MainScreen(
+                        viewModel = vm,
+                        windowSizeClass = windowSizeClass,
+                        hasListenerPermission = listenerGranted
+                    )
+                }
             }
         }
+    }
+
+    private fun applyImmersiveEdgeToEdge() {
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.auto(
+                android.graphics.Color.TRANSPARENT,
+                android.graphics.Color.TRANSPARENT
+            ),
+            navigationBarStyle = SystemBarStyle.auto(
+                android.graphics.Color.TRANSPARENT,
+                android.graphics.Color.TRANSPARENT
+            )
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isStatusBarContrastEnforced = false
+            window.isNavigationBarContrastEnforced = false
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        applyImmersiveEdgeToEdge()
     }
 
     override fun onResume() {
         super.onResume()
         listenerGranted = isNotificationServiceEnabled()
+        if (lastBackgroundAtMs > 0L && (System.currentTimeMillis() - lastBackgroundAtMs) > 30_000L) {
+            if (shouldRequireLock() && !isLocked) {
+                isLocked = true
+                promptBiometricUnlock()
+            }
+        }
+        lastBackgroundAtMs = 0L
+    }
+
+    override fun onStop() {
+        super.onStop()
+        lastBackgroundAtMs = System.currentTimeMillis()
+    }
+
+    private fun shouldRequireLock(): Boolean {
+        if (!EchoFeatureConfig.current(this).enableBiometricLock) return false
+        val bm = BiometricManager.from(this)
+        val authenticators = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        } else {
+            BiometricManager.Authenticators.BIOMETRIC_WEAK
+        }
+        return bm.canAuthenticate(authenticators) == BiometricManager.BIOMETRIC_SUCCESS
+    }
+
+    private fun promptBiometricUnlock() {
+        val executor = ContextCompat.getMainExecutor(this)
+        val prompt = BiometricPrompt(
+            this,
+            executor,
+            object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    isLocked = false
+                }
+            }
+        )
+        val builder = BiometricPrompt.PromptInfo.Builder()
+            .setTitle("解锁 Echo 回声")
+            .setSubtitle("验证指纹、面容或锁屏密码以查看通知历史")
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            builder.setAllowedAuthenticators(
+                BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            builder.setDeviceCredentialAllowed(true)
+        }
+        try {
+            prompt.authenticate(builder.build())
+        } catch (_: Throwable) {
+            isLocked = false
+        }
     }
 
     private fun isNotificationServiceEnabled(): Boolean {

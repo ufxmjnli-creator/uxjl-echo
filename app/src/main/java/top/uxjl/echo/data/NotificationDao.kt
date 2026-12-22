@@ -24,11 +24,26 @@ interface NotificationDao {
     @Query("UPDATE notifications SET isStarred = :starred WHERE id = :id")
     suspend fun setStarred(id: Long, starred: Boolean)
 
+    @Query("UPDATE notifications SET isPickedUp = :pickedUp WHERE id = :id")
+    suspend fun setPickedUp(id: Long, pickedUp: Boolean)
+
+    @Query("SELECT * FROM notifications WHERE isClipboard = 0 ORDER BY timestamp DESC LIMIT :limit")
+    suspend fun getRecentForWidget(limit: Int): List<NotificationEntity>
+
+    @Query("SELECT COUNT(*) FROM notifications WHERE packageName = :pkg AND title = :title AND timestamp = :ts")
+    suspend fun countExactNotification(pkg: String, title: String, ts: Long): Int
+
     @Query("DELETE FROM notifications WHERE id = :id")
     suspend fun deleteById(id: Long)
 
-    @Query("DELETE FROM notifications WHERE isStarred = 0 AND timestamp < :cutoffMs")
-    suspend fun purgeOlderThan(cutoffMs: Long)
+    @Query("SELECT imagePath FROM notifications WHERE isStarred = 0 AND otpCode IS NULL AND (pickupCode IS NULL OR isPickedUp = 1) AND timestamp < :cutoffMs AND imagePath IS NOT NULL")
+    suspend fun getExpiredImagePaths(cutoffMs: Long): List<String>
+
+    @Query("DELETE FROM notifications WHERE isStarred = 0 AND otpCode IS NULL AND (pickupCode IS NULL OR isPickedUp = 1) AND timestamp < :cutoffMs")
+    suspend fun purgeOlderThan(cutoffMs: Long): Int
+
+    @Query("UPDATE notifications SET imagePath = NULL WHERE imagePath IS NOT NULL")
+    suspend fun clearAllImagePaths()
 
     // Muted app rules
     @Query("SELECT * FROM muted_apps ORDER BY createdAt DESC")

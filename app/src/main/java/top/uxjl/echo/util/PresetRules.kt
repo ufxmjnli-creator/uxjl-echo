@@ -9,7 +9,7 @@ object PresetRules {
 
     fun defaults(): List<FilterRuleEntity> = listOf(
         FilterRuleEntity(
-            name = "国内营销与广告推送自动划掉",
+            name = "屏蔽营销与推广通知",
             enabled = true,
             packageFilter = "*",
             pattern = """回T退订|退订回[TN]|拒收请回复|限时抢购|限时秒杀|满\d+减\d+|优惠券|代金券|红包雨|立即领取|点击领取|专属福利|会员专享|年中大促|双11|双12|618狂欢|砍一刀|好友助力|抽奖赢|免费领|签到领""",
@@ -19,7 +19,7 @@ object PresetRules {
             isPreset = true
         ),
         FilterRuleEntity(
-            name = "国际应用促销与推广划掉",
+            name = "屏蔽国际应用促销通知",
             enabled = true,
             packageFilter = "*",
             pattern = """(?i)(flash sale|limited[- ]time offer|\d+%\s*off|promo code|special offer|deal of the day|claim your reward|don't miss out|期間限定|セール開催|クーポン配布|キャンペーン実施)""",
@@ -29,7 +29,7 @@ object PresetRules {
             isPreset = true
         ),
         FilterRuleEntity(
-            name = "快递取件与收付款自动标星",
+            name = "自动标星取件与账单",
             enabled = true,
             packageFilter = "*",
             pattern = """取件码|凭码取件|菜鸟驿站|丰巢|快递柜|已签收|已到账|收款到账|微信支付收款|支付宝到账|交易提醒|(?i)(out for delivery|package delivered|payment received)""",
@@ -39,7 +39,7 @@ object PresetRules {
             isPreset = true
         ),
         FilterRuleEntity(
-            name = "社交群聊防轰炸冷却 (90秒)",
+            name = "合并社交群聊连续提醒",
             enabled = false,
             packageFilter = "CAT:SOCIAL",
             pattern = "",
@@ -49,7 +49,7 @@ object PresetRules {
             isPreset = true
         ),
         FilterRuleEntity(
-            name = "应用更新与清理优化骚扰划掉",
+            name = "屏蔽应用更新与清理提醒",
             enabled = false,
             packageFilter = "*",
             pattern = """发现新版本|应用更新|版本升级|立即更新|垃圾清理|一键优化|内存不足|加速清理""",
@@ -72,6 +72,7 @@ object PresetRules {
                     put("isRegex", r.isRegex)
                     put("action", r.action)
                     put("cooldownSec", r.cooldownSec)
+                    if (r.activeTimeRange.isNotBlank()) put("activeTimeRange", r.activeTimeRange)
                 }
             )
         }
@@ -102,7 +103,8 @@ object PresetRules {
                     isRegex = obj.optBoolean("isRegex", true),
                     action = obj.optString("action", RuleAction.DISMISS_ARCHIVE),
                     cooldownSec = obj.optInt("cooldownSec", 0).coerceAtLeast(0),
-                    isPreset = false
+                    isPreset = false,
+                    activeTimeRange = obj.optString("activeTimeRange", "").trim()
                 )
             )
         }
