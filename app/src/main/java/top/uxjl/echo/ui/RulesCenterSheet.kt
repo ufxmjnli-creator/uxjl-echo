@@ -390,14 +390,23 @@ fun RulesCenterSheet(
                         val f = state.flags
                         val currentKey = f.selectedIconKey
                         val activeHoliday = remember { EchoIconManager.resolveHolidayIcon() }
+                        val activeAnnual = remember { EchoIconManager.resolveAnnualIcon() }
+                        val effectiveIcon = if (f.enableHolidayAutoIcon) (activeHoliday ?: activeAnnual) else EchoAppIcon.fromKey(currentKey)
+                        val displayKey = effectiveIcon.key
                         SettingsPageIntro("选择桌面上显示的 Echo 图标。返回桌面后，新图标将在数秒内生效。")
+                        AppIconSpotlightCard(icon = effectiveIcon)
                         FeatureToggleRow(
-                            title = "节日自动换标",
-                            subtitle = "在圣诞、除夕、春节、财神节、端午和中秋期间自动切换对应图标，节后恢复为下方所选图标。",
+                            title = "自动更换图标",
+                            subtitle = "平日按年份自动显示年度典藏，圣诞、除夕、春节、财神节、端午和中秋期间临时切换为节日图标。",
                             checked = f.enableHolidayAutoIcon,
                             onCheckedChange = { v -> onUpdateFlags { it.copy(enableHolidayAutoIcon = v) } }
                         )
-                        if (f.enableHolidayAutoIcon && activeHoliday != null) {
+                        if (f.enableHolidayAutoIcon) {
+                            val hintText = if (activeHoliday != null) {
+                                "当前处于节日期间，桌面将优先显示「${activeHoliday.label}」，节后自动恢复为「${activeAnnual.label}」。"
+                            } else {
+                                "当前自动显示当年年度典藏「${activeAnnual.label}」，跨年后将自动更新。"
+                            }
                             Surface(
                                 color = tokens.bgSubtle,
                                 shape = RoundedCornerShape(14.dp),
@@ -405,7 +414,7 @@ fun RulesCenterSheet(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
-                                    text = "当前处于节日期间，桌面将优先显示「${activeHoliday.label}」。",
+                                    text = hintText,
                                     color = tokens.textSecondary,
                                     fontSize = 12.sp,
                                     lineHeight = 17.sp,
@@ -418,36 +427,44 @@ fun RulesCenterSheet(
                         val festiveIcons = remember { EchoAppIcon.entries.filter { it.category == EchoIconCategory.FESTIVE } }
 
                         val handleSelectIcon: (EchoAppIcon) -> Unit = { icon ->
-                            val shouldPauseHoliday = f.enableHolidayAutoIcon && activeHoliday != null && icon != activeHoliday
+                            val shouldPauseAuto = f.enableHolidayAutoIcon && icon != effectiveIcon
                             onUpdateFlags {
                                 it.copy(
                                     selectedIconKey = icon.key,
-                                    enableHolidayAutoIcon = if (shouldPauseHoliday) false else it.enableHolidayAutoIcon
+                                    enableHolidayAutoIcon = if (shouldPauseAuto) false else it.enableHolidayAutoIcon
                                 )
                             }
-                            if (shouldPauseHoliday) {
-                                echoToast.show("已选「${icon.label}」，已暂停节日自动换标")
+                            if (shouldPauseAuto) {
+                                echoToast.show("已选「${icon.label}」，已暂停自动换标")
                             }
                         }
 
                         SettingsGroupHeader("经典图标")
                         AppIconGrid(
                             icons = classicIcons,
-                            selectedKey = currentKey,
+                            selectedKey = displayKey,
                             onSelect = handleSelectIcon
                         )
 
                         SettingsGroupHeader("年度典藏")
+                        Text(
+                            text = "每年 12 月画给新一年的云朵，连起来正好是这八年的界面风潮。",
+                            color = tokens.textMuted,
+                            fontSize = 11.5.sp,
+                            lineHeight = 16.sp,
+                            fontFamily = EchoUiZhFontFamily,
+                            modifier = Modifier.padding(horizontal = 4.dp)
+                        )
                         AppIconGrid(
                             icons = annualIcons,
-                            selectedKey = currentKey,
+                            selectedKey = displayKey,
                             onSelect = handleSelectIcon
                         )
 
                         SettingsGroupHeader("节日限定")
                         AppIconGrid(
                             icons = festiveIcons,
-                            selectedKey = currentKey,
+                            selectedKey = displayKey,
                             onSelect = handleSelectIcon
                         )
                     }
@@ -455,8 +472,8 @@ fun RulesCenterSheet(
                     SettingsSection.ABOUT -> {
                         val versionName = remember {
                             runCatching {
-                                context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "26.12"
-                            }.getOrDefault("26.12")
+                                context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "26.12.2"
+                            }.getOrDefault("26.12.2")
                         }
                         val heroIcon = remember(state.flags.selectedIconKey, state.flags.enableHolidayAutoIcon) {
                             EchoIconManager.resolveTargetIcon(state.flags)
@@ -1864,6 +1881,98 @@ private fun formatRuleSubtitle(rule: FilterRuleEntity): String {
 }
 
 @Composable
+private fun AppIconSpotlightCard(icon: EchoAppIcon) {
+    val tokens = LocalUxjlTokens.current
+    Surface(
+        color = tokens.bgSurface,
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(0.75.dp, tokens.borderHairline),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        AnimatedContent(
+            targetState = icon,
+            transitionSpec = {
+                fadeIn(animationSpec = tween(180)) togetherWith fadeOut(animationSpec = tween(120))
+            },
+            label = "icon_spotlight"
+        ) { target ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 13.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(56.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .border(0.5.dp, tokens.borderHairline, RoundedCornerShape(14.dp))
+                ) {
+                    Image(
+                        painter = painterResource(id = target.previewRes),
+                        contentDescription = target.label,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = target.label,
+                            color = tokens.textPrimary,
+                            fontSize = 14.5.sp,
+                            fontFamily = EchoUiZhFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Surface(
+                            color = tokens.bgSubtle,
+                            shape = CircleShape,
+                            border = BorderStroke(0.5.dp, tokens.borderHairline)
+                        ) {
+                            Text(
+                                text = target.subtitle,
+                                color = tokens.textSecondary,
+                                fontSize = 10.sp,
+                                fontFamily = EchoUiZhFontFamily,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                            )
+                        }
+                        if (target.stamp != null) {
+                            Spacer(modifier = Modifier.weight(1f))
+                            Text(
+                                text = target.stamp,
+                                color = tokens.textMuted,
+                                fontSize = 11.sp,
+                                fontFamily = EchoUiZhFontFamily,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                    Text(
+                        text = target.story,
+                        color = tokens.textSecondary,
+                        fontSize = 12.sp,
+                        lineHeight = 17.5.sp,
+                        fontFamily = EchoUiZhFontFamily
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun AppIconGrid(
     icons: List<EchoAppIcon>,
     selectedKey: String,
@@ -1872,12 +1981,12 @@ private fun AppIconGrid(
     val tokens = LocalUxjlTokens.current
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         icons.chunked(3).forEach { rowIcons ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 rowIcons.forEach { icon ->
                     val isSelected = icon.key == selectedKey
@@ -1894,15 +2003,15 @@ private fun AppIconGrid(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 8.dp, vertical = 12.dp),
+                                .padding(horizontal = 4.dp, vertical = 12.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(60.dp)
-                                    .clip(RoundedCornerShape(15.dp))
-                                    .border(0.5.dp, tokens.borderHairline, RoundedCornerShape(15.dp))
+                                    .size(56.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .border(0.5.dp, tokens.borderHairline, RoundedCornerShape(14.dp))
                             ) {
                                 Image(
                                     painter = painterResource(id = icon.previewRes),
@@ -1914,7 +2023,9 @@ private fun AppIconGrid(
                             Text(
                                 text = icon.label,
                                 color = tokens.textPrimary,
-                                fontSize = 12.5.sp,
+                                fontSize = 11.5.sp,
+                                letterSpacing = (-0.2).sp,
+                                fontFamily = EchoUiZhFontFamily,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -1923,6 +2034,7 @@ private fun AppIconGrid(
                                 text = icon.subtitle,
                                 color = tokens.textMuted,
                                 fontSize = 10.5.sp,
+                                fontFamily = EchoUiZhFontFamily,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )

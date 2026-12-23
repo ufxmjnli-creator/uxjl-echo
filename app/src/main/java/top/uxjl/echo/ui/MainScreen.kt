@@ -227,8 +227,8 @@ fun MainScreen(
         runCatching {
             val pi = context.packageManager.getPackageInfo(context.packageName, 0)
             val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) pi.longVersionCode else @Suppress("DEPRECATION") pi.versionCode.toLong()
-            code to (pi.versionName ?: "26.12")
-        }.getOrDefault(261201L to "26.12")
+            code to (pi.versionName ?: "26.12.1")
+        }.getOrDefault(261202L to "26.12.1")
     }
     LaunchedEffect(hasListenerPermission) {
         val prefs = context.getSharedPreferences("echo_release_notes", Context.MODE_PRIVATE)
