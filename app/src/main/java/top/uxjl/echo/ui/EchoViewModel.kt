@@ -2,6 +2,11 @@ package top.uxjl.echo.ui
 
 import android.app.Application
 import android.net.Uri
+import java.io.File
+import android.provider.MediaStore
+import android.os.Environment
+import android.os.Build
+import android.content.ContentValues
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
@@ -443,7 +448,7 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch {
             val removed = purgeExpiredInternal(days)
-            onDone("已清理 $days 天前非标星/非验证码记录：$removed 条")
+            onDone("已清理 $removed 条过期记录")
         }
     }
 
@@ -478,6 +483,59 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
             val s = uiState.value
             val res = EchoBackupManager.exportBackup(getApplication(), uri, s.allItems, s.rules, s.mutedApps)
             onDone(res.first, res.second)
+        }
+    }
+
+    fun exportCsvToDownloads(fileName: String, onDone: (Boolean, String) -> Unit) {
+        viewModelScope.launch {
+            val uri = createDownloadsUri(fileName, "text/csv")
+            if (uri == null) {
+                onDone(false, "无法创建导出文件")
+                return@launch
+            }
+            val res = CsvExporter.exportToUri(getApplication(), uri, uiState.value.allItems)
+            if (res.first) {
+                onDone(true, "已保存至下载目录/Echo/$fileName")
+            } else {
+                onDone(false, res.second)
+            }
+        }
+    }
+
+    fun exportBackupToDownloads(fileName: String, onDone: (Boolean, String) -> Unit) {
+        viewModelScope.launch {
+            val uri = createDownloadsUri(fileName, "application/json")
+            if (uri == null) {
+                onDone(false, "无法创建备份文件")
+                return@launch
+            }
+            val s = uiState.value
+            val res = EchoBackupManager.exportBackup(getApplication(), uri, s.allItems, s.rules, s.mutedApps)
+            if (res.first) {
+                onDone(true, "已保存至下载目录/Echo/$fileName")
+            } else {
+                onDone(false, res.second)
+            }
+        }
+    }
+
+    private fun createDownloadsUri(fileName: String, mimeType: String): Uri? {
+        val ctx = getApplication<Application>()
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+                    put(MediaStore.Downloads.MIME_TYPE, mimeType)
+                    put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/Echo")
+                }
+                ctx.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+            } else {
+                val dir = ctx.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: ctx.filesDir
+                val target = File(dir, fileName)
+                Uri.fromFile(target)
+            }
+        } catch (_: Throwable) {
+            null
         }
     }
 

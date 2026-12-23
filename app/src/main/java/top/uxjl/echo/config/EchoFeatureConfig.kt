@@ -4,6 +4,7 @@ import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.updateAndGet
 
 data class EchoFeatureFlags(
     val enableActiveRules: Boolean = true,
@@ -113,8 +114,7 @@ object EchoFeatureConfig {
 
     fun update(context: Context, transform: (EchoFeatureFlags) -> EchoFeatureFlags) {
         init(context)
-        val next = transform(_flags.value)
-        _flags.value = next
+        val next = _flags.updateAndGet(transform)
         context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
             .edit()
             .putBoolean(KEY_ACTIVE_RULES, next.enableActiveRules)

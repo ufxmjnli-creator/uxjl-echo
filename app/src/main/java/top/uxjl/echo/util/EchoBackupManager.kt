@@ -51,6 +51,8 @@ object EchoBackupManager {
                     put("webhookMethod", f.webhookMethod)
                     put("webhookOnlyOtp", f.webhookOnlyOtp)
                     put("retentionDays", f.retentionDays)
+                    put("selectedIconKey", f.selectedIconKey)
+                    put("enableHolidayAutoIcon", f.enableHolidayAutoIcon)
                 })
                 put("mutedApps", JSONArray().apply {
                     for (m in mutedApps) {
@@ -152,7 +154,9 @@ object EchoBackupManager {
                         webhookUrl = fj.optString("webhookUrl", cur.webhookUrl),
                         webhookMethod = fj.optString("webhookMethod", cur.webhookMethod),
                         webhookOnlyOtp = fj.optBoolean("webhookOnlyOtp", cur.webhookOnlyOtp),
-                        retentionDays = fj.optInt("retentionDays", cur.retentionDays)
+                        retentionDays = fj.optInt("retentionDays", cur.retentionDays),
+                        selectedIconKey = fj.optString("selectedIconKey", cur.selectedIconKey),
+                        enableHolidayAutoIcon = fj.optBoolean("enableHolidayAutoIcon", cur.enableHolidayAutoIcon)
                     )
                 }
             }

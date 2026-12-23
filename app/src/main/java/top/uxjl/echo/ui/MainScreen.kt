@@ -14,6 +14,14 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
+import kotlin.math.roundToInt
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.layout.offset
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -113,6 +121,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -136,6 +145,7 @@ import top.uxjl.echo.ui.theme.verticalFadingEdge
 import top.uxjl.echo.util.AlertDispatcher
 import top.uxjl.echo.util.AppCategory
 import top.uxjl.echo.util.BillExtractor
+import top.uxjl.echo.util.EchoIconManager
 import top.uxjl.echo.util.NotificationActionCache
 import top.uxjl.echo.util.JumpOutcome
 import top.uxjl.echo.util.NotificationMediaStore
@@ -194,11 +204,46 @@ fun MainScreen(
     var previewImagePath by remember { mutableStateOf<String?>(null) }
     var showMutedSheet by remember { mutableStateOf(false) }
     var showRulesSheet by remember { mutableStateOf(false) }
-    var showCompactSidebar by remember { mutableStateOf(false) }
+    val drawerProgress = remember { Animatable(0f) }
+    val drawerScope = rememberCoroutineScope()
+    val drawerSpring = remember {
+        spring<Float>(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        )
+    }
+    fun openCompactDrawer() {
+        drawerScope.launch { drawerProgress.animateTo(1f, drawerSpring) }
+    }
+    fun closeCompactDrawer() {
+        drawerScope.launch { drawerProgress.animateTo(0f, drawerSpring) }
+    }
     var showSettingsPane by remember { mutableStateOf(false) }
     var rulePrefill by remember { mutableStateOf<RulePrefill?>(null) }
     var browseWithoutPermission by remember { mutableStateOf(false) }
     val echoToast = remember { EchoToastState() }
+    var showUpgradeWhatsNew by remember { mutableStateOf(false) }
+    val currentAppVersion = remember {
+        runCatching {
+            val pi = context.packageManager.getPackageInfo(context.packageName, 0)
+            val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) pi.longVersionCode else @Suppress("DEPRECATION") pi.versionCode.toLong()
+            code to (pi.versionName ?: "26.12")
+        }.getOrDefault(261201L to "26.12")
+    }
+    LaunchedEffect(hasListenerPermission) {
+        val prefs = context.getSharedPreferences("echo_release_notes", Context.MODE_PRIVATE)
+        val lastSeen = prefs.getLong("last_seen_version_code", 0L)
+        val curCode = currentAppVersion.first
+        if (lastSeen == 0L) {
+            if (hasListenerPermission) {
+                showUpgradeWhatsNew = true
+            } else {
+                prefs.edit().putLong("last_seen_version_code", curCode).apply()
+            }
+        } else if (lastSeen < curCode) {
+            showUpgradeWhatsNew = true
+        }
+    }
 
     val handleJump: (NotificationEntity) -> Unit = { item ->
         if (!state.flags.enableDirectJump) {
@@ -233,10 +278,10 @@ fun MainScreen(
     }
     val selectedThread = activeThreadKey?.let { key -> state.threads.firstOrNull { it.key == key } }
 
-    BackHandler(enabled = previewImagePath != null || showCompactSidebar || activeDetailItem != null || activeThreadKey != null || showRulesSheet) {
+    BackHandler(enabled = previewImagePath != null || drawerProgress.value > 0.01f || activeDetailItem != null || activeThreadKey != null || showRulesSheet) {
         when {
             previewImagePath != null -> previewImagePath = null
-            showCompactSidebar -> showCompactSidebar = false
+            drawerProgress.value > 0.01f -> closeCompactDrawer()
             activeDetailItem != null -> activeDetailItem = null
             activeThreadKey != null -> activeThreadKey = null
             showRulesSheet -> showRulesSheet = false
@@ -331,7 +376,9 @@ fun MainScreen(
                                 onGetMediaCacheBytes = viewModel::getMediaCacheBytes,
                                 onClearMediaCache = viewModel::clearMediaCache,
                                 onExportCsv = viewModel::exportCsvToUri,
+                                onExportCsvFallback = viewModel::exportCsvToDownloads,
                                 onExportBackup = viewModel::exportBackupToUri,
+                                onExportBackupFallback = viewModel::exportBackupToDownloads,
                                 onImportBackup = viewModel::importBackupFromUri,
                                 onToggleLanMirror = viewModel::toggleLanMirror,
                                 prefillRule = rulePrefill,
@@ -523,7 +570,9 @@ fun MainScreen(
                             onGetMediaCacheBytes = viewModel::getMediaCacheBytes,
                             onClearMediaCache = viewModel::clearMediaCache,
                             onExportCsv = viewModel::exportCsvToUri,
+                            onExportCsvFallback = viewModel::exportCsvToDownloads,
                             onExportBackup = viewModel::exportBackupToUri,
+                            onExportBackupFallback = viewModel::exportBackupToDownloads,
                             onImportBackup = viewModel::importBackupFromUri,
                             onToggleLanMirror = viewModel::toggleLanMirror,
                             prefillRule = rulePrefill,
@@ -602,58 +651,64 @@ fun MainScreen(
                     }
                     else -> {
                         var compactSearchOpen by remember { mutableStateOf(false) }
-                        val activeAppLabel = remember(selectedAppPkg, state.allItems) {
-                            selectedAppPkg?.let { key ->
-                                val parts = key.split("::")
-                                val pkg = parts[0]
-                                val isClone = parts.getOrNull(1) == "1"
-                                val match = state.allItems.firstOrNull { !it.isClipboard && it.packageName == pkg && it.isCloneApp == isClone }
-                                match?.let { if (isClone) "${it.appName} (分身)" else it.appName }
-                            }
-                        }
-                        val compactTitle = activeAppLabel ?: when (state.view) {
-                            NavView.ALL -> "Echo"
-                            NavView.THREADS -> "会话"
-                            NavView.PICKUP -> "取件码"
-                            NavView.BILLS -> "账单"
-                            NavView.OTP -> "验证码"
-                            NavView.STARRED -> "标星"
-                            NavView.MEDIA -> "图片"
-                            NavView.CLIPBOARD -> "剪贴板"
-                            NavView.FILTERED -> "已拦截"
-                        }
+                        val drawerWidth = minOf(windowWidth * 0.82f, 296.dp)
+                        val drawerWidthPx = with(LocalDensity.current) { drawerWidth.toPx().coerceAtLeast(1f) }
+                        val progress = drawerProgress.value
 
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .pointerInput(showCompactSidebar) {
-                                    var totalDrag = 0f
-                                    var triggered = false
+                                .pointerInput(drawerWidthPx) {
+                                    val velocityTracker = VelocityTracker()
                                     detectHorizontalDragGestures(
                                         onDragStart = {
-                                            totalDrag = 0f
-                                            triggered = false
+                                            velocityTracker.resetTracking()
                                         },
-                                        onHorizontalDrag = { _, dragAmount ->
-                                            totalDrag += dragAmount
-                                            if (!triggered && !showCompactSidebar && kotlin.math.abs(totalDrag) > 120f) {
-                                                triggered = true
-                                                showCompactSidebar = true
+                                        onHorizontalDrag = { change, dragAmount ->
+                                            val cur = drawerProgress.value
+                                            if (cur <= 0f && dragAmount <= 0f) return@detectHorizontalDragGestures
+                                            if (cur >= 1f && dragAmount >= 0f) return@detectHorizontalDragGestures
+                                            velocityTracker.addPosition(change.uptimeMillis, change.position)
+                                            drawerScope.launch {
+                                                drawerProgress.snapTo((drawerProgress.value + dragAmount / drawerWidthPx).coerceIn(0f, 1f))
+                                            }
+                                        },
+                                        onDragEnd = {
+                                            val vx = velocityTracker.calculateVelocity().x
+                                            val cur = drawerProgress.value
+                                            val target = when {
+                                                vx > 480f -> 1f
+                                                vx < -480f -> 0f
+                                                cur > 0.35f -> 1f
+                                                else -> 0f
+                                            }
+                                            drawerScope.launch {
+                                                drawerProgress.animateTo(target, drawerSpring)
+                                            }
+                                        },
+                                        onDragCancel = {
+                                            val target = if (drawerProgress.value > 0.35f) 1f else 0f
+                                            drawerScope.launch {
+                                                drawerProgress.animateTo(target, drawerSpring)
                                             }
                                         }
                                     )
                                 }
                         ) {
-                            Column(modifier = Modifier.fillMaxSize()) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .offset { IntOffset((drawerProgress.value * drawerWidthPx).roundToInt(), 0) }
+                            ) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 6.dp),
+                                        .padding(start = 10.dp, end = 12.dp, top = 8.dp, bottom = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     IconButton(
-                                        onClick = { showCompactSidebar = true },
+                                        onClick = { openCompactDrawer() },
                                         modifier = Modifier.size(38.dp)
                                     ) {
                                         Icon(
@@ -664,14 +719,13 @@ fun MainScreen(
                                         )
                                     }
                                     Text(
-                                        text = compactTitle,
-                                        fontSize = if (compactTitle == "Echo") 22.sp else 19.sp,
-                                        fontFamily = if (compactTitle == "Echo") EchoBrandFontFamily else EchoUiZhFontFamily,
-                                        fontWeight = if (compactTitle == "Echo") FontWeight.Medium else FontWeight.SemiBold,
+                                        text = "Echo",
+                                        fontSize = 22.sp,
+                                        fontFamily = EchoBrandFontFamily,
+                                        fontWeight = FontWeight.Medium,
                                         letterSpacing = (-0.3).sp,
                                         color = tokens.textPrimary,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f)
                                     )
                                     if (!hasListenerPermission) {
@@ -716,17 +770,7 @@ fun MainScreen(
                                             )
                                         }
                                     }
-                                    IconButton(
-                                        onClick = { showRulesSheet = true },
-                                        modifier = Modifier.size(36.dp)
-                                    ) {
-                                        Icon(
-                                            painter = painterResource(id = top.uxjl.echo.R.drawable.ic_ph_settings),
-                                            contentDescription = "设置",
-                                            tint = tokens.iconDefault,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
+
                                 }
 
                                 AnimatedVisibility(visible = compactSearchOpen || state.query.isNotEmpty()) {
@@ -797,62 +841,43 @@ fun MainScreen(
                                             echoToast.show("已屏蔽 $appName 的后续通知")
                                         }
                                     },
+                                    startPadding = 16.dp,
+                                    endPadding = 16.dp,
+                                    topPadding = 4.dp,
                                     modifier = Modifier
                                         .weight(1f)
                                         .fillMaxWidth()
                                 )
                             }
 
-                            AnimatedVisibility(
-                                visible = showCompactSidebar,
-                                enter = fadeIn(tween(200)),
-                                exit = fadeOut(tween(180))
-                            ) {
+                            if (progress > 0.005f) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .background(Color.Black.copy(alpha = if (tokens.isDark) 0.54f else 0.26f))
+                                        .offset { IntOffset((drawerProgress.value * drawerWidthPx).roundToInt(), 0) }
+                                        .background(Color.Black.copy(alpha = progress * if (tokens.isDark) 0.44f else 0.16f))
                                         .clickable(
                                             interactionSource = remember { MutableInteractionSource() },
                                             indication = null,
-                                            onClick = { showCompactSidebar = false }
+                                            onClick = { closeCompactDrawer() }
                                         )
                                 )
-                            }
 
-                            AnimatedVisibility(
-                                visible = showCompactSidebar,
-                                enter = slideInHorizontally(
-                                    animationSpec = tween(240, easing = FastOutSlowInEasing),
-                                    initialOffsetX = { -it }
-                                ),
-                                exit = slideOutHorizontally(
-                                    animationSpec = tween(200, easing = FastOutSlowInEasing),
-                                    targetOffsetX = { -it }
-                                ),
-                                modifier = Modifier.align(Alignment.CenterStart)
-                            ) {
-                                val overlayWidth = minOf(windowWidth * 0.84f, 304.dp)
                                 Surface(
-                                    color = Color.Transparent,
-                                    shape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp),
-                                    border = BorderStroke(0.75.dp, tokens.borderHairline),
-                                    shadowElevation = if (!tokens.isDark) 12.dp else 0.dp,
+                                    color = tokens.bgSurface,
+                                    shadowElevation = if (!tokens.isDark) (6f * progress).dp else 0.dp,
                                     modifier = Modifier
-                                        .width(overlayWidth)
+                                        .align(Alignment.CenterStart)
+                                        .width(drawerWidth)
                                         .fillMaxHeight()
-                                        .clip(RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp))
-                                        .arcAmbientCanvas(tokens)
-                                        .pointerInput(Unit) {
-                                            var closeDrag = 0f
-                                            detectHorizontalDragGestures(
-                                                onDragStart = { closeDrag = 0f },
-                                                onHorizontalDrag = { _, dragAmount ->
-                                                    closeDrag += dragAmount
-                                                    if (closeDrag < -90f) {
-                                                        showCompactSidebar = false
-                                                    }
-                                                }
+                                        .offset { IntOffset(((drawerProgress.value - 1f) * drawerWidthPx).roundToInt(), 0) }
+                                        .drawBehind {
+                                            val strokePx = 0.75.dp.toPx()
+                                            drawLine(
+                                                color = tokens.borderHairline,
+                                                start = Offset(size.width - strokePx / 2f, 0f),
+                                                end = Offset(size.width - strokePx / 2f, size.height),
+                                                strokeWidth = strokePx
                                             )
                                         }
                                 ) {
@@ -863,25 +888,26 @@ fun MainScreen(
                                         settingsActive = showRulesSheet,
                                         compactRows = compactSidebarRows,
                                         allowWholeScroll = allowWholeSidebarScroll,
+                                        showSearchButton = false,
                                         onSelectAppKey = { appKey ->
                                             selectedAppPkg = appKey
                                             if (appKey != null && state.view == NavView.CLIPBOARD) {
                                                 viewModel.selectView(NavView.ALL)
                                             }
-                                            showCompactSidebar = false
+                                            closeCompactDrawer()
                                         },
                                         onGrantPermission = {
-                                            showCompactSidebar = false
+                                            closeCompactDrawer()
                                             openNotificationListenerSettings(context)
                                         },
                                         viewModel = viewModel,
                                         onOpenRulesSheet = {
-                                            showCompactSidebar = false
+                                            closeCompactDrawer()
                                             showRulesSheet = true
                                         },
                                         modifier = Modifier
                                             .fillMaxSize()
-                                            .padding(end = 10.dp)
+                                            .padding(end = 8.dp)
                                     )
                                 }
                             }
@@ -905,8 +931,25 @@ fun MainScreen(
 
         EchoToastHost(
             state = echoToast,
-            modifier = Modifier.align(Alignment.TopCenter)
+            modifier = Modifier.align(Alignment.BottomCenter)
         )
+
+        if (showUpgradeWhatsNew && (hasListenerPermission || browseWithoutPermission)) {
+            val activeIcon = remember(state.flags.selectedIconKey, state.flags.enableHolidayAutoIcon) {
+                EchoIconManager.resolveTargetIcon(state.flags)
+            }
+            WhatsNewDialog(
+                versionName = currentAppVersion.second,
+                iconRes = activeIcon.previewRes,
+                onDismiss = {
+                    showUpgradeWhatsNew = false
+                    context.getSharedPreferences("echo_release_notes", Context.MODE_PRIVATE)
+                        .edit()
+                        .putLong("last_seen_version_code", currentAppVersion.first)
+                        .apply()
+                }
+            )
+        }
     }
 
     if (showMutedSheet) {
@@ -1713,373 +1756,6 @@ private fun drawableToBitmap(drawable: Drawable): Bitmap? {
 }
 
 @Composable
-private fun SidebarNavItem(
-    label: String,
-    count: Int,
-    active: Boolean,
-    onClick: () -> Unit
-) {
-    val tokens = LocalUxjlTokens.current
-    Surface(
-        onClick = onClick,
-        color = if (active) tokens.bgSurface else tokens.bgSubtle,
-        shape = RoundedCornerShape(12.dp),
-        border = if (active) BorderStroke(0.5.dp, tokens.borderHairline) else null
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 9.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = label,
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.Medium,
-                color = if (active) tokens.textPrimary else tokens.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            Text(
-                text = count.toString(),
-                fontSize = 12.sp,
-                color = if (active) tokens.accent else tokens.textMuted,
-                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal
-            )
-        }
-    }
-}
-
-@Composable
-private fun FeedPane(
-    state: UiState,
-    showCompactStrip: Boolean,
-    isParallelMode: Boolean,
-    selectedItemId: Long?,
-    selectedThreadKey: String?,
-    hasListenerPermission: Boolean,
-    viewModel: EchoViewModel,
-    onOpenDetail: (NotificationEntity) -> Unit,
-    onOpenThread: (NotificationThread) -> Unit,
-    onDirectJump: (NotificationEntity) -> Unit,
-    onOpenImage: (String) -> Unit,
-    onOpenMutedSheet: () -> Unit,
-    onOpenRulesSheet: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val tokens = LocalUxjlTokens.current
-    val context = LocalContext.current
-    var clipDraft by remember { mutableStateOf("") }
-    val activeCategories = remember(state.allItems) {
-        AppCategory.entries.filter { cat -> state.allItems.any { it.category == cat.code } }
-    }
-
-    Column(modifier = modifier) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            if (showCompactStrip) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Echo",
-                        fontSize = 23.sp,
-                        fontFamily = EchoBrandFontFamily,
-                        fontWeight = FontWeight.Medium,
-                        letterSpacing = (-0.4).sp,
-                        color = tokens.textPrimary
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Surface(onClick = onOpenRulesSheet, color = tokens.accentSoft, shape = CircleShape) {
-                            Text(
-                                text = "控制中心",
-                                color = tokens.accent,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
-                            )
-                        }
-                        if (state.mutedApps.isNotEmpty()) {
-                            Surface(onClick = onOpenMutedSheet, color = tokens.amberSoft, shape = CircleShape) {
-                                Text(
-                                    text = "已屏蔽 ${state.mutedApps.size}",
-                                    color = tokens.amber,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                )
-                            }
-                        }
-                        if (!hasListenerPermission) {
-                            Surface(
-                                onClick = { openNotificationListenerSettings(context) },
-                                color = tokens.amberSoft,
-                                shape = CircleShape
-                            ) {
-                                Text(
-                                    text = "未开启监听",
-                                    color = tokens.amber,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            Surface(
-                color = tokens.bgSurface,
-                shape = CircleShape,
-                border = BorderStroke(0.5.dp, tokens.borderHairline)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = EchoIcons.Search,
-                        contentDescription = null,
-                        tint = tokens.textMuted,
-                        modifier = Modifier.size(17.dp)
-                    )
-                    Box(
-                        modifier = Modifier.weight(1f),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        if (state.query.isEmpty()) {
-                            Text(
-                                text = "搜索发件人、内容或验证码…",
-                                color = tokens.textMuted,
-                                fontSize = 14.sp
-                            )
-                        }
-                        BasicTextField(
-                            value = state.query,
-                            onValueChange = viewModel::updateQuery,
-                            singleLine = true,
-                            textStyle = TextStyle(
-                                color = tokens.textPrimary,
-                                fontSize = 14.sp,
-                                fontFamily = EchoUiZhFontFamily
-                            ),
-                            cursorBrush = SolidColor(tokens.accent),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                }
-            }
-
-            if (showCompactStrip) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    FilterChipPill("全部", state.view == NavView.ALL && state.selectedCategory == null && state.selectedPackage == null) {
-                        viewModel.selectView(NavView.ALL)
-                    }
-                    FilterChipPill("会话", state.view == NavView.THREADS) {
-                        viewModel.selectView(NavView.THREADS)
-                    }
-                    FilterChipPill("验证码", state.view == NavView.OTP) {
-                        viewModel.selectView(NavView.OTP)
-                    }
-                    FilterChipPill("取件码", state.view == NavView.PICKUP) {
-                        viewModel.selectView(NavView.PICKUP)
-                    }
-                    FilterChipPill("账单", state.view == NavView.BILLS) {
-                        viewModel.selectView(NavView.BILLS)
-                    }
-                    FilterChipPill("图片", state.view == NavView.MEDIA) {
-                        viewModel.selectView(NavView.MEDIA)
-                    }
-                    FilterChipPill("已拦截", state.view == NavView.FILTERED) {
-                        viewModel.selectView(NavView.FILTERED)
-                    }
-                    FilterChipPill("剪贴板", state.view == NavView.CLIPBOARD) {
-                        viewModel.selectView(NavView.CLIPBOARD)
-                    }
-                    FilterChipPill("已标星", state.view == NavView.STARRED) {
-                        viewModel.selectView(NavView.STARRED)
-                    }
-                    if (state.flags.enableAutoCategorize) activeCategories.forEach { cat ->
-                        FilterChipPill(cat.label, state.selectedCategory == cat) {
-                            viewModel.toggleCategory(cat)
-                        }
-                    }
-                }
-            }
-        }
-
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            if (!hasListenerPermission) {
-                item(key = "perm_banner") {
-                    PermissionBanner(
-                        onGrant = {
-                            context.startActivity(
-                                Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            )
-                        }
-                    )
-                }
-            }
-
-            if (state.view == NavView.BILLS) {
-                item(key = "bill_summary") {
-                    val b = state.billSummary
-                    BillSummaryCard(summary = b)
-                }
-            }
-
-            if (state.view == NavView.CLIPBOARD) {
-                item(key = "clip_composer") {
-                    Surface(
-                        color = tokens.bgSurface,
-                        shape = RoundedCornerShape(18.dp),
-                        border = BorderStroke(0.5.dp, tokens.borderHairline)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier.weight(1f),
-                                contentAlignment = Alignment.CenterStart
-                            ) {
-                                if (clipDraft.isEmpty()) {
-                                    Text("输入或粘贴文本存入剪贴板历史…", color = tokens.textMuted, fontSize = 13.5.sp)
-                                }
-                                BasicTextField(
-                                    value = clipDraft,
-                                    onValueChange = { clipDraft = it },
-                                    textStyle = TextStyle(
-                                        color = tokens.textPrimary,
-                                        fontSize = 13.5.sp,
-                                        fontFamily = EchoUiZhFontFamily
-                                    ),
-                                    cursorBrush = SolidColor(tokens.accent),
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            }
-                            Surface(
-                                onClick = {
-                                    viewModel.addClipboardNote(clipDraft)
-                                    clipDraft = ""
-                                },
-                                color = tokens.accent,
-                                shape = CircleShape
-                            ) {
-                                Text(
-                                    text = "记录",
-                                    color = Color.White,
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (state.view == NavView.THREADS) {
-                if (state.threads.isEmpty()) {
-                    item(key = "empty_threads") {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 48.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text("暂无会话聚合记录", color = tokens.textSecondary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                            Text("同一联系人或群聊的多条通知将自动归拢于此", color = tokens.textMuted, fontSize = 12.5.sp)
-                        }
-                    }
-                } else {
-                    items(state.threads, key = { "thread_${it.key}" }) { thread ->
-                        ThreadSummaryCard(
-                            thread = thread,
-                            isSelected = thread.key == selectedThreadKey,
-                            onClick = { onOpenThread(thread) }
-                        )
-                    }
-                }
-            } else if (state.filteredItems.isEmpty()) {
-                item(key = "empty") {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 48.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text("暂无通知记录", color = tokens.textSecondary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        Text("开启通知使用权后，收到的新消息会自动在此留档", color = tokens.textMuted, fontSize = 12.5.sp)
-                    }
-                }
-            } else {
-                items(state.filteredItems, key = { it.id }) { item ->
-                    NotificationCard(
-                        item = item,
-                        tapToOpenApp = if (isParallelMode) false else state.flags.tapCardToOpenApp,
-                        isSelected = item.id == selectedItemId,
-                        isParallelMode = isParallelMode,
-                        onOpenDetail = { onOpenDetail(item) },
-                        onDirectJump = { onDirectJump(item) },
-                        onOpenImage = { path -> onOpenImage(path) },
-                        onToggleStar = { viewModel.toggleStar(item) },
-                        onTogglePickedUp = { viewModel.togglePickedUp(item) },
-                        onDelete = { viewModel.deleteItem(item) }
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun FilterChipPill(label: String, active: Boolean, onClick: () -> Unit) {
-    val tokens = LocalUxjlTokens.current
-    Surface(
-        onClick = onClick,
-        color = if (active) tokens.textPrimary else tokens.bgSurface,
-        shape = CircleShape,
-        border = if (active) null else BorderStroke(0.5.dp, tokens.borderHairline)
-    ) {
-        Text(
-            text = label,
-            color = if (active) tokens.bgSurface else tokens.textSecondary,
-            fontSize = 12.5.sp,
-            fontWeight = FontWeight.Medium,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-        )
-    }
-}
-
-@Composable
 private fun PermissionOnboardingScreen(
     onGrantPermission: () -> Unit,
     onSkipToBrowse: () -> Unit
@@ -2274,19 +1950,20 @@ private fun PermissionOnboardingScreen(
                 onDismissRequest = { activeLegalDoc = null },
                 properties = DialogProperties(usePlatformDefaultWidth = false)
             ) {
+                val docScroll = rememberScrollState()
                 Surface(
-                    color = tokens.bgCanvas,
+                    color = tokens.bgSurface,
                     shape = RoundedCornerShape(24.dp),
                     border = BorderStroke(0.75.dp, tokens.borderHairline),
                     modifier = Modifier
-                        .fillMaxWidth(0.90f)
+                        .fillMaxWidth(0.94f)
                         .widthIn(max = 460.dp)
-                        .heightIn(max = 560.dp)
+                        .heightIn(max = 580.dp)
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(18.dp),
+                            .padding(horizontal = 20.dp, vertical = 18.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Row(
@@ -2297,27 +1974,37 @@ private fun PermissionOnboardingScreen(
                             Text(
                                 text = doc.title,
                                 color = tokens.textPrimary,
-                                fontSize = 17.sp,
+                                fontSize = 17.5.sp,
                                 fontFamily = EchoUiZhFontFamily,
                                 fontWeight = FontWeight.Bold
                             )
-                            Text(
-                                text = "关闭",
-                                color = tokens.textSecondary,
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .clickable { activeLegalDoc = null }
-                                    .padding(horizontal = 10.dp, vertical = 5.dp)
-                            )
+                            Surface(
+                                onClick = { activeLegalDoc = null },
+                                color = tokens.bgSubtle,
+                                shape = CircleShape
+                            ) {
+                                Text(
+                                    text = "关闭",
+                                    color = tokens.textPrimary,
+                                    fontSize = 12.5.sp,
+                                    fontFamily = EchoUiZhFontFamily,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                                )
+                            }
                         }
+                        HorizontalDivider(thickness = 0.5.dp, color = tokens.borderHairline)
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .verticalScroll(rememberScrollState())
+                                .verticalFadingEdge(
+                                    topFade = if (docScroll.canScrollBackward) 16.dp else 0.dp,
+                                    bottomFade = if (docScroll.canScrollForward) 24.dp else 0.dp
+                                )
+                                .verticalScroll(docScroll)
+                                .padding(top = 2.dp, bottom = 8.dp)
                         ) {
-                            AboutDocumentView(doc = doc)
+                            AboutDocumentView(doc = doc, framed = false)
                         }
                     }
                 }
@@ -2846,6 +2533,7 @@ private fun LargeScreenAppDirectoryPane(
     settingsActive: Boolean,
     compactRows: Boolean,
     allowWholeScroll: Boolean,
+    showSearchButton: Boolean = true,
     onSelectAppKey: (String?) -> Unit,
     onGrantPermission: () -> Unit,
     viewModel: EchoViewModel,
@@ -2957,29 +2645,31 @@ private fun LargeScreenAppDirectoryPane(
                         )
                     }
                 }
-                IconButton(
-                    onClick = {
-                        searchExpanded = !searchExpanded
-                        if (!searchExpanded && state.query.isNotEmpty()) {
-                            viewModel.updateQuery("")
+                if (showSearchButton) {
+                    IconButton(
+                        onClick = {
+                            searchExpanded = !searchExpanded
+                            if (!searchExpanded && state.query.isNotEmpty()) {
+                                viewModel.updateQuery("")
+                            }
+                        },
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        if (showSearchButton && (searchExpanded || state.query.isNotEmpty())) {
+                            Icon(
+                                imageVector = EchoIcons.Close,
+                                contentDescription = "关闭搜索",
+                                tint = tokens.accent,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        } else {
+                            Icon(
+                                painter = painterResource(id = top.uxjl.echo.R.drawable.ic_ph_search),
+                                contentDescription = "搜索",
+                                tint = tokens.iconDefault,
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
-                    },
-                    modifier = Modifier.size(36.dp)
-                ) {
-                    if (searchExpanded || state.query.isNotEmpty()) {
-                        Icon(
-                            imageVector = EchoIcons.Close,
-                            contentDescription = "关闭搜索",
-                            tint = tokens.accent,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    } else {
-                        Icon(
-                            painter = painterResource(id = top.uxjl.echo.R.drawable.ic_ph_search),
-                            contentDescription = "搜索",
-                            tint = tokens.iconDefault,
-                            modifier = Modifier.size(20.dp)
-                        )
                     }
                 }
             }
@@ -3368,6 +3058,9 @@ private fun LargeScreenContentFeedPane(
     onDirectJump: (NotificationEntity) -> Unit,
     onOpenImage: (String) -> Unit,
     onToggleMuteApp: (pkg: String, appName: String, currentlyMuted: Boolean) -> Unit,
+    startPadding: Dp = 4.dp,
+    endPadding: Dp = 16.dp,
+    topPadding: Dp = 12.dp,
     modifier: Modifier = Modifier
 ) {
     val tokens = LocalUxjlTokens.current
@@ -3405,7 +3098,7 @@ private fun LargeScreenContentFeedPane(
 
     Column(
         modifier = modifier
-            .padding(start = 4.dp, end = 16.dp, top = 12.dp),
+            .padding(start = startPadding, end = endPadding, top = topPadding),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(

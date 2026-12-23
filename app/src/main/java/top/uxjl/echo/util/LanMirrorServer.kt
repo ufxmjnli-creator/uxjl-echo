@@ -37,17 +37,18 @@ object LanMirrorServer {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mainHandler = Handler(Looper.getMainLooper())
 
+    private val serverLock = Any()
     private var serverSocket: ServerSocket? = null
     private var acceptJob: Job? = null
 
     private val _state = MutableStateFlow(LanMirrorState())
     val state: StateFlow<LanMirrorState> = _state.asStateFlow()
 
-    fun start(context: Context): LanMirrorState {
-        if (_state.value.running && serverSocket != null && !serverSocket!!.isClosed) {
+    fun start(context: Context): LanMirrorState = synchronized(serverLock) {
+        if (_state.value.running && serverSocket?.isClosed == false) {
             return _state.value
         }
-        stop()
+        stopLocked()
         val appCtx = context.applicationContext
         val pin = String.format("%04d", Random.nextInt(1000, 10000))
         val ip = detectLocalIpv4() ?: "127.0.0.1"
@@ -68,12 +69,16 @@ object LanMirrorServer {
             }
             next
         } catch (_: Throwable) {
-            stop()
+            stopLocked()
             _state.value
         }
     }
 
-    fun stop() {
+    fun stop() = synchronized(serverLock) {
+        stopLocked()
+    }
+
+    private fun stopLocked() {
         try {
             serverSocket?.close()
         } catch (_: Throwable) {

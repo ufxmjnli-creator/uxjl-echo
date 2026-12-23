@@ -13,11 +13,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -75,7 +76,7 @@ fun EchoToastHost(
 
     LaunchedEffect(active?.id) {
         if (active != null) {
-            delay(1900L)
+            delay(2000L)
             if (state.current?.id == active.id) {
                 state.dismiss()
             }
@@ -84,34 +85,35 @@ fun EchoToastHost(
 
     Box(
         modifier = modifier
-            .statusBarsPadding()
-            .padding(top = 12.dp, start = 20.dp, end = 20.dp),
-        contentAlignment = Alignment.TopCenter
+            .navigationBarsPadding()
+            .padding(bottom = 24.dp, start = 20.dp, end = 20.dp),
+        contentAlignment = Alignment.BottomCenter
     ) {
         AnimatedVisibility(
             visible = active != null,
-            enter = slideInVertically(tween(200, easing = FastOutSlowInEasing)) { -it / 2 } +
+            enter = slideInVertically(tween(200, easing = FastOutSlowInEasing)) { it / 2 } +
                 fadeIn(tween(180)) +
                 scaleIn(tween(200, easing = FastOutSlowInEasing), initialScale = 0.96f),
-            exit = slideOutVertically(tween(160, easing = FastOutSlowInEasing)) { -it / 2 } +
+            exit = slideOutVertically(tween(160, easing = FastOutSlowInEasing)) { it / 2 } +
                 fadeOut(tween(150))
         ) {
             val msg = active ?: lastMessage ?: return@AnimatedVisibility
             val dotColor = when (msg.kind) {
-                EchoToastKind.SUCCESS -> tokens.green
-                EchoToastKind.WARNING -> tokens.amber
-                EchoToastKind.INFO -> tokens.accent
+                EchoToastKind.SUCCESS -> if (tokens.isDark) tokens.green else Color(0xFF4ADE80)
+                EchoToastKind.WARNING -> if (tokens.isDark) tokens.amber else Color(0xFFFBBF24)
+                EchoToastKind.INFO -> if (tokens.isDark) tokens.accent else Color(0xFF93C5FD)
             }
-            val pillBg = if (tokens.isDark) Color(0xF21E2432) else Color(0xF5FFFFFF)
+            val pillBg = if (tokens.isDark) Color(0xF5252C3C) else tokens.textPrimary
+            val pillText = if (tokens.isDark) tokens.textPrimary else tokens.bgSurface
             Surface(
                 color = pillBg,
-                shape = CircleShape,
-                border = BorderStroke(0.75.dp, tokens.borderHairline),
-                shadowElevation = if (tokens.isDark) 0.dp else 4.dp,
+                shape = RoundedCornerShape(14.dp),
+                border = if (tokens.isDark) BorderStroke(0.75.dp, tokens.borderHairline) else null,
+                shadowElevation = 0.dp,
                 modifier = Modifier.widthIn(max = 320.dp)
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 15.dp, vertical = 9.dp),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -122,8 +124,9 @@ fun EchoToastHost(
                     )
                     Text(
                         text = msg.text,
-                        color = tokens.textPrimary,
+                        color = pillText,
                         fontSize = 13.sp,
+                        lineHeight = 18.sp,
                         fontFamily = EchoUiZhFontFamily,
                         fontWeight = FontWeight.Medium,
                         maxLines = 2,

@@ -71,6 +71,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Dialog
+import androidx.compose.foundation.layout.widthIn
 import top.uxjl.echo.R
 import top.uxjl.echo.config.EchoFeatureFlags
 import top.uxjl.echo.data.FilterRuleEntity
@@ -79,6 +82,7 @@ import top.uxjl.echo.ui.theme.EchoUiZhFontFamily
 import top.uxjl.echo.ui.theme.LocalUxjlTokens
 import top.uxjl.echo.ui.theme.verticalFadingEdge
 import top.uxjl.echo.util.EchoAppIcon
+import top.uxjl.echo.util.EchoIconCategory
 import top.uxjl.echo.util.EchoIconManager
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -130,7 +134,9 @@ fun RulesCenterSheet(
     onGetMediaCacheBytes: () -> Long,
     onClearMediaCache: ((Int) -> Unit) -> Unit,
     onExportCsv: (Uri, (Boolean, String) -> Unit) -> Unit,
+    onExportCsvFallback: (String, (Boolean, String) -> Unit) -> Unit,
     onExportBackup: (Uri, (Boolean, String) -> Unit) -> Unit,
+    onExportBackupFallback: (String, (Boolean, String) -> Unit) -> Unit,
     onImportBackup: (Uri, (Boolean, String) -> Unit) -> Unit,
     onToggleLanMirror: () -> Unit,
     prefillRule: RulePrefill? = null,
@@ -201,6 +207,11 @@ fun RulesCenterSheet(
         }
     }
     val backupImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            onImportBackup(uri) { _, msg -> echoToast.show(msg) }
+        }
+    }
+    val backupImportFallbackLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             onImportBackup(uri) { _, msg -> echoToast.show(msg) }
         }
@@ -402,8 +413,9 @@ fun RulesCenterSheet(
                                 )
                             }
                         }
-                        val standardIcons = remember { EchoAppIcon.entries.filter { !it.isFestive } }
-                        val festiveIcons = remember { EchoAppIcon.entries.filter { it.isFestive } }
+                        val classicIcons = remember { EchoAppIcon.entries.filter { it.category == EchoIconCategory.CLASSIC } }
+                        val annualIcons = remember { EchoAppIcon.entries.filter { it.category == EchoIconCategory.ANNUAL } }
+                        val festiveIcons = remember { EchoAppIcon.entries.filter { it.category == EchoIconCategory.FESTIVE } }
 
                         val handleSelectIcon: (EchoAppIcon) -> Unit = { icon ->
                             val shouldPauseHoliday = f.enableHolidayAutoIcon && activeHoliday != null && icon != activeHoliday
@@ -418,9 +430,16 @@ fun RulesCenterSheet(
                             }
                         }
 
-                        SettingsGroupHeader("常规图标")
+                        SettingsGroupHeader("经典图标")
                         AppIconGrid(
-                            icons = standardIcons,
+                            icons = classicIcons,
+                            selectedKey = currentKey,
+                            onSelect = handleSelectIcon
+                        )
+
+                        SettingsGroupHeader("年度典藏")
+                        AppIconGrid(
+                            icons = annualIcons,
                             selectedKey = currentKey,
                             onSelect = handleSelectIcon
                         )
@@ -436,8 +455,8 @@ fun RulesCenterSheet(
                     SettingsSection.ABOUT -> {
                         val versionName = remember {
                             runCatching {
-                                context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.6.2"
-                            }.getOrDefault("1.6.2")
+                                context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "26.12"
+                            }.getOrDefault("26.12")
                         }
                         val heroIcon = remember(state.flags.selectedIconKey, state.flags.enableHolidayAutoIcon) {
                             EchoIconManager.resolveTargetIcon(state.flags)
@@ -476,7 +495,18 @@ fun RulesCenterSheet(
                             }
                         }
 
+                        var showWhatsNewDialog by remember { mutableStateOf(false) }
+                        val copyrightYear = remember {
+                            maxOf(2026, java.util.Calendar.getInstance().get(java.util.Calendar.YEAR))
+                        }
+
                         SettingsGroupCard {
+                            AboutLinkRow("更新内容") { showWhatsNewDialog = true }
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                thickness = 0.5.dp,
+                                color = tokens.borderHairline
+                            )
                             AboutLinkRow("隐私与数据") { activeAboutDoc = AboutDoc.PRIVACY }
                             HorizontalDivider(
                                 modifier = Modifier.padding(horizontal = 16.dp),
@@ -498,9 +528,17 @@ fun RulesCenterSheet(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "© 2020-2026 神仙锦鲤",
+                                text = "© 2020-$copyrightYear 神仙锦鲤",
                                 color = tokens.textMuted,
                                 fontSize = 11.5.sp
+                            )
+                        }
+
+                        if (showWhatsNewDialog) {
+                            WhatsNewDialog(
+                                versionName = versionName,
+                                iconRes = heroIcon.previewRes,
+                                onDismiss = { showWhatsNewDialog = false }
                             )
                         }
                     }
@@ -635,47 +673,6 @@ fun RulesCenterSheet(
                             }
                         }
 
-                        if (showImportBox) {
-                            Surface(
-                                color = tokens.bgSurface,
-                                shape = RoundedCornerShape(16.dp),
-                                border = BorderStroke(0.75.dp, tokens.borderHairline)
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(14.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Text("粘贴规则内容", color = tokens.textPrimary, fontSize = 13.5.sp, fontFamily = EchoUiZhFontFamily, fontWeight = FontWeight.SemiBold)
-                                    CompactInput(draftImportJson, { draftImportJson = it }, "粘贴 JSON 格式的规则文本", singleLine = false)
-                                    Surface(
-                                        onClick = {
-                                            onImportJson(draftImportJson) { count, err ->
-                                                if (err != null) {
-                                                    echoToast.show(err)
-                                                } else {
-                                                    echoToast.show("成功导入 $count 条规则")
-                                                    draftImportJson = ""
-                                                    showImportBox = false
-                                                }
-                                            }
-                                        },
-                                        color = tokens.textPrimary,
-                                        shape = CircleShape
-                                    ) {
-                                        Text(
-                                            text = "确认导入",
-                                            color = tokens.bgSurface,
-                                            fontSize = 12.5.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
                         state.rules.forEach { rule ->
                             Surface(
                                 color = tokens.bgSurface,
@@ -743,9 +740,9 @@ fun RulesCenterSheet(
                                 cm?.setPrimaryClip(ClipData.newPlainText("Echo Rules", json))
                                 echoToast.show("规则已复制到剪贴板")
                             }
-                            SmallActionPill(if (showImportBox) "收起导入" else "导入规则", tokens.bgSurface, tokens.textPrimary) {
-                                showImportBox = !showImportBox
+                            SmallActionPill("导入规则", tokens.bgSurface, tokens.textPrimary) {
                                 showAddForm = false
+                                showImportBox = true
                             }
                         }
                     }
@@ -962,36 +959,36 @@ fun RulesCenterSheet(
                                         shape = RoundedCornerShape(12.dp),
                                         border = BorderStroke(0.5.dp, tokens.borderHairline)
                                     ) {
-                                        Row(
+                                        Column(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .padding(horizontal = 12.dp, vertical = 10.dp),
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                            verticalAlignment = Alignment.CenterVertically
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
-                                            Column(
-                                                modifier = Modifier.weight(1f),
-                                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                                            Text(
+                                                text = state.lanMirror.url,
+                                                color = tokens.accent,
+                                                fontSize = 13.sp,
+                                                lineHeight = 18.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 2
+                                            )
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
                                             ) {
-                                                Text(
-                                                    text = state.lanMirror.url,
-                                                    color = tokens.accent,
-                                                    fontSize = 13.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
                                                 Text(
                                                     text = "配对码：${state.lanMirror.pin}",
                                                     color = tokens.textPrimary,
-                                                    fontSize = 12.sp,
+                                                    fontSize = 12.5.sp,
                                                     fontWeight = FontWeight.SemiBold
                                                 )
-                                            }
-                                            SmallActionPill("复制", tokens.bgSurface, tokens.textPrimary) {
-                                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                                cm?.setPrimaryClip(ClipData.newPlainText("Echo LAN", "${state.lanMirror.url} (PIN: ${state.lanMirror.pin})"))
-                                                echoToast.show("已复制地址与配对码")
+                                                SmallActionPill("复制", tokens.bgSurface, tokens.textPrimary) {
+                                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                                    cm?.setPrimaryClip(ClipData.newPlainText("Echo LAN", "${state.lanMirror.url} (PIN: ${state.lanMirror.pin})"))
+                                                    echoToast.show("已复制地址与配对码")
+                                                }
                                             }
                                         }
                                     }
@@ -1313,7 +1310,12 @@ fun RulesCenterSheet(
                                 subtitle = "导出全部 ${state.allItems.size} 条记录，便于查看账单与取件码",
                                 onClick = {
                                     val stamp = SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(Date())
-                                    csvLauncher.launch("echo-history-$stamp.csv")
+                                    val fileName = "echo-history-$stamp.csv"
+                                    try {
+                                        csvLauncher.launch(fileName)
+                                    } catch (_: Throwable) {
+                                        onExportCsvFallback(fileName) { _, msg -> echoToast.show(msg) }
+                                    }
                                 }
                             )
                             SettingsGroupDivider()
@@ -1322,7 +1324,12 @@ fun RulesCenterSheet(
                                 subtitle = "保存历史通知、自定义规则与偏好设置",
                                 onClick = {
                                     val stamp = SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(Date())
-                                    backupExportLauncher.launch("echo-backup-$stamp.json")
+                                    val fileName = "echo-backup-$stamp.json"
+                                    try {
+                                        backupExportLauncher.launch(fileName)
+                                    } catch (_: Throwable) {
+                                        onExportBackupFallback(fileName) { _, msg -> echoToast.show(msg) }
+                                    }
                                 }
                             )
                             SettingsGroupDivider()
@@ -1330,9 +1337,75 @@ fun RulesCenterSheet(
                                 title = "从备份恢复",
                                 subtitle = "导入此前导出的 JSON 备份文件",
                                 onClick = {
-                                    backupImportLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                                    try {
+                                        backupImportLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                                    } catch (_: Throwable) {
+                                        try {
+                                            backupImportFallbackLauncher.launch("*/*")
+                                        } catch (_: Throwable) {
+                                            echoToast.show("未找到可用的系统文件选择器", EchoToastKind.WARNING)
+                                        }
+                                    }
                                 }
                             )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showImportBox) {
+        Dialog(
+            onDismissRequest = { showImportBox = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Surface(
+                color = tokens.bgSurface,
+                shape = RoundedCornerShape(22.dp),
+                border = BorderStroke(0.75.dp, tokens.borderHairline),
+                modifier = Modifier
+                    .fillMaxWidth(0.92f)
+                    .widthIn(max = 440.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = "导入规则",
+                        color = tokens.textPrimary,
+                        fontSize = 16.5.sp,
+                        fontFamily = EchoUiZhFontFamily,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    CompactInput(
+                        value = draftImportJson,
+                        onValueChange = { draftImportJson = it },
+                        placeholder = "粘贴 JSON 格式的规则文本",
+                        singleLine = false
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SmallActionPill("取消", tokens.bgSubtle, tokens.textSecondary) {
+                            showImportBox = false
+                        }
+                        Spacer(modifier = Modifier.size(8.dp))
+                        SmallActionPill("确认导入", tokens.textPrimary, tokens.bgSurface) {
+                            onImportJson(draftImportJson) { count, err ->
+                                if (err != null) {
+                                    echoToast.show(err, EchoToastKind.WARNING)
+                                } else {
+                                    echoToast.show("已导入 $count 条规则", EchoToastKind.SUCCESS)
+                                    draftImportJson = ""
+                                    showImportBox = false
+                                }
+                            }
                         }
                     }
                 }
@@ -1372,22 +1445,18 @@ private fun AboutLinkRow(
 }
 
 @Composable
-internal fun AboutDocumentView(doc: AboutDoc) {
+internal fun AboutDocumentView(doc: AboutDoc, framed: Boolean = true) {
     val tokens = LocalUxjlTokens.current
-    Surface(
-        color = tokens.bgSurface,
-        shape = RoundedCornerShape(18.dp),
-        border = BorderStroke(0.75.dp, tokens.borderHairline)
-    ) {
+    val bodyContent: @Composable () -> Unit = {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
+                .then(if (framed) Modifier.padding(16.dp) else Modifier),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             when (doc) {
                 AboutDoc.PRIVACY -> {
-                    DocParagraph("Echo 旨在保护你的信息，并可让你自主决定数据去向。更新日期：2026 年 12 月。")
+                    DocParagraph("Echo 旨在保护你的信息，并可让你自主决定数据去向。")
                     DocSection(
                         heading = "本机储存",
                         body = "你的通知记录、筛选规则、剪贴板片段与偏好设置均以隔离方式储存在本机应用沙盒内，不会上传至开发者服务器或任何第三方。"
@@ -1411,7 +1480,6 @@ internal fun AboutDocumentView(doc: AboutDoc) {
                 }
 
                 AboutDoc.TERMS -> {
-                    DocParagraph("更新日期：2026 年 12 月。")
                     DocSection(
                         heading = "适用范围",
                         body = "本条款适用于你在个人设备上安装和使用 Echo。如有疑问，请联系 me@uxjl.top。"
@@ -1470,7 +1538,18 @@ internal fun AboutDocumentView(doc: AboutDoc) {
             }
         }
     }
-    Spacer(modifier = Modifier.height(6.dp))
+    if (framed) {
+        Surface(
+            color = tokens.bgSurface,
+            shape = RoundedCornerShape(18.dp),
+            border = BorderStroke(0.75.dp, tokens.borderHairline)
+        ) {
+            bodyContent()
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+    } else {
+        bodyContent()
+    }
 }
 
 @Composable
@@ -1897,5 +1976,111 @@ private fun DataActionRow(
             tint = tokens.textMuted.copy(alpha = 0.7f),
             modifier = Modifier.size(16.dp)
         )
+    }
+}
+
+@Composable
+internal fun WhatsNewDialog(
+    versionName: String,
+    @DrawableRes iconRes: Int,
+    onDismiss: () -> Unit
+) {
+    val tokens = LocalUxjlTokens.current
+    val items = remember {
+        listOf(
+            "年度典藏图标" to "新增 Echo 2020 至 Echo 2027 共 8 款年度风格图标，可在「外观」中自由切换。",
+            "窄屏跟手侧边栏" to "支持在主界面向右滑动跟手拉出侧边栏，内容区同步推移，单手操作更顺手。",
+            "细节与稳定性优化" to "修复数据导出与恢复的兼容性问题，优化提示条样式、局域网地址显示与规则导入体验。"
+        )
+    }
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            color = tokens.bgSurface,
+            shape = RoundedCornerShape(24.dp),
+            border = BorderStroke(0.75.dp, tokens.borderHairline),
+            modifier = Modifier
+                .fillMaxWidth(0.92f)
+                .widthIn(max = 420.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 22.dp, vertical = 22.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Image(
+                        painter = painterResource(id = iconRes),
+                        contentDescription = "Echo",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(RoundedCornerShape(13.dp))
+                            .border(0.75.dp, tokens.borderHairline, RoundedCornerShape(13.dp))
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "Echo $versionName",
+                            color = tokens.textPrimary,
+                            fontSize = 18.sp,
+                            fontFamily = EchoUiZhFontFamily,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "新版本内容",
+                            color = tokens.textMuted,
+                            fontSize = 12.5.sp
+                        )
+                    }
+                }
+
+                HorizontalDivider(thickness = 0.5.dp, color = tokens.borderHairline)
+
+                Column(verticalArrangement = Arrangement.spacedBy(13.dp)) {
+                    items.forEach { (title, desc) ->
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(
+                                text = title,
+                                color = tokens.textPrimary,
+                                fontSize = 14.sp,
+                                fontFamily = EchoUiZhFontFamily,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = desc,
+                                color = tokens.textSecondary,
+                                fontSize = 12.5.sp,
+                                lineHeight = 18.5.sp
+                            )
+                        }
+                    }
+                }
+
+                Surface(
+                    onClick = onDismiss,
+                    color = tokens.textPrimary,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "继续",
+                        color = tokens.bgSurface,
+                        fontSize = 14.5.sp,
+                        fontFamily = EchoUiZhFontFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 12.dp)
+                    )
+                }
+            }
+        }
     }
 }

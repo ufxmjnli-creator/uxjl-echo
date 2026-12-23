@@ -9,13 +9,15 @@ import top.uxjl.echo.R
 import top.uxjl.echo.config.EchoFeatureFlags
 import java.util.Calendar
 
+enum class EchoIconCategory { CLASSIC, ANNUAL, FESTIVE }
+
 enum class EchoAppIcon(
     val key: String,
     val aliasName: String,
     val label: String,
     val subtitle: String,
     @DrawableRes val previewRes: Int,
-    val isFestive: Boolean
+    val category: EchoIconCategory
 ) {
     DEFAULT(
         key = "default",
@@ -23,7 +25,7 @@ enum class EchoAppIcon(
         label = "经典云朵",
         subtitle = "默认",
         previewRes = R.drawable.ic_icon_preview_default,
-        isFestive = false
+        category = EchoIconCategory.CLASSIC
     ),
     DARK(
         key = "dark",
@@ -31,7 +33,7 @@ enum class EchoAppIcon(
         label = "暗夜云朵",
         subtitle = "深色",
         previewRes = R.drawable.ic_icon_preview_dark,
-        isFestive = false
+        category = EchoIconCategory.CLASSIC
     ),
     MINIMAL(
         key = "minimal",
@@ -39,7 +41,7 @@ enum class EchoAppIcon(
         label = "极简无脸",
         subtitle = "纯白",
         previewRes = R.drawable.ic_icon_preview_minimal,
-        isFestive = false
+        category = EchoIconCategory.CLASSIC
     ),
     CHRISTMAS(
         key = "christmas",
@@ -47,7 +49,7 @@ enum class EchoAppIcon(
         label = "圣诞限定",
         subtitle = "12.24–26",
         previewRes = R.drawable.ic_icon_preview_christmas,
-        isFestive = true
+        category = EchoIconCategory.FESTIVE
     ),
     EVE(
         key = "eve",
@@ -55,7 +57,7 @@ enum class EchoAppIcon(
         label = "除夕鞭炮",
         subtitle = "农历除夕",
         previewRes = R.drawable.ic_icon_preview_eve,
-        isFestive = true
+        category = EchoIconCategory.FESTIVE
     ),
     SPRING(
         key = "spring",
@@ -63,7 +65,7 @@ enum class EchoAppIcon(
         label = "新春灯笼",
         subtitle = "初一至初七",
         previewRes = R.drawable.ic_icon_preview_spring,
-        isFestive = true
+        category = EchoIconCategory.FESTIVE
     ),
     CAISHEN(
         key = "caishen",
@@ -71,7 +73,7 @@ enum class EchoAppIcon(
         label = "初五财神",
         subtitle = "正月初五",
         previewRes = R.drawable.ic_icon_preview_caishen,
-        isFestive = true
+        category = EchoIconCategory.FESTIVE
     ),
     DUANWU(
         key = "duanwu",
@@ -79,7 +81,7 @@ enum class EchoAppIcon(
         label = "端午粽子",
         subtitle = "初四至初六",
         previewRes = R.drawable.ic_icon_preview_duanwu,
-        isFestive = true
+        category = EchoIconCategory.FESTIVE
     ),
     MIDAUTUMN(
         key = "midautumn",
@@ -87,8 +89,74 @@ enum class EchoAppIcon(
         label = "中秋满月",
         subtitle = "十四至十六",
         previewRes = R.drawable.ic_icon_preview_midautumn,
-        isFestive = true
+        category = EchoIconCategory.FESTIVE
+    ),
+    Y2020(
+        key = "y2020",
+        aliasName = "top.uxjl.echo.Icon2020",
+        label = "Echo 2020",
+        subtitle = "新拟态",
+        previewRes = R.drawable.ic_icon_preview_y2020,
+        category = EchoIconCategory.ANNUAL
+    ),
+    Y2021(
+        key = "y2021",
+        aliasName = "top.uxjl.echo.Icon2021",
+        label = "Echo 2021",
+        subtitle = "毛玻璃",
+        previewRes = R.drawable.ic_icon_preview_y2021,
+        category = EchoIconCategory.ANNUAL
+    ),
+    Y2022(
+        key = "y2022",
+        aliasName = "top.uxjl.echo.Icon2022",
+        label = "Echo 2022",
+        subtitle = "软陶",
+        previewRes = R.drawable.ic_icon_preview_y2022,
+        category = EchoIconCategory.ANNUAL
+    ),
+    Y2023(
+        key = "y2023",
+        aliasName = "top.uxjl.echo.Icon2023",
+        label = "Echo 2023",
+        subtitle = "暗夜",
+        previewRes = R.drawable.ic_icon_preview_y2023,
+        category = EchoIconCategory.ANNUAL
+    ),
+    Y2024(
+        key = "y2024",
+        aliasName = "top.uxjl.echo.Icon2024",
+        label = "Echo 2024",
+        subtitle = "柔雾",
+        previewRes = R.drawable.ic_icon_preview_y2024,
+        category = EchoIconCategory.ANNUAL
+    ),
+    Y2025(
+        key = "y2025",
+        aliasName = "top.uxjl.echo.Icon2025",
+        label = "Echo 2025",
+        subtitle = "液态玻璃",
+        previewRes = R.drawable.ic_icon_preview_y2025,
+        category = EchoIconCategory.ANNUAL
+    ),
+    Y2026(
+        key = "y2026",
+        aliasName = "top.uxjl.echo.Icon2026",
+        label = "Echo 2026",
+        subtitle = "晨雾",
+        previewRes = R.drawable.ic_icon_preview_y2026,
+        category = EchoIconCategory.ANNUAL
+    ),
+    Y2027(
+        key = "y2027",
+        aliasName = "top.uxjl.echo.Icon2027",
+        label = "Echo 2027",
+        subtitle = "活版压印",
+        previewRes = R.drawable.ic_icon_preview_y2027,
+        category = EchoIconCategory.ANNUAL
     );
+
+    val isFestive: Boolean get() = category == EchoIconCategory.FESTIVE
 
     companion object {
         fun fromKey(key: String?): EchoAppIcon {
