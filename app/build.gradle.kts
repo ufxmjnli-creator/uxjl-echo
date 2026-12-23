@@ -13,8 +13,8 @@ android {
         applicationId = "top.uxjl.echo"
         minSdk = 26
         targetSdk = 35
-        versionCode = 261203
-        versionName = "26.12.2"
+        versionCode = 261204
+        versionName = "26.12.3"
 
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -80,4 +80,6 @@ dependencies {
     implementation("androidx.room:room-runtime:$roomVersion")
     implementation("androidx.room:room-ktx:$roomVersion")
     ksp("androidx.room:room-compiler:$roomVersion")
+
+    testImplementation("junit:junit:4.13.2")
 }

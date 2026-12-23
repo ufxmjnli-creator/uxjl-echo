@@ -394,7 +394,6 @@ fun RulesCenterSheet(
                         val effectiveIcon = if (f.enableHolidayAutoIcon) (activeHoliday ?: activeAnnual) else EchoAppIcon.fromKey(currentKey)
                         val displayKey = effectiveIcon.key
                         SettingsPageIntro("选择桌面上显示的 Echo 图标。返回桌面后，新图标将在数秒内生效。")
-                        AppIconSpotlightCard(icon = effectiveIcon)
                         FeatureToggleRow(
                             title = "自动更换图标",
                             subtitle = "平日按年份自动显示年度典藏，圣诞、除夕、春节、财神节、端午和中秋期间临时切换为节日图标。",
@@ -440,7 +439,7 @@ fun RulesCenterSheet(
                         }
 
                         SettingsGroupHeader("经典图标")
-                        AppIconGrid(
+                        AppIconStoryList(
                             icons = classicIcons,
                             selectedKey = displayKey,
                             onSelect = handleSelectIcon
@@ -455,7 +454,7 @@ fun RulesCenterSheet(
                             fontFamily = EchoUiZhFontFamily,
                             modifier = Modifier.padding(horizontal = 4.dp)
                         )
-                        AppIconGrid(
+                        AppIconStoryList(
                             icons = annualIcons,
                             selectedKey = displayKey,
                             onSelect = handleSelectIcon
@@ -472,8 +471,8 @@ fun RulesCenterSheet(
                     SettingsSection.ABOUT -> {
                         val versionName = remember {
                             runCatching {
-                                context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "26.12.2"
-                            }.getOrDefault("26.12.2")
+                                context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "26.12.3"
+                            }.getOrDefault("26.12.3")
                         }
                         val heroIcon = remember(state.flags.selectedIconKey, state.flags.enableHolidayAutoIcon) {
                             EchoIconManager.resolveTargetIcon(state.flags)
@@ -1881,91 +1880,103 @@ private fun formatRuleSubtitle(rule: FilterRuleEntity): String {
 }
 
 @Composable
-private fun AppIconSpotlightCard(icon: EchoAppIcon) {
+private fun AppIconStoryList(
+    icons: List<EchoAppIcon>,
+    selectedKey: String,
+    onSelect: (EchoAppIcon) -> Unit
+) {
     val tokens = LocalUxjlTokens.current
-    Surface(
-        color = tokens.bgSurface,
-        shape = RoundedCornerShape(18.dp),
-        border = BorderStroke(0.75.dp, tokens.borderHairline),
-        modifier = Modifier.fillMaxWidth()
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        AnimatedContent(
-            targetState = icon,
-            transitionSpec = {
-                fadeIn(animationSpec = tween(180)) togetherWith fadeOut(animationSpec = tween(120))
-            },
-            label = "icon_spotlight"
-        ) { target ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 13.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+        icons.forEach { icon ->
+            val isSelected = icon.key == selectedKey
+            Surface(
+                onClick = { onSelect(icon) },
+                color = tokens.bgSurface,
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(
+                    width = if (isSelected) 1.75.dp else 0.75.dp,
+                    color = if (isSelected) tokens.textPrimary else tokens.borderHairline
+                ),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Box(
+                Row(
                     modifier = Modifier
-                        .size(56.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .border(0.5.dp, tokens.borderHairline, RoundedCornerShape(14.dp))
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(11.dp)
                 ) {
-                    Image(
-                        painter = painterResource(id = target.previewRes),
-                        contentDescription = target.label,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    Box(
+                        modifier = Modifier
+                            .size(54.dp)
+                            .clip(RoundedCornerShape(13.dp))
+                            .border(0.5.dp, tokens.borderHairline, RoundedCornerShape(13.dp))
                     ) {
-                        Text(
-                            text = target.label,
-                            color = tokens.textPrimary,
-                            fontSize = 14.5.sp,
-                            fontFamily = EchoUiZhFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                        Image(
+                            painter = painterResource(id = icon.previewRes),
+                            contentDescription = icon.label,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
                         )
-                        Surface(
-                            color = tokens.bgSubtle,
-                            shape = CircleShape,
-                            border = BorderStroke(0.5.dp, tokens.borderHairline)
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             Text(
-                                text = target.subtitle,
-                                color = tokens.textSecondary,
-                                fontSize = 10.sp,
+                                text = icon.label,
+                                color = tokens.textPrimary,
+                                fontSize = 13.5.sp,
                                 fontFamily = EchoUiZhFontFamily,
+                                fontWeight = FontWeight.Bold,
                                 maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
                             )
+                            Surface(
+                                color = tokens.bgSubtle,
+                                shape = CircleShape,
+                                border = BorderStroke(0.5.dp, tokens.borderHairline)
+                            ) {
+                                Text(
+                                    text = icon.subtitle,
+                                    color = tokens.textSecondary,
+                                    fontSize = 10.sp,
+                                    fontFamily = EchoUiZhFontFamily,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                            if (icon.stamp != null) {
+                                Spacer(modifier = Modifier.weight(1f))
+                                Text(
+                                    text = icon.stamp,
+                                    color = tokens.textMuted,
+                                    fontSize = 10.5.sp,
+                                    fontFamily = EchoUiZhFontFamily,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
                         }
-                        if (target.stamp != null) {
-                            Spacer(modifier = Modifier.weight(1f))
-                            Text(
-                                text = target.stamp,
-                                color = tokens.textMuted,
-                                fontSize = 11.sp,
-                                fontFamily = EchoUiZhFontFamily,
-                                maxLines = 1
-                            )
-                        }
+                        Text(
+                            text = icon.story,
+                            color = tokens.textSecondary,
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp,
+                            fontFamily = EchoUiZhFontFamily
+                        )
                     }
-                    Text(
-                        text = target.story,
-                        color = tokens.textSecondary,
-                        fontSize = 12.sp,
-                        lineHeight = 17.5.sp,
-                        fontFamily = EchoUiZhFontFamily
-                    )
                 }
             }
         }
