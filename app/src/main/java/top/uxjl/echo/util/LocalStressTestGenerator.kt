@@ -238,9 +238,9 @@ object LocalStressTestGenerator {
                 if (roll < 55) {
                     val isIncome = rng.nextInt(100) < 30
                     val text = if (isIncome) {
-                        "【${company.name}】您尾号$tail4的储蓄卡收入人民币${amountStr}元，入账成功，当前余额${yuan + 2500}.00元。"
+                        "【${company.name}】您尾号${tail4}的储蓄卡收入人民币${amountStr}元，入账成功，当前余额${yuan + 2500}.00元。"
                     } else {
-                        "【${company.name}】您尾号$tail4的信用卡消费支出￥${amountStr}元，交易成功，可用额度充足。"
+                        "【${company.name}】您尾号${tail4}的信用卡消费支出￥${amountStr}元，交易成功，可用额度充足。"
                     }
                     RawSample(
                         pkg = if (rng.nextBoolean()) SMS_PKG else company.packageName,
@@ -254,7 +254,7 @@ object LocalStressTestGenerator {
                         pkg = SMS_PKG,
                         appName = SMS_APP,
                         title = company.name,
-                        content = "【${company.name}】动态验证码 $code6，用于尾号$tail4账户登录验证，请勿向他人泄露。",
+                        content = "【${company.name}】动态验证码 $code6，用于尾号${tail4}账户登录验证，请勿向他人泄露。",
                         category = AppCategory.FINANCE
                     )
                 }

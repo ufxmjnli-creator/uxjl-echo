@@ -269,10 +269,13 @@ fun EchoTheme(
     }
 
     val selectionColors = remember(darkTheme) {
-        val ink = if (darkTheme) Color(0xFFE5E9F2) else Color(0xFF151821)
         TextSelectionColors(
-            handleColor = ink,
-            backgroundColor = ink.copy(alpha = if (darkTheme) 0.22f else 0.14f)
+            handleColor = if (darkTheme) Color(0xFFF2A7B8) else Color(0xFFE58599),
+            backgroundColor = if (darkTheme) {
+                Color(0xFFF8B4C0).copy(alpha = 0.28f)
+            } else {
+                Color(0xFFF8B4C0).copy(alpha = 0.34f)
+            }
         )
     }
 

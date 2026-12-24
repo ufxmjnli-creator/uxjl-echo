@@ -469,8 +469,8 @@ fun RulesCenterSheet(
                     SettingsSection.ABOUT -> {
                         val versionName = remember {
                             runCatching {
-                                context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "26.12.4"
-                            }.getOrDefault("26.12.4")
+                                context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "26.12.5"
+                            }.getOrDefault("26.12.5")
                         }
                         val heroIcon = remember(state.flags.selectedIconKey, state.flags.enableHolidayAutoIcon) {
                             EchoIconManager.resolveTargetIcon(state.flags)
@@ -2257,9 +2257,9 @@ internal fun WhatsNewDialog(
     val tokens = LocalUxjlTokens.current
     val items = remember {
         listOf(
-            "应用图标页重构" to "经典图标回归三列布局，年度典藏升级为 2019.12–2026.12 日记时间线卡片，修复窄屏标题截断。",
-            "欢迎页跳转返回修复" to "修复首次引导与受限设置跳转系统设置后，侧滑返回偶发直接回到桌面的问题。",
-            "本地千企万条压测" to "在「关于 Echo」连续轻点版本号 5 次可开启本地压测实验室，支持一键注入与清理仿真通知。"
+            "通知详情页重构" to "标题与正文收进同一张纯白主卡片并自动去除重复前缀，主操作栏固定吸底，静音、标星与删除收进顶栏右侧。",
+            "腮红粉选字高亮" to "全局文本选区与拖动手柄换上呼应 Echo 小白云腮红的浅粉配色，浅色与深色模式均清晰柔和。",
+            "应用图标与稳定性优化" to "经典图标回归三列，年度典藏采用 2019.12–2026.12 日记时间线，并修复欢迎页跳转设置返回异常。"
         )
     }
     Dialog(
