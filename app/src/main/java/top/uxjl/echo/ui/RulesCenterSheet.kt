@@ -468,8 +468,8 @@ fun RulesCenterSheet(
                     SettingsSection.ABOUT -> {
                         val versionName = remember {
                             runCatching {
-                                context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "26.12.6"
-                            }.getOrDefault("26.12.6")
+                                context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "26.12.7"
+                            }.getOrDefault("26.12.7")
                         }
                         val heroIcon = remember(state.flags.selectedIconKey, state.flags.enableHolidayAutoIcon) {
                             EchoIconManager.resolveTargetIcon(state.flags)
@@ -2316,9 +2316,9 @@ internal fun WhatsNewDialog(
     val tokens = LocalUxjlTokens.current
     val items = remember {
         listOf(
-            "画布与侧栏去模板化" to "去掉蓝紫渐变背景，改用中性浅灰画布与纯白卡片；侧栏分类去掉彩色底块，改为干净的单色线框图标。",
-            "设置页分级与精简文案" to "普通开关收进分组白卡改为紧凑单行，与核心总开关拉开主次，精简多余说明并去掉拔高命名。",
-            "合并重复预设规则" to "将中文与国际应用促销拦截合并为同一条「屏蔽营销与促销」，预设列表更精炼。"
+            "空状态小白云插画" to "在空白列表、搜索无结果、清净拦截页与大屏空详情区加入无底色矢量小白云，按场景呈现平静、闭眼笑与好奇表情。",
+            "画布与侧栏去模板化" to "去掉蓝紫渐变与侧栏彩色底块，改用中性浅灰画布、纯白卡片与单色线框图标。",
+            "设置页分级与规则精简" to "普通开关改为分组单行精简文案，合并重复促销规则为「屏蔽营销与促销」。"
         )
     }
     Dialog(

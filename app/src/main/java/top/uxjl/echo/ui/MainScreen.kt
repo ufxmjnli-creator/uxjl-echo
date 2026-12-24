@@ -230,7 +230,7 @@ fun MainScreen(
         runCatching {
             val pi = context.packageManager.getPackageInfo(context.packageName, 0)
             val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) pi.longVersionCode else @Suppress("DEPRECATION") pi.versionCode.toLong()
-            code to (pi.versionName ?: "26.12.6")
+            code to (pi.versionName ?: "26.12.7")
         }.getOrDefault(261202L to "26.12.1")
     }
     LaunchedEffect(hasListenerPermission) {
@@ -571,7 +571,10 @@ fun MainScreen(
                                 }
                             } else {
                                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    Text("暂无记录", color = tokens.textMuted, fontSize = 13.5.sp, fontFamily = EchoUiZhFontFamily)
+                                    EchoCloudEmptyState(
+                                        title = "挑一条通知看看",
+                                        mood = EchoCloudMood.CALM
+                                    )
                                 }
                             }
                         }
@@ -3333,16 +3336,68 @@ private fun LargeScreenContentFeedPane(
 
         val isEmpty = if (state.view == NavView.THREADS && selectedAppKey == null) visibleThreads.isEmpty() else visibleItems.isEmpty()
         if (isEmpty) {
+            val (emptyMood, emptyTitle, emptySubtitle) = when {
+                state.query.isNotBlank() -> Triple(
+                    EchoCloudMood.CURIOUS,
+                    "没翻到相关记录",
+                    "换个关键词试试"
+                )
+                state.view == NavView.FILTERED -> Triple(
+                    EchoCloudMood.SERENE,
+                    "通知栏很清净",
+                    "还没拦到广告或推广"
+                )
+                state.view == NavView.PICKUP -> Triple(
+                    EchoCloudMood.CALM,
+                    "还没有取件码",
+                    "有新快递通知会自动收在这里"
+                )
+                state.view == NavView.OTP -> Triple(
+                    EchoCloudMood.CALM,
+                    "还没有验证码",
+                    "收到短信验证码会自动提取"
+                )
+                state.view == NavView.BILLS -> Triple(
+                    EchoCloudMood.CALM,
+                    "还没有账单记录",
+                    "支付和银行动账会自动汇总"
+                )
+                state.view == NavView.STARRED -> Triple(
+                    EchoCloudMood.CALM,
+                    "还没有标星内容",
+                    "重要通知点一下星标就会留在这里"
+                )
+                state.view == NavView.MEDIA -> Triple(
+                    EchoCloudMood.CALM,
+                    "还没有通知附图",
+                    "带图通知与截屏会自动收在这里"
+                )
+                state.view == NavView.CLIPBOARD -> Triple(
+                    EchoCloudMood.CALM,
+                    "剪贴板记录为空",
+                    "复制过的内容会留在这里方便找回"
+                )
+                state.view == NavView.THREADS -> Triple(
+                    EchoCloudMood.CALM,
+                    "还没有会话记录",
+                    "同一应用的连续消息会自动归并"
+                )
+                else -> Triple(
+                    EchoCloudMood.CALM,
+                    "这里还空着",
+                    "有新通知进来时，小云会帮你收好"
+                )
+            }
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = "暂无记录",
-                    color = tokens.textMuted,
-                    fontSize = 13.5.sp
+                EchoCloudEmptyState(
+                    title = emptyTitle,
+                    subtitle = emptySubtitle,
+                    mood = emptyMood
                 )
             }
         } else {
