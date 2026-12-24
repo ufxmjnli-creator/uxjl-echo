@@ -15,6 +15,18 @@ interface NotificationDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(entity: NotificationEntity): Long
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(entities: List<NotificationEntity>)
+
+    @Query("DELETE FROM notifications WHERE sourceDevice = :sourceDevice")
+    suspend fun deleteBySourceDevice(sourceDevice: String): Int
+
+    @Query("SELECT COUNT(*) FROM notifications WHERE sourceDevice = :sourceDevice")
+    suspend fun countBySourceDevice(sourceDevice: String): Int
+
+    @Query("SELECT COUNT(*) FROM notifications")
+    suspend fun countAll(): Int
+
     @Query(
         "SELECT COUNT(*) FROM notifications " +
         "WHERE packageName = :pkg AND title = :title AND content = :content AND timestamp >= :sinceMs"

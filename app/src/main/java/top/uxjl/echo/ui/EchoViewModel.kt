@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import top.uxjl.echo.EchoApp
 import top.uxjl.echo.config.EchoFeatureConfig
 import top.uxjl.echo.config.EchoFeatureFlags
@@ -31,6 +32,8 @@ import top.uxjl.echo.util.PresetRules
 import top.uxjl.echo.util.CsvExporter
 import top.uxjl.echo.util.EchoBackupManager
 import top.uxjl.echo.util.LanMirrorServer
+import top.uxjl.echo.util.LocalStressTestGenerator
+import top.uxjl.echo.util.StressTestReport
 import top.uxjl.echo.util.LanMirrorState
 import java.util.Calendar
 import top.uxjl.echo.util.NotificationActionCache
@@ -552,6 +555,60 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
             LanMirrorServer.stop()
         } else {
             LanMirrorServer.start(getApplication())
+        }
+    }
+
+    fun runLocalStressTest(count: Int, onDone: (StressTestReport) -> Unit) {
+        viewModelScope.launch {
+            val report = withContext(Dispatchers.IO) {
+                val enabledRules = dao.getEnabledRules()
+                val t0 = System.currentTimeMillis()
+                val (records, stats) = LocalStressTestGenerator.generateBatch(
+                    count = count,
+                    enabledRules = enabledRules,
+                    nowMs = t0
+                )
+                val t1 = System.currentTimeMillis()
+                records.chunked(500).forEach { chunk ->
+                    dao.insertAll(chunk)
+                }
+                val t2 = System.currentTimeMillis()
+                val totalInDb = dao.countAll()
+                StressTestReport(
+                    requestedCount = count,
+                    insertedCount = records.size,
+                    uniqueCompaniesUsed = stats.uniqueCompaniesUsed,
+                    totalCompanyPoolSize = LocalStressTestGenerator.enterprisePool.size,
+                    generateAndParseMs = (t1 - t0).coerceAtLeast(1L),
+                    dbInsertMs = (t2 - t1).coerceAtLeast(1L),
+                    otpHits = stats.otpHits,
+                    pickupHits = stats.pickupHits,
+                    billHits = stats.billHits,
+                    filteredHits = stats.filteredHits,
+                    totalInDb = totalInDb
+                )
+            }
+            EchoWidgetProvider.requestUpdate(getApplication())
+            onDone(report)
+        }
+    }
+
+    fun clearLocalStressTestData(onDone: (Int) -> Unit) {
+        viewModelScope.launch {
+            val deleted = withContext(Dispatchers.IO) {
+                dao.deleteBySourceDevice(LocalStressTestGenerator.STRESS_TEST_SOURCE)
+            }
+            EchoWidgetProvider.requestUpdate(getApplication())
+            onDone(deleted)
+        }
+    }
+
+    fun countLocalStressTestData(onDone: (Int) -> Unit) {
+        viewModelScope.launch {
+            val count = withContext(Dispatchers.IO) {
+                dao.countBySourceDevice(LocalStressTestGenerator.STRESS_TEST_SOURCE)
+            }
+            onDone(count)
         }
     }
 }

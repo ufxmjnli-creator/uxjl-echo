@@ -159,6 +159,7 @@ import androidx.compose.foundation.layout.navigationBars
 private val iconCache = mutableMapOf<String, ImageBitmap?>()
 
 private fun openNotificationListenerSettings(context: Context) {
+    val needsNewTask = context !is android.app.Activity
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
         try {
             val detailIntent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).apply {
@@ -166,7 +167,7 @@ private fun openNotificationListenerSettings(context: Context) {
                     Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
                     ComponentName(context, EchoListenerService::class.java).flattenToString()
                 )
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                if (needsNewTask) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(detailIntent)
             return
@@ -175,9 +176,10 @@ private fun openNotificationListenerSettings(context: Context) {
         }
     }
     try {
-        context.startActivity(
-            Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        )
+        val listIntent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).apply {
+            if (needsNewTask) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(listIntent)
     } catch (_: Throwable) {
         Toast.makeText(context, "请在系统设置中搜索「通知使用权」并开启 Echo", Toast.LENGTH_LONG).show()
     }
@@ -227,7 +229,7 @@ fun MainScreen(
         runCatching {
             val pi = context.packageManager.getPackageInfo(context.packageName, 0)
             val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) pi.longVersionCode else @Suppress("DEPRECATION") pi.versionCode.toLong()
-            code to (pi.versionName ?: "26.12.1")
+            code to (pi.versionName ?: "26.12.4")
         }.getOrDefault(261202L to "26.12.1")
     }
     LaunchedEffect(hasListenerPermission) {
@@ -381,6 +383,9 @@ fun MainScreen(
                                 onExportBackupFallback = viewModel::exportBackupToDownloads,
                                 onImportBackup = viewModel::importBackupFromUri,
                                 onToggleLanMirror = viewModel::toggleLanMirror,
+                                onRunStressTest = viewModel::runLocalStressTest,
+                                onClearStressTest = viewModel::clearLocalStressTestData,
+                                onCountStressTest = viewModel::countLocalStressTestData,
                                 prefillRule = rulePrefill,
                                 onClearPrefill = { rulePrefill = null },
                                 embedded = true,
@@ -575,6 +580,9 @@ fun MainScreen(
                             onExportBackupFallback = viewModel::exportBackupToDownloads,
                             onImportBackup = viewModel::importBackupFromUri,
                             onToggleLanMirror = viewModel::toggleLanMirror,
+                            onRunStressTest = viewModel::runLocalStressTest,
+                            onClearStressTest = viewModel::clearLocalStressTestData,
+                            onCountStressTest = viewModel::countLocalStressTestData,
                             prefillRule = rulePrefill,
                             onClearPrefill = { rulePrefill = null },
                             embedded = true,
@@ -1930,12 +1938,15 @@ private fun PermissionOnboardingScreen(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
                                     .clickable {
-                                        context.startActivity(
-                                            Intent(
-                                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                                Uri.fromParts("package", context.packageName, null)
-                                            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                        )
+                                        val detailsIntent = Intent(
+                                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                            Uri.fromParts("package", context.packageName, null)
+                                        ).apply {
+                                            if (context !is android.app.Activity) {
+                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            }
+                                        }
+                                        context.startActivity(detailsIntent)
                                     }
                                     .padding(vertical = 2.dp)
                             )

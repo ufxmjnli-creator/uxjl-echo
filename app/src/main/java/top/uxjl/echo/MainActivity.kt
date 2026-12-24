@@ -153,7 +153,9 @@ class MainActivity : FragmentActivity() {
     override fun onStop() {
         super.onStop()
         lastBackgroundAtMs = System.currentTimeMillis()
-        EchoIconManager.applyIfNeeded(this, EchoFeatureConfig.current(this))
+        if (listenerGranted) {
+            EchoIconManager.applyIfNeeded(this, EchoFeatureConfig.current(this))
+        }
     }
 
     private fun shouldRequireLock(): Boolean {

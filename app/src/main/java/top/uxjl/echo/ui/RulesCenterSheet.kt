@@ -55,6 +55,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -83,6 +84,8 @@ import top.uxjl.echo.ui.theme.LocalUxjlTokens
 import top.uxjl.echo.ui.theme.verticalFadingEdge
 import top.uxjl.echo.util.EchoAppIcon
 import top.uxjl.echo.util.EchoIconCategory
+import top.uxjl.echo.util.LocalStressTestGenerator
+import top.uxjl.echo.util.StressTestReport
 import top.uxjl.echo.util.EchoIconManager
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -139,6 +142,9 @@ fun RulesCenterSheet(
     onExportBackupFallback: (String, (Boolean, String) -> Unit) -> Unit,
     onImportBackup: (Uri, (Boolean, String) -> Unit) -> Unit,
     onToggleLanMirror: () -> Unit,
+    onRunStressTest: (Int, (StressTestReport) -> Unit) -> Unit = { _, _ -> },
+    onClearStressTest: ((Int) -> Unit) -> Unit = { _ -> },
+    onCountStressTest: ((Int) -> Unit) -> Unit = { _ -> },
     prefillRule: RulePrefill? = null,
     onClearPrefill: () -> Unit = {},
     embedded: Boolean = false,
@@ -439,21 +445,13 @@ fun RulesCenterSheet(
                         }
 
                         SettingsGroupHeader("经典图标")
-                        AppIconStoryList(
+                        AppIconGrid(
                             icons = classicIcons,
                             selectedKey = displayKey,
                             onSelect = handleSelectIcon
                         )
 
-                        SettingsGroupHeader("年度典藏")
-                        Text(
-                            text = "每年 12 月画给新一年的云朵，连起来正好是这八年的界面风潮。",
-                            color = tokens.textMuted,
-                            fontSize = 11.5.sp,
-                            lineHeight = 16.sp,
-                            fontFamily = EchoUiZhFontFamily,
-                            modifier = Modifier.padding(horizontal = 4.dp)
-                        )
+                        SettingsGroupHeader("年度典藏 · 2020–2027")
                         AppIconStoryList(
                             icons = annualIcons,
                             selectedKey = displayKey,
@@ -471,12 +469,25 @@ fun RulesCenterSheet(
                     SettingsSection.ABOUT -> {
                         val versionName = remember {
                             runCatching {
-                                context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "26.12.3"
-                            }.getOrDefault("26.12.3")
+                                context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "26.12.4"
+                            }.getOrDefault("26.12.4")
                         }
                         val heroIcon = remember(state.flags.selectedIconKey, state.flags.enableHolidayAutoIcon) {
                             EchoIconManager.resolveTargetIcon(state.flags)
                         }
+                        var versionTapCount by remember { mutableIntStateOf(0) }
+                        var showStressLab by remember { mutableStateOf(false) }
+                        var stressRunning by remember { mutableStateOf(false) }
+                        var stressDataCount by remember { mutableIntStateOf(0) }
+                        var lastStressReport by remember { mutableStateOf<StressTestReport?>(null) }
+
+                        LaunchedEffect(Unit) {
+                            onCountStressTest { existing ->
+                                stressDataCount = existing
+                                if (existing > 0) showStressLab = true
+                            }
+                        }
+
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -506,7 +517,17 @@ fun RulesCenterSheet(
                                 Text(
                                     text = "版本 $versionName",
                                     color = tokens.textMuted,
-                                    fontSize = 12.5.sp
+                                    fontSize = 12.5.sp,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            versionTapCount += 1
+                                            if (versionTapCount >= 5 && !showStressLab) {
+                                                showStressLab = true
+                                                echoToast.show("已开启本地压测实验室")
+                                            }
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 2.dp)
                                 )
                             }
                         }
@@ -536,6 +557,131 @@ fun RulesCenterSheet(
                                 color = tokens.borderHairline
                             )
                             AboutLinkRow("开源许可") { activeAboutDoc = AboutDoc.LICENSES }
+                        }
+
+                        if (showStressLab) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            SettingsGroupHeader("本地压测实验室")
+                            SettingsGroupCard {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Text(
+                                        text = "内置 ${LocalStressTestGenerator.enterprisePool.size} 家国内企业与公共服务仿真模板，全程本地生成并走真实提取器与规则引擎，不影响真实通知。",
+                                        color = tokens.textSecondary,
+                                        fontSize = 12.sp,
+                                        lineHeight = 18.sp,
+                                        fontFamily = EchoUiZhFontFamily
+                                    )
+                                    Text(
+                                        text = "当前模拟数据：$stressDataCount 条",
+                                        color = tokens.textPrimary,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontFamily = EchoUiZhFontFamily
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        listOf(100 to "100 条", 1000 to "1,000 条", 10000 to "10,000 条").forEach { (qty, label) ->
+                                            Surface(
+                                                onClick = {
+                                                    if (!stressRunning) {
+                                                        stressRunning = true
+                                                        onRunStressTest(qty) { report ->
+                                                            stressRunning = false
+                                                            lastStressReport = report
+                                                            onCountStressTest { c -> stressDataCount = c }
+                                                            echoToast.show("已注入 ${report.insertedCount} 条（${report.uniqueCompaniesUsed} 家企业）")
+                                                        }
+                                                    }
+                                                },
+                                                color = if (stressRunning) tokens.bgSubtle else tokens.textPrimary,
+                                                shape = RoundedCornerShape(12.dp),
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Text(
+                                                    text = if (stressRunning) "注入中…" else label,
+                                                    color = if (stressRunning) tokens.textMuted else tokens.bgSurface,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    fontFamily = EchoUiZhFontFamily,
+                                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                                    modifier = Modifier.padding(vertical = 9.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    lastStressReport?.let { rep ->
+                                        Surface(
+                                            color = tokens.bgSubtle,
+                                            shape = RoundedCornerShape(12.dp),
+                                            border = BorderStroke(0.5.dp, tokens.borderHairline),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.padding(10.dp),
+                                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                                            ) {
+                                                Text(
+                                                    text = "本次注入 ${rep.insertedCount} 条 · 覆盖 ${rep.uniqueCompaniesUsed} 家企业 · 库内总计 ${rep.totalInDb} 条",
+                                                    color = tokens.textPrimary,
+                                                    fontSize = 11.5.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    fontFamily = EchoUiZhFontFamily
+                                                )
+                                                Text(
+                                                    text = "生成与提取 ${rep.generateAndParseMs}ms · Room 写入 ${rep.dbInsertMs}ms",
+                                                    color = tokens.textSecondary,
+                                                    fontSize = 11.5.sp,
+                                                    fontFamily = EchoUiZhFontFamily
+                                                )
+                                                Text(
+                                                    text = "命中：验证码 ${rep.otpHits} · 取件码 ${rep.pickupHits} · 账单 ${rep.billHits} · 规则拦截 ${rep.filteredHits}",
+                                                    color = tokens.textSecondary,
+                                                    fontSize = 11.5.sp,
+                                                    fontFamily = EchoUiZhFontFamily
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    if (stressDataCount > 0) {
+                                        Surface(
+                                            onClick = {
+                                                if (!stressRunning) {
+                                                    stressRunning = true
+                                                    onClearStressTest { deleted ->
+                                                        stressRunning = false
+                                                        stressDataCount = 0
+                                                        lastStressReport = null
+                                                        echoToast.show("已清空 $deleted 条模拟压测数据")
+                                                    }
+                                                }
+                                            },
+                                            color = tokens.bgSubtle,
+                                            shape = RoundedCornerShape(12.dp),
+                                            border = BorderStroke(0.75.dp, tokens.borderHairline),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Text(
+                                                text = "一键清空全部模拟压测数据（保留真实通知）",
+                                                color = tokens.textPrimary,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontFamily = EchoUiZhFontFamily,
+                                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                                modifier = Modifier.padding(vertical = 9.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
 
                         Spacer(modifier = Modifier.height(8.dp))
@@ -1200,7 +1346,9 @@ fun RulesCenterSheet(
                                     onClick = {
                                         val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
                                             data = Uri.fromParts("package", context.packageName, null)
-                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            if (context !is android.app.Activity) {
+                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            }
                                         }
                                         context.startActivity(intent)
                                     },
@@ -1934,13 +2082,11 @@ private fun AppIconStoryList(
                             Text(
                                 text = icon.label,
                                 color = tokens.textPrimary,
-                                fontSize = 13.5.sp,
+                                fontSize = 14.sp,
                                 fontFamily = EchoUiZhFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
+                                softWrap = false
                             )
                             Surface(
                                 color = tokens.bgSubtle,
@@ -2111,9 +2257,9 @@ internal fun WhatsNewDialog(
     val tokens = LocalUxjlTokens.current
     val items = remember {
         listOf(
-            "年度典藏图标" to "新增 Echo 2020 至 Echo 2027 共 8 款年度风格图标，可在「外观」中自由切换。",
-            "窄屏跟手侧边栏" to "支持在主界面向右滑动跟手拉出侧边栏，内容区同步推移，单手操作更顺手。",
-            "细节与稳定性优化" to "修复数据导出与恢复的兼容性问题，优化提示条样式、局域网地址显示与规则导入体验。"
+            "应用图标页重构" to "经典图标回归三列布局，年度典藏升级为 2019.12–2026.12 日记时间线卡片，修复窄屏标题截断。",
+            "欢迎页跳转返回修复" to "修复首次引导与受限设置跳转系统设置后，侧滑返回偶发直接回到桌面的问题。",
+            "本地千企万条压测" to "在「关于 Echo」连续轻点版本号 5 次可开启本地压测实验室，支持一键注入与清理仿真通知。"
         )
     }
     Dialog(

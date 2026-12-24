@@ -105,82 +105,82 @@ enum class EchoAppIcon(
     Y2020(
         key = "y2020",
         aliasName = "top.uxjl.echo.Icon2020",
-        label = "Echo 2020",
+        label = "2020",
         subtitle = "柔影拟态",
-        story = "扁平看了一整年有点腻，20 年给云朵加点软阴影，让它鼓起来一点。",
+        story = "马上 2020 了，给小白云加了点软阴影，鼓鼓的挺顺眼。",
         previewRes = R.drawable.ic_icon_preview_y2020,
         category = EchoIconCategory.ANNUAL,
-        stamp = "19.12"
+        stamp = "2019.12"
     ),
     Y2021(
         key = "y2021",
         aliasName = "top.uxjl.echo.Icon2021",
-        label = "Echo 2021",
+        label = "2021",
         subtitle = "玻璃拟态",
-        story = "20 年这版阴影有点重，21 年换成透光的毛玻璃，看着清爽些。",
+        story = "柔影用了一年有点腻，2021 换成透光毛玻璃，清爽些。",
         previewRes = R.drawable.ic_icon_preview_y2021,
         category = EchoIconCategory.ANNUAL,
-        stamp = "20.12"
+        stamp = "2020.12"
     ),
     Y2022(
         key = "y2022",
         aliasName = "top.uxjl.echo.Icon2022",
-        label = "Echo 2022",
+        label = "2022",
         subtitle = "黏土拟态",
-        story = "玻璃挺好看，就是看着有点凉，22 年捏个圆滚滚的软陶暖和点。",
+        story = "毛玻璃冬天看着有点凉，年底捏个圆滚滚的小软陶暖和点。",
         previewRes = R.drawable.ic_icon_preview_y2022,
         category = EchoIconCategory.ANNUAL,
-        stamp = "21.12"
+        stamp = "2021.12"
     ),
     Y2023(
         key = "y2023",
         aliasName = "top.uxjl.echo.Icon2023",
-        label = "Echo 2023",
+        label = "2023",
         subtitle = "暗黑微光",
-        story = "软陶可爱归可爱，看久了有点花，23 年干脆全黑配条细边，安静点。",
+        story = "软陶看久了有点花，快跨年了换全黑配细边，安静点。",
         previewRes = R.drawable.ic_icon_preview_y2023,
         category = EchoIconCategory.ANNUAL,
-        stamp = "22.12"
+        stamp = "2022.12"
     ),
     Y2024(
         key = "y2024",
         aliasName = "top.uxjl.echo.Icon2024",
-        label = "Echo 2024",
+        label = "2024",
         subtitle = "弥散光晕",
-        story = "黑底看了一年有点闷，24 年加点淡淡的紫色底光，透透气。",
+        story = "黑底用了一年略闷，给 2024 加点淡彩底光透透气。",
         previewRes = R.drawable.ic_icon_preview_y2024,
         category = EchoIconCategory.ANNUAL,
-        stamp = "23.12"
+        stamp = "2023.12"
     ),
     Y2025(
         key = "y2025",
         aliasName = "top.uxjl.echo.Icon2025",
-        label = "Echo 2025",
+        label = "2025",
         subtitle = "液态玻璃",
-        story = "浅紫光看顺眼了，25 年再大胆一点，整朵云做成透明玻璃试试。",
+        story = "底光挺耐看，年底干脆把整朵云做成透明玻璃试试。",
         previewRes = R.drawable.ic_icon_preview_y2025,
         category = EchoIconCategory.ANNUAL,
-        stamp = "24.12"
+        stamp = "2024.12"
     ),
     Y2026(
         key = "y2026",
         aliasName = "top.uxjl.echo.Icon2026",
-        label = "Echo 2026",
+        label = "2026",
         subtitle = "晨雾留白",
-        story = "透明玻璃炫是够炫，日常看稍微有点累眼，26 年退回干净的白底黑线。",
+        story = "透明玻璃日常有点累眼，2026 退回白底黑线最省心。",
         previewRes = R.drawable.ic_icon_preview_y2026,
         category = EchoIconCategory.ANNUAL,
-        stamp = "25.12"
+        stamp = "2025.12"
     ),
     Y2027(
         key = "y2027",
         aliasName = "top.uxjl.echo.Icon2027",
-        label = "Echo 2027",
+        label = "2027",
         subtitle = "活版压印",
-        story = "白底看久了觉得少了点质感，27 年换成带纹理的棉纸，压个浅浅的印子。",
+        story = "白底少了点手感，年底换张棉纸压个浅印，迎接 2027。",
         previewRes = R.drawable.ic_icon_preview_y2027,
         category = EchoIconCategory.ANNUAL,
-        stamp = "26.12"
+        stamp = "2026.12"
     );
 
     val isFestive: Boolean get() = category == EchoIconCategory.FESTIVE

@@ -59,7 +59,7 @@ class EchoIconManagerTest {
         for (icon in annual) {
             assertEquals("Expected 4-char subtitle for ${icon.key}", 4, icon.subtitle.length)
             assertNotNull("Missing stamp for ${icon.key}", icon.stamp)
-            assertTrue("Unexpected stamp format for ${icon.key}", Regex("""^\d{2}\.12$""").matches(icon.stamp!!))
+            assertTrue("Unexpected stamp format for ${icon.key}", Regex("""^20\d{2}\.12$""").matches(icon.stamp!!))
         }
     }
 }
