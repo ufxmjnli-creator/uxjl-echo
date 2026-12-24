@@ -107,9 +107,7 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
     init {
         EchoFeatureConfig.init(application)
         viewModelScope.launch(Dispatchers.IO) {
-            if (dao.countRules() == 0) {
-                dao.insertRules(PresetRules.defaults())
-            }
+            PresetRules.syncPresetsIfNeeded(application, dao)
             val days = EchoFeatureConfig.current(application).retentionDays
             if (days > 0) {
                 purgeExpiredInternal(days)
@@ -184,7 +182,7 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
             .take(10)
 
         val threads = items
-            .filter { !it.isClipboard && !it.wasFiltered }
+            .filter { isEligibleForThread(it) }
             .filter { item ->
                 q.isEmpty() ||
                     item.title.lowercase().contains(q) ||
@@ -192,9 +190,6 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
                     item.appName.lowercase().contains(q)
             }
             .groupBy { "${it.packageName}::${it.title.trim()}" }
-            .filter { (_, list) ->
-                list.size >= 2 || list.any { it.category == AppCategory.SOCIAL.code }
-            }
             .map { (key, list) ->
                 val chrono = list.sortedBy { it.timestamp }
                 val latest = chrono.last()
@@ -610,5 +605,25 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
             }
             onDone(count)
         }
+    }
+
+    private fun isEligibleForThread(item: NotificationEntity): Boolean {
+        if (item.isClipboard || item.wasFiltered) return false
+        if (item.category == AppCategory.SOCIAL.code) return true
+        val pkgLower = item.packageName.lowercase()
+        val isSmsApp = pkgLower.contains("mms") ||
+            pkgLower.contains("messaging") ||
+            pkgLower.contains(".sms") ||
+            item.appName == "信息" ||
+            item.appName == "短信"
+        if (!isSmsApp) return false
+        if (item.otpCode != null || !item.pickupCode.isNullOrBlank() || item.billAmountCents != null) {
+            return false
+        }
+        val contentTrim = item.content.trim()
+        val titleTrim = item.title.trim()
+        if (contentTrim.contains("【") && contentTrim.contains("】")) return false
+        if (titleTrim.contains("服务通知") || titleTrim.contains("官方") || titleTrim.contains("客服")) return false
+        return titleTrim.isNotEmpty()
     }
 }

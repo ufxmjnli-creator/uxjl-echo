@@ -7,7 +7,7 @@ data class ExtractedBill(
 
 object BillExtractor {
     private val promoExcludeRegex = Regex(
-        """满\d+减|优惠券|代金券|红包雨|最高领|立减金|免费领|签到领|抵扣|抽奖|借款|额度|贷款|分期|预估"""
+        """满\d+减|优惠券|代金券|红包雨|最高领|立减金|免费领|签到领|抵扣|抽奖|借款额度|授信额度|最高额度|预估额度|贷款额度|提额|免息分期|分期免息|申请借款|最高可借"""
     )
 
     private val incomeHintRegex = Regex(

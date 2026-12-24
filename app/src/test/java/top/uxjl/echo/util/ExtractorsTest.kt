@@ -19,6 +19,13 @@ class ExtractorsTest {
         assertNull(OtpExtractor.extract("系统通知", "本次版本更新包大小 123456 字节"))
     }
 
+    @Test
+    fun otpHandlesDynamicPasswordAndIgnoresPickupCodesAndCardTails() {
+        assertEquals("441597", OtpExtractor.extract("重庆移动", "【重庆移动】安全提醒：动态密码 441597，订单号202612242090 正在验证身份。"))
+        assertEquals("890346", OtpExtractor.extract("联想官网", "您尾号4811账户的登录验证码为 890346，5分钟内有效"))
+        assertNull(OtpExtractor.extract("近邻宝·高新区软件园", "【近邻宝·高新区软件园】快递已存入智能柜，取件码：E33-5983，请于24小时内取件。"))
+    }
+
     // --- PickupCodeExtractor ---
     @Test
     fun pickupExtractsShelfAndLockerCodes() {
@@ -52,6 +59,13 @@ class ExtractorsTest {
         assertNull(BillExtractor.extract("京东", "满100减20 优惠券已到账"))
         assertNull(BillExtractor.extract("银行", "最高领 50 元立减金"))
         assertNull(BillExtractor.extract("支付", "消费 ¥0.00"))
+        assertNull(BillExtractor.extract("哈尔滨工业大学", "【哈尔滨工业大学】恭喜获得最高200000元借款额度，分期免息30天，点击查看预估额度，回R退订。"))
+    }
+
+    @Test
+    fun billExtractsCreditCardExpenseWithAvailableCreditText() {
+        val card = BillExtractor.extract("福建海峡银行", "【福建海峡银行】您尾号4811的信用卡消费支出￥496.76元，交易成功，可用额度充足。")
+        assertEquals(ExtractedBill(amountCents = 49676L, type = "EXPENSE"), card)
     }
 
     @Test

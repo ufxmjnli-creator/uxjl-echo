@@ -1,18 +1,24 @@
 package top.uxjl.echo.util
 
+import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 import top.uxjl.echo.data.FilterRuleEntity
+import top.uxjl.echo.data.NotificationDao
 import top.uxjl.echo.data.RuleAction
 
 object PresetRules {
+
+    const val PRESET_RULES_VERSION = 2
+    private const val PREFS_NAME = "echo_preset_rules_meta"
+    private const val KEY_VERSION = "preset_rules_version"
 
     fun defaults(): List<FilterRuleEntity> = listOf(
         FilterRuleEntity(
             name = "屏蔽营销与促销",
             enabled = true,
             packageFilter = "*",
-            pattern = """回T退订|退订回[TN]|拒收请回复|限时抢购|限时秒杀|满\d+减\d+|优惠券|代金券|红包雨|立即领取|点击领取|专属福利|会员专享|年中大促|双11|双12|618狂欢|砍一刀|好友助力|抽奖赢|免费领|签到领|(?i)(flash sale|limited[- ]time offer|\d+%\s*off|promo code|special offer|deal of the day|claim your reward|don't miss out|期間限定|セール開催|クーポン配布|キャンペーン実施)""",
+            pattern = """回[A-Za-z0-9]{1,2}退订|退订回[复]?[A-Za-z0-9]{1,2}|拒收请?回[复]?[A-Za-z0-9]{0,2}|限时抢购|限时秒杀|限时折扣|满\d+减\d+|优惠券|代金券|红包雨|立即领取|点击领取|专属福利|会员专享|会员签到|年中大促|年终大促|双11|双12|618狂欢|砍一刀|好友助力|抽奖赢|免费领|签到领|借款额度|预估额度|分期免息|免息\d+天|最高可借|授信额度|贷款额度|备用金额度|提额|广告推广|戳链接|(?i)(flash sale|limited[- ]time offer|\d+%\s*off|promo code|special offer|deal of the day|claim your reward|don't miss out|期間限定|セール開催|クーポン配布|キャンペーン実施)""",
             isRegex = true,
             action = RuleAction.DISMISS_ARCHIVE,
             cooldownSec = 0,
@@ -49,6 +55,43 @@ object PresetRules {
             isPreset = true
         )
     )
+
+    suspend fun syncPresetsIfNeeded(context: Context, dao: NotificationDao) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (dao.countRules() == 0) {
+            dao.insertRules(defaults())
+            prefs.edit().putInt(KEY_VERSION, PRESET_RULES_VERSION).apply()
+            return
+        }
+        val savedVersion = prefs.getInt(KEY_VERSION, 0)
+        if (savedVersion >= PRESET_RULES_VERSION) return
+
+        val latestByName = defaults().associateBy { it.name }
+        val existingPresets = dao.getPresetRules()
+        var mergedPromoUpdated = false
+
+        for (rule in existingPresets) {
+            when (rule.name) {
+                "屏蔽营销与促销", "屏蔽营销与推广通知" -> {
+                    val target = latestByName["屏蔽营销与促销"] ?: continue
+                    if (!mergedPromoUpdated) {
+                        dao.updatePresetRulePattern(rule.id, target.name, target.pattern, target.isRegex)
+                        mergedPromoUpdated = true
+                    } else {
+                        dao.deleteRuleById(rule.id)
+                    }
+                }
+                "屏蔽国际应用促销通知" -> {
+                    dao.deleteRuleById(rule.id)
+                }
+                else -> {
+                    val target = latestByName[rule.name] ?: continue
+                    dao.updatePresetRulePattern(rule.id, target.name, target.pattern, target.isRegex)
+                }
+            }
+        }
+        prefs.edit().putInt(KEY_VERSION, PRESET_RULES_VERSION).apply()
+    }
 
     fun exportToJson(rules: List<FilterRuleEntity>): String {
         val arr = JSONArray()

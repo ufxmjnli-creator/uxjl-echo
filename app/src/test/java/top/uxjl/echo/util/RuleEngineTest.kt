@@ -240,4 +240,20 @@ class RuleEngineTest {
         assertTrue(result.shouldCancelFromShade)
         assertFalse(result.shouldDropFromArchive)
     }
+
+    @Test
+    fun presetPromoRuleCatchesLoanQuotaAndReplyRUnsubscribe() {
+        val result = RuleEngine.evaluate(
+            rules = PresetRules.defaults(),
+            packageName = "com.android.mms",
+            category = AppCategory.OTHER,
+            title = "江苏移动",
+            content = "【江苏移动】恭喜获得最高200000元借款额度，分期免息30天，点击查看预估额度，回R退订。",
+            otpCode = null,
+            nowMs = timeOfDayMs(22, 56)
+        )
+        assertTrue(result.shouldCancelFromShade)
+        assertFalse(result.shouldDropFromArchive)
+        assertEquals("屏蔽营销与促销", result.matchedRuleName)
+    }
 }

@@ -77,6 +77,9 @@ interface NotificationDao {
     @Query("SELECT * FROM filter_rules WHERE enabled = 1 ORDER BY isPreset ASC, id ASC")
     suspend fun getEnabledRules(): List<FilterRuleEntity>
 
+    @Query("SELECT * FROM filter_rules WHERE isPreset = 1 ORDER BY id ASC")
+    suspend fun getPresetRules(): List<FilterRuleEntity>
+
     @Query("SELECT COUNT(*) FROM filter_rules")
     suspend fun countRules(): Int
 
@@ -88,6 +91,9 @@ interface NotificationDao {
 
     @Query("UPDATE filter_rules SET enabled = :enabled WHERE id = :id")
     suspend fun setRuleEnabled(id: Long, enabled: Boolean)
+
+    @Query("UPDATE filter_rules SET name = :name, pattern = :pattern, isRegex = :isRegex WHERE id = :id")
+    suspend fun updatePresetRulePattern(id: Long, name: String, pattern: String, isRegex: Boolean)
 
     @Query("DELETE FROM filter_rules WHERE id = :id")
     suspend fun deleteRuleById(id: Long)

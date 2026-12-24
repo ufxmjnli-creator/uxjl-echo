@@ -94,12 +94,10 @@ import java.util.Locale
 private enum class SettingsSection(val title: String) {
     NOISE_RULES("降噪与规则"),
     SMART_FILTER("过滤与识别"),
-    NOISE_STATS("噪音统计"),
     INTERACTION_PRIVACY("交互与安全"),
     SYNC_EXTENSIONS("同步与转发"),
     APP_ICON("应用图标"),
-    KEEP_ALIVE("后台运行"),
-    DATA_BACKUP("数据与备份"),
+    DATA_BACKUP("数据与后台"),
     ABOUT("关于 Echo")
 }
 
@@ -316,75 +314,51 @@ fun RulesCenterSheet(
                         SettingsGroupCard {
                             SettingsNavRow(
                                 iconRes = R.drawable.ic_ph_set_shield,
-                                iconTint = Color(0xFF2563EB),
                                 title = "降噪与规则",
                                 onClick = { activeSection = SettingsSection.NOISE_RULES }
                             )
                             SettingsGroupDivider()
                             SettingsNavRow(
                                 iconRes = R.drawable.ic_ph_set_sliders,
-                                iconTint = Color(0xFF0284C7),
                                 title = "过滤与识别",
                                 onClick = { activeSection = SettingsSection.SMART_FILTER }
                             )
-                            SettingsGroupDivider()
-                            SettingsNavRow(
-                                iconRes = R.drawable.ic_ph_set_chart,
-                                iconTint = Color(0xFFD97706),
-                                title = "噪音统计",
-                                onClick = { activeSection = SettingsSection.NOISE_STATS }
-                            )
                         }
 
-                        SettingsGroupHeader("使用与连接")
+                        SettingsGroupHeader("偏好与连接")
                         SettingsGroupCard {
                             SettingsNavRow(
                                 iconRes = R.drawable.ic_ph_set_privacy,
-                                iconTint = Color(0xFF6366F1),
                                 title = "交互与安全",
                                 onClick = { activeSection = SettingsSection.INTERACTION_PRIVACY }
                             )
                             SettingsGroupDivider()
                             SettingsNavRow(
                                 iconRes = R.drawable.ic_ph_set_devices,
-                                iconTint = Color(0xFF059669),
                                 title = "同步与转发",
                                 onClick = { activeSection = SettingsSection.SYNC_EXTENSIONS }
                             )
-                        }
-
-                        SettingsGroupHeader("通用")
-                        SettingsGroupCard {
+                            SettingsGroupDivider()
                             SettingsNavRow(
                                 iconRes = R.drawable.ic_ph_image,
-                                iconTint = if (tokens.isDark) Color(0xFFFB7185) else Color(0xFFE11D48),
                                 title = "应用图标",
                                 onClick = { activeSection = SettingsSection.APP_ICON }
                             )
-                            SettingsGroupDivider()
-                            SettingsNavRow(
-                                iconRes = R.drawable.ic_ph_set_keepalive,
-                                iconTint = if (tokens.isDark) Color(0xFF2DD4BF) else Color(0xFF0D9488),
-                                title = "后台运行",
-                                onClick = { activeSection = SettingsSection.KEEP_ALIVE }
-                            )
-                            SettingsGroupDivider()
+                        }
+
+                        SettingsGroupHeader("系统")
+                        SettingsGroupCard {
                             SettingsNavRow(
                                 iconRes = R.drawable.ic_ph_set_backup,
-                                iconTint = if (tokens.isDark) Color(0xFF94A3B8) else Color(0xFF475569),
-                                title = "数据与备份",
+                                title = "数据与后台",
                                 onClick = {
                                     mediaCacheBytes = onGetMediaCacheBytes()
                                     activeSection = SettingsSection.DATA_BACKUP
                                 }
                             )
-                        }
-
-                        Spacer(modifier = Modifier.height(2.dp))
-                        SettingsGroupCard {
+                            SettingsGroupDivider()
                             SettingsNavRow(
                                 iconRes = R.drawable.ic_ph_set_about,
-                                iconTint = Color(0xFF64748B),
                                 title = "关于 Echo",
                                 onClick = { activeSection = SettingsSection.ABOUT }
                             )
@@ -413,7 +387,7 @@ fun RulesCenterSheet(
                             }
                             Surface(
                                 color = tokens.bgSubtle,
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(10.dp),
                                 border = BorderStroke(0.5.dp, tokens.borderHairline),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -468,8 +442,8 @@ fun RulesCenterSheet(
                     SettingsSection.ABOUT -> {
                         val versionName = remember {
                             runCatching {
-                                context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "26.12.7"
-                            }.getOrDefault("26.12.7")
+                                context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "26.12.8"
+                            }.getOrDefault("26.12.8")
                         }
                         val heroIcon = remember(state.flags.selectedIconKey, state.flags.enableHolidayAutoIcon) {
                             EchoIconManager.resolveTargetIcon(state.flags)
@@ -500,8 +474,8 @@ fun RulesCenterSheet(
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
                                     .size(58.dp)
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .border(0.75.dp, tokens.borderHairline, RoundedCornerShape(16.dp))
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .border(0.75.dp, tokens.borderHairline, RoundedCornerShape(12.dp))
                             )
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -689,7 +663,7 @@ fun RulesCenterSheet(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "© 2020-$copyrightYear 神仙锦鲤",
+                                text = "© 2019-$copyrightYear 神仙锦鲤",
                                 color = tokens.textMuted,
                                 fontSize = 11.5.sp
                             )
@@ -758,7 +732,7 @@ fun RulesCenterSheet(
                         if (showAddForm) {
                             Surface(
                                 color = tokens.bgSurface,
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(12.dp),
                                 border = BorderStroke(0.75.dp, tokens.borderHairline)
                             ) {
                                 Column(
@@ -838,7 +812,7 @@ fun RulesCenterSheet(
                         state.rules.forEach { rule ->
                             Surface(
                                 color = tokens.bgSurface,
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(12.dp),
                                 border = BorderStroke(0.75.dp, tokens.borderHairline)
                             ) {
                                 Row(
@@ -907,6 +881,67 @@ fun RulesCenterSheet(
                                 showImportBox = true
                             }
                         }
+
+                        val totalCount = state.allItems.count { !it.isClipboard }
+                        val filteredTotal = state.allItems.count { it.wasFiltered }
+                        SettingsGroupHeader("噪音概览")
+                        SettingsGroupCard {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column {
+                                    Text("已记录", color = tokens.textMuted, fontSize = 11.5.sp)
+                                    Text("$totalCount 条", color = tokens.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                                }
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text("已自动收起", color = tokens.textMuted, fontSize = 11.5.sp)
+                                    Text("$filteredTotal 条", color = tokens.amber, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                            if (state.noiseStats.isNotEmpty()) {
+                                val maxCount = state.noiseStats.maxOf { it.totalCount }.coerceAtLeast(1)
+                                state.noiseStats.take(6).forEach { stat ->
+                                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.5.dp, color = tokens.borderHairline)
+                                    val ratio = stat.totalCount.toFloat() / maxCount.toFloat()
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 9.dp),
+                                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text(stat.appName, color = tokens.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                            Text(
+                                                text = if (stat.filteredCount > 0) "${stat.totalCount} 条 · 拦 ${stat.filteredCount}" else "${stat.totalCount} 条",
+                                                color = tokens.textMuted,
+                                                fontSize = 12.sp
+                                            )
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(4.dp)
+                                                .clip(CircleShape)
+                                                .background(tokens.borderHairline)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth(ratio.coerceIn(0.05f, 1f))
+                                                    .height(4.dp)
+                                                    .clip(CircleShape)
+                                                    .background(if (stat.filteredCount > 0) tokens.amber else tokens.textPrimary.copy(alpha = 0.7f))
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
 
                     SettingsSection.SMART_FILTER -> {
@@ -957,81 +992,6 @@ fun RulesCenterSheet(
                                 checked = f.enableBillExtract,
                                 onCheckedChange = { v -> onUpdateFlags { it.copy(enableBillExtract = v) } }
                             )
-                        }
-                    }
-
-                    SettingsSection.NOISE_STATS -> {
-                        val total = state.allItems.count { !it.isClipboard }
-                        val filteredTotal = state.allItems.count { it.wasFiltered }
-                        SettingsPageIntro("查看各应用发送通知的频率，以及按规则自动收起的数量。")
-                        Surface(
-                            color = tokens.bgSurface,
-                            shape = RoundedCornerShape(16.dp),
-                            border = BorderStroke(0.75.dp, tokens.borderHairline)
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(14.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column {
-                                    Text("已记录通知", color = tokens.textMuted, fontSize = 12.sp)
-                                    Text("$total 条", color = tokens.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                                }
-                                Column(horizontalAlignment = Alignment.End) {
-                                    Text("已自动收起", color = tokens.textMuted, fontSize = 12.sp)
-                                    Text("$filteredTotal 条", color = tokens.amber, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
-
-                        if (state.noiseStats.isEmpty()) {
-                            Text("暂无通知记录。收到新通知后，这里会显示各应用的分布情况。", color = tokens.textMuted, fontSize = 13.sp, modifier = Modifier.padding(12.dp))
-                        } else {
-                            val maxCount = state.noiseStats.maxOf { it.totalCount }.coerceAtLeast(1)
-                            state.noiseStats.forEach { stat ->
-                                val ratio = stat.totalCount.toFloat() / maxCount.toFloat()
-                                Surface(
-                                    color = tokens.bgSurface,
-                                    shape = RoundedCornerShape(14.dp),
-                                    border = BorderStroke(0.75.dp, tokens.borderHairline)
-                                ) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Text(stat.appName, color = tokens.textPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
-                                            Text(
-                                                text = if (stat.filteredCount > 0) "${stat.totalCount} 条（拦 ${stat.filteredCount}）" else "${stat.totalCount} 条",
-                                                color = tokens.textSecondary,
-                                                fontSize = 12.sp
-                                            )
-                                        }
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(6.dp)
-                                                .clip(CircleShape)
-                                                .background(tokens.borderHairline)
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth(ratio.coerceIn(0.05f, 1f))
-                                                    .height(6.dp)
-                                                    .clip(CircleShape)
-                                                    .background(if (stat.filteredCount > 0) tokens.amber else tokens.accent)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
                         }
                     }
 
@@ -1098,7 +1058,7 @@ fun RulesCenterSheet(
                         SettingsPageIntro("在局域网内查看通知，或通过 HTTPS 转发通知与同步规则。以下功能默认关闭。")
                         Surface(
                             color = tokens.bgSurface,
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(12.dp),
                             border = BorderStroke(0.75.dp, tokens.borderHairline)
                         ) {
                             Column(
@@ -1173,7 +1133,7 @@ fun RulesCenterSheet(
 
                         Surface(
                             color = tokens.bgSurface,
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(12.dp),
                             border = BorderStroke(0.75.dp, tokens.borderHairline)
                         ) {
                             Column(
@@ -1298,7 +1258,7 @@ fun RulesCenterSheet(
                         if (f.enableOnlineRuleSync) {
                             Surface(
                                 color = tokens.bgSurface,
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(12.dp),
                                 border = BorderStroke(0.75.dp, tokens.borderHairline)
                             ) {
                                 Column(
@@ -1337,68 +1297,7 @@ fun RulesCenterSheet(
                         }
                     }
 
-                    SettingsSection.KEEP_ALIVE -> {
-                        SettingsPageIntro("为避免系统在锁屏或省电模式下暂停通知记录，建议在系统设置中完成以下调整。")
-                        Surface(
-                            color = tokens.bgSurface,
-                            shape = RoundedCornerShape(16.dp),
-                            border = BorderStroke(0.75.dp, tokens.borderHairline)
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text("建议设置", color = tokens.textPrimary, fontSize = 14.5.sp, fontFamily = EchoUiZhFontFamily, fontWeight = FontWeight.SemiBold)
-                                Text("1. 将 Echo 的电池使用设为「不受限制」，并允许后台自启动。", color = tokens.textSecondary, fontSize = 13.sp, lineHeight = 19.sp)
-                                Text("2. 若系统开启了不重要通知折叠，建议关闭，以确保所有通知都能正常送达 Echo。", color = tokens.textSecondary, fontSize = 13.sp, lineHeight = 19.sp)
-                                Text("3. 在近期任务中锁定 Echo，有助于保持对话直达通道更长时间有效。", color = tokens.textSecondary, fontSize = 13.sp, lineHeight = 19.sp)
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Surface(
-                                    onClick = {
-                                        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                                            data = Uri.fromParts("package", context.packageName, null)
-                                            if (context !is android.app.Activity) {
-                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                            }
-                                        }
-                                        context.startActivity(intent)
-                                    },
-                                    color = tokens.textPrimary,
-                                    shape = CircleShape
-                                ) {
-                                    Text(
-                                        text = "打开应用信息",
-                                        color = tokens.bgSurface,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
-                                    )
-                                }
-                            }
-                        }
-
-                        Surface(
-                            color = tokens.bgSurface,
-                            shape = RoundedCornerShape(16.dp),
-                            border = BorderStroke(0.75.dp, tokens.borderHairline)
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Text("控制中心快捷开关", color = tokens.textPrimary, fontSize = 13.5.sp, fontFamily = EchoUiZhFontFamily, fontWeight = FontWeight.SemiBold)
-                                Text("可在系统控制中心添加「Echo 降噪」快捷开关，随时暂停或恢复规则过滤。", color = tokens.textMuted, fontSize = 12.sp, lineHeight = 17.sp)
-                            }
-                        }
-                    }
-
                     SettingsSection.DATA_BACKUP -> {
-                        SettingsPageIntro("管理本机记录保留期限、图片缓存以及数据导出与恢复。")
-
                         SettingsGroupHeader("存储空间")
                         SettingsGroupCard {
                             Column(
@@ -1525,6 +1424,41 @@ fun RulesCenterSheet(
                                     }
                                 }
                             )
+                        }
+
+                        SettingsGroupHeader("后台运行")
+                        SettingsGroupCard {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text("将电池设为「不受限制」并关闭不重要通知折叠，可避免锁屏后漏记；控制中心也可添加「Echo 降噪」快捷开关。", color = tokens.textSecondary, fontSize = 12.5.sp, lineHeight = 18.sp)
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Surface(
+                                    onClick = {
+                                        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                            data = Uri.fromParts("package", context.packageName, null)
+                                            if (context !is android.app.Activity) {
+                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            }
+                                        }
+                                        context.startActivity(intent)
+                                    },
+                                    color = tokens.bgSubtle,
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(0.5.dp, tokens.borderHairline)
+                                ) {
+                                    Text(
+                                        text = "打开 Echo 应用信息",
+                                        color = tokens.textPrimary,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -1718,7 +1652,7 @@ internal fun AboutDocumentView(doc: AboutDoc, framed: Boolean = true) {
     if (framed) {
         Surface(
             color = tokens.bgSurface,
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(12.dp),
             border = BorderStroke(0.75.dp, tokens.borderHairline)
         ) {
             bodyContent()
@@ -1814,7 +1748,7 @@ private fun SettingsGroupCard(content: @Composable () -> Unit) {
     val tokens = LocalUxjlTokens.current
     Surface(
         color = tokens.bgSurface,
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(12.dp),
         border = BorderStroke(0.75.dp, tokens.borderHairline)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -1827,7 +1761,7 @@ private fun SettingsGroupCard(content: @Composable () -> Unit) {
 private fun SettingsGroupDivider() {
     val tokens = LocalUxjlTokens.current
     HorizontalDivider(
-        modifier = Modifier.padding(start = 52.dp, end = 14.dp),
+        modifier = Modifier.padding(start = 46.dp, end = 16.dp),
         thickness = 0.5.dp,
         color = tokens.borderHairline
     )
@@ -1836,7 +1770,6 @@ private fun SettingsGroupDivider() {
 @Composable
 private fun SettingsNavRow(
     @DrawableRes iconRes: Int,
-    iconTint: Color,
     title: String,
     onClick: () -> Unit
 ) {
@@ -1845,25 +1778,16 @@ private fun SettingsNavRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .size(32.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(iconTint.copy(alpha = 0.11f))
-                .border(0.5.dp, iconTint.copy(alpha = 0.16f), RoundedCornerShape(10.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                painter = painterResource(id = iconRes),
-                contentDescription = null,
-                tint = iconTint,
-                modifier = Modifier.size(19.dp)
-            )
-        }
+        Icon(
+            painter = painterResource(id = iconRes),
+            contentDescription = null,
+            tint = tokens.textSecondary,
+            modifier = Modifier.size(18.dp)
+        )
         Text(
             text = title,
             color = tokens.textPrimary,
@@ -1877,8 +1801,8 @@ private fun SettingsNavRow(
         Icon(
             imageVector = EchoIcons.ChevronRight,
             contentDescription = null,
-            tint = tokens.textMuted.copy(alpha = 0.7f),
-            modifier = Modifier.size(16.dp)
+            tint = tokens.textMuted.copy(alpha = 0.65f),
+            modifier = Modifier.size(15.dp)
         )
     }
 }
@@ -1939,7 +1863,7 @@ private fun FeatureToggleRow(
     val tokens = LocalUxjlTokens.current
     Surface(
         color = tokens.bgSurface,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(12.dp),
         border = BorderStroke(0.75.dp, tokens.borderHairline)
     ) {
         Row(
@@ -2102,7 +2026,7 @@ private fun AppIconStoryList(
             Surface(
                 onClick = { onSelect(icon) },
                 color = tokens.bgSurface,
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(12.dp),
                 border = BorderStroke(
                     width = if (isSelected) 1.75.dp else 0.75.dp,
                     color = if (isSelected) tokens.textPrimary else tokens.borderHairline
@@ -2209,7 +2133,7 @@ private fun AppIconGrid(
                     Surface(
                         onClick = { onSelect(icon) },
                         color = tokens.bgSurface,
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(12.dp),
                         border = BorderStroke(
                             width = if (isSelected) 1.75.dp else 0.75.dp,
                             color = if (isSelected) tokens.textPrimary else tokens.borderHairline
@@ -2226,8 +2150,8 @@ private fun AppIconGrid(
                             Box(
                                 modifier = Modifier
                                     .size(56.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .border(0.5.dp, tokens.borderHairline, RoundedCornerShape(14.dp))
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .border(0.5.dp, tokens.borderHairline, RoundedCornerShape(10.dp))
                             ) {
                                 Image(
                                     painter = painterResource(id = icon.previewRes),
@@ -2314,11 +2238,31 @@ internal fun WhatsNewDialog(
     onDismiss: () -> Unit
 ) {
     val tokens = LocalUxjlTokens.current
+    val seasonalSubtitle = remember {
+        val cal = java.util.Calendar.getInstance()
+        val year = cal.get(java.util.Calendar.YEAR)
+        val month = cal.get(java.util.Calendar.MONTH) + 1
+        val day = cal.get(java.util.Calendar.DAY_OF_MONTH)
+        val mmdd = month * 100 + day
+        val cnyMmdd = when (year) {
+            2026 -> 217
+            2027 -> 206
+            2028 -> 126
+            2029 -> 213
+            2030 -> 203
+            else -> 201
+        }
+        when {
+            month == 12 || mmdd < cnyMmdd -> "神仙锦鲤给大家拜早年"
+            mmdd <= 301 -> "神仙锦鲤给大家拜晚年"
+            else -> "新版本内容"
+        }
+    }
     val items = remember {
         listOf(
-            "空状态小白云插画" to "在空白列表、搜索无结果、清净拦截页与大屏空详情区加入无底色矢量小白云，按场景呈现平静、闭眼笑与好奇表情。",
-            "画布与侧栏去模板化" to "去掉蓝紫渐变与侧栏彩色底块，改用中性浅灰画布、纯白卡片与单色线框图标。",
-            "设置页分级与规则精简" to "普通开关改为分组单行精简文案，合并重复促销规则为「屏蔽营销与促销」。"
+            "新的年度典藏图标" to "上线 2020–2027 年度典藏图标，并支持按年份自动轮换；空页面也换上了原版小白云三种表情。",
+            "更新了拦截库" to "补齐网贷额度、回 R/TD 退订与推广短信拦截规则，老版本升级后会自动同步最新内置词库。",
+            "优化了信息归纳" to "修复取件码误判为验证码、动态密码漏提、银行卡消费被「可用额度」误杀及会话页混入服务短信的问题。"
         )
     }
     Dialog(
@@ -2327,7 +2271,7 @@ internal fun WhatsNewDialog(
     ) {
         Surface(
             color = tokens.bgSurface,
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(12.dp),
             border = BorderStroke(0.75.dp, tokens.borderHairline),
             modifier = Modifier
                 .fillMaxWidth(0.92f)
@@ -2361,7 +2305,7 @@ internal fun WhatsNewDialog(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "新版本内容",
+                            text = seasonalSubtitle,
                             color = tokens.textMuted,
                             fontSize = 12.5.sp
                         )
@@ -2393,7 +2337,7 @@ internal fun WhatsNewDialog(
                 Surface(
                     onClick = onDismiss,
                     color = tokens.textPrimary,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(

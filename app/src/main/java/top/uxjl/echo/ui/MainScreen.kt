@@ -230,20 +230,14 @@ fun MainScreen(
         runCatching {
             val pi = context.packageManager.getPackageInfo(context.packageName, 0)
             val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) pi.longVersionCode else @Suppress("DEPRECATION") pi.versionCode.toLong()
-            code to (pi.versionName ?: "26.12.7")
-        }.getOrDefault(261202L to "26.12.1")
+            code to (pi.versionName ?: "26.12.9")
+        }.getOrDefault(261210L to "26.12.9")
     }
-    LaunchedEffect(hasListenerPermission) {
+    LaunchedEffect(hasListenerPermission, browseWithoutPermission) {
         val prefs = context.getSharedPreferences("echo_release_notes", Context.MODE_PRIVATE)
         val lastSeen = prefs.getLong("last_seen_version_code", 0L)
         val curCode = currentAppVersion.first
-        if (lastSeen == 0L) {
-            if (hasListenerPermission) {
-                showUpgradeWhatsNew = true
-            } else {
-                prefs.edit().putLong("last_seen_version_code", curCode).apply()
-            }
-        } else if (lastSeen < curCode) {
+        if (lastSeen < curCode) {
             showUpgradeWhatsNew = true
         }
     }
@@ -3385,7 +3379,7 @@ private fun LargeScreenContentFeedPane(
                 else -> Triple(
                     EchoCloudMood.CALM,
                     "这里还空着",
-                    "有新通知进来时，小云会帮你收好"
+                    "有新通知进来时，Echo 会帮你收好"
                 )
             }
             Box(

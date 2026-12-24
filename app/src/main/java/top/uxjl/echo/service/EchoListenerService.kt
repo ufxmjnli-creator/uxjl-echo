@@ -102,9 +102,7 @@ class EchoListenerService : NotificationListenerService() {
             if (dao.isPackageMuted(pkg) > 0) return@launch
 
             val evaluation = if (featureFlags.enableActiveRules) {
-                if (dao.countRules() == 0) {
-                    dao.insertRules(PresetRules.defaults())
-                }
+                PresetRules.syncPresetsIfNeeded(applicationContext, dao)
                 val enabledRules = dao.getEnabledRules()
                 RuleEngine.evaluate(
                     rules = enabledRules,
