@@ -9,20 +9,10 @@ object PresetRules {
 
     fun defaults(): List<FilterRuleEntity> = listOf(
         FilterRuleEntity(
-            name = "屏蔽营销与推广通知",
+            name = "屏蔽营销与促销",
             enabled = true,
             packageFilter = "*",
-            pattern = """回T退订|退订回[TN]|拒收请回复|限时抢购|限时秒杀|满\d+减\d+|优惠券|代金券|红包雨|立即领取|点击领取|专属福利|会员专享|年中大促|双11|双12|618狂欢|砍一刀|好友助力|抽奖赢|免费领|签到领""",
-            isRegex = true,
-            action = RuleAction.DISMISS_ARCHIVE,
-            cooldownSec = 0,
-            isPreset = true
-        ),
-        FilterRuleEntity(
-            name = "屏蔽国际应用促销通知",
-            enabled = true,
-            packageFilter = "*",
-            pattern = """(?i)(flash sale|limited[- ]time offer|\d+%\s*off|promo code|special offer|deal of the day|claim your reward|don't miss out|期間限定|セール開催|クーポン配布|キャンペーン実施)""",
+            pattern = """回T退订|退订回[TN]|拒收请回复|限时抢购|限时秒杀|满\d+减\d+|优惠券|代金券|红包雨|立即领取|点击领取|专属福利|会员专享|年中大促|双11|双12|618狂欢|砍一刀|好友助力|抽奖赢|免费领|签到领|(?i)(flash sale|limited[- ]time offer|\d+%\s*off|promo code|special offer|deal of the day|claim your reward|don't miss out|期間限定|セール開催|クーポン配布|キャンペーン実施)""",
             isRegex = true,
             action = RuleAction.DISMISS_ARCHIVE,
             cooldownSec = 0,

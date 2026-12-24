@@ -90,54 +90,53 @@ data class UxjlTokens(
     val isDark: Boolean
 )
 
-// Arc / Dia inspired "Morning Mist Luminous" palette:
-// Cool-air alabaster base + twin off-center pastel sky/lavender blooms + crisp pure-white floating surfaces
+// Neutral Paper & Ink palette: clean off-white canvas + crisp pure-white cards, zero ambient gradient haze
 val LightUxjlTokens = UxjlTokens(
-    bgCanvas = Color(0xFFF6F8FC),
+    bgCanvas = Color(0xFFF5F6F8),
     bgSurface = Color(0xFFFFFFFF),
     bgSurfaceSolid = Color(0xFFFFFFFF),
-    bgSubtle = Color(0xFFEFF2F8),
-    borderHairline = Color(0x110F172A),
+    bgSubtle = Color(0xFFECEEF2),
+    borderHairline = Color(0x120F172A),
     borderSpecularTop = Color(0xFFFFFFFF),
-    borderSpecularBottom = Color(0x140F172A),
+    borderSpecularBottom = Color(0x150F172A),
     textPrimary = Color(0xFF151821),
-    textSecondary = Color(0xFF535B6E),
-    textMuted = Color(0xFF7D8597),
+    textSecondary = Color(0xFF555C6E),
+    textMuted = Color(0xFF818898),
     iconDefault = Color(0xFF3A4152),
     accent = Color(0xFF2563EB),
-    accentSoft = Color(0x172563EB),
+    accentSoft = Color(0x142563EB),
     green = Color(0xFF16A34A),
-    greenSoft = Color(0x1A16A34A),
+    greenSoft = Color(0x1816A34A),
     amber = Color(0xFFD97706),
-    amberSoft = Color(0x1AD97706),
-    bloomTopLeft = Color(0xFFE2ECFE),
-    bloomTopRight = Color(0xFFF0E9FC),
-    bloomLower = Color(0xFFFAFBFD),
+    amberSoft = Color(0x18D97706),
+    bloomTopLeft = Color(0xFFF5F6F8),
+    bloomTopRight = Color(0xFFF5F6F8),
+    bloomLower = Color(0xFFF5F6F8),
     isDark = false
 )
 
-// Cool Obsidian + subtle Aurora Twilight ambient bloom for Dark Mode
+// Pure neutral obsidian dark surface without purple/blue haze
 val DarkUxjlTokens = UxjlTokens(
-    bgCanvas = Color(0xFF0B0D12),
-    bgSurface = Color(0xFF151923),
-    bgSurfaceSolid = Color(0xFF151923),
-    bgSubtle = Color(0xFF1E2433),
+    bgCanvas = Color(0xFF0D0F13),
+    bgSurface = Color(0xFF161920),
+    bgSurfaceSolid = Color(0xFF161920),
+    bgSubtle = Color(0xFF1F232D),
     borderHairline = Color(0x16FFFFFF),
-    borderSpecularTop = Color(0x28FFFFFF),
+    borderSpecularTop = Color(0x24FFFFFF),
     borderSpecularBottom = Color(0x0AFFFFFF),
     textPrimary = Color(0xFFF3F5F9),
-    textSecondary = Color(0xFFABB3C5),
-    textMuted = Color(0xFF8B94A8),
+    textSecondary = Color(0xFFA9B0C0),
+    textMuted = Color(0xFF838B9E),
     iconDefault = Color(0xFFB8C0D0),
     accent = Color(0xFF3B82F6),
-    accentSoft = Color(0x263B82F6),
+    accentSoft = Color(0x243B82F6),
     green = Color(0xFF22C55E),
-    greenSoft = Color(0x2422C55E),
+    greenSoft = Color(0x2222C55E),
     amber = Color(0xFFF59E0B),
-    amberSoft = Color(0x24F59E0B),
-    bloomTopLeft = Color(0xFF16223D),
-    bloomTopRight = Color(0xFF1E1734),
-    bloomLower = Color(0xFF0B0D12),
+    amberSoft = Color(0x22F59E0B),
+    bloomTopLeft = Color(0xFF0D0F13),
+    bloomTopRight = Color(0xFF0D0F13),
+    bloomLower = Color(0xFF0D0F13),
     isDark = true
 )
 
@@ -152,32 +151,8 @@ private fun easedRadialStops(color: Color, maxAlpha: Float, steps: Int = 12): Ar
 }
 
 fun Modifier.arcAmbientCanvas(tokens: UxjlTokens): Modifier = this.drawWithCache {
-    val w = size.width.coerceAtLeast(1f)
-    val h = size.height.coerceAtLeast(1f)
-    val maxDim = maxOf(w, h)
-
-    val baseBrush = Brush.verticalGradient(
-        0.0f to tokens.bgCanvas,
-        0.55f to tokens.bgCanvas,
-        1.0f to tokens.bloomLower
-    )
-
-    val topLeftBloom = Brush.radialGradient(
-        *easedRadialStops(tokens.bloomTopLeft, if (tokens.isDark) 0.58f else 0.92f),
-        center = Offset(w * 0.10f, h * 0.04f),
-        radius = maxDim * 0.72f
-    )
-
-    val topRightBloom = Brush.radialGradient(
-        *easedRadialStops(tokens.bloomTopRight, if (tokens.isDark) 0.48f else 0.80f),
-        center = Offset(w * 0.92f, h * 0.10f),
-        radius = maxDim * 0.64f
-    )
-
     onDrawBehind {
-        drawRect(brush = baseBrush)
-        drawRect(brush = topLeftBloom)
-        drawRect(brush = topRightBloom)
+        drawRect(color = tokens.bgCanvas)
     }
 }
 

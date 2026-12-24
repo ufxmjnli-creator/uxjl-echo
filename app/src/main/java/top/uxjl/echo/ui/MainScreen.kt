@@ -230,7 +230,7 @@ fun MainScreen(
         runCatching {
             val pi = context.packageManager.getPackageInfo(context.packageName, 0)
             val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) pi.longVersionCode else @Suppress("DEPRECATION") pi.versionCode.toLong()
-            code to (pi.versionName ?: "26.12.5")
+            code to (pi.versionName ?: "26.12.6")
         }.getOrDefault(261202L to "26.12.1")
     }
     LaunchedEffect(hasListenerPermission) {
@@ -3050,71 +3050,52 @@ private fun SidebarNavItemRow(
     onClick: () -> Unit
 ) {
     val tokens = LocalUxjlTokens.current
-    val badgeBg by animateColorAsState(
-        targetValue = accentColor.copy(alpha = if (selected) 0.15f else 0.09f),
-        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
-        label = "sidebar_badge_bg"
-    )
-    val badgeBorder by animateColorAsState(
-        targetValue = accentColor.copy(alpha = if (selected) 0.22f else 0.12f),
-        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
-        label = "sidebar_badge_border"
-    )
     val iconTint by animateColorAsState(
-        targetValue = accentColor.copy(alpha = if (selected) 1.0f else 0.85f),
-        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        targetValue = if (selected) tokens.textPrimary else tokens.textSecondary,
+        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
         label = "sidebar_icon_tint"
     )
     val iconScale by animateFloatAsState(
-        targetValue = if (selected) 1.06f else 1.0f,
+        targetValue = if (selected) 1.05f else 1.0f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMedium
         ),
         label = "sidebar_icon_scale"
     )
-    val badgeSize = if (indented) 26.dp else 28.dp
-    val badgeShape = RoundedCornerShape(9.dp)
     Surface(
         onClick = onClick,
         color = if (selected) tokens.bgSurface else Color.Transparent,
-        shape = RoundedCornerShape(13.dp),
+        shape = RoundedCornerShape(12.dp),
         border = if (selected) arcGlassBorder(tokens) else null,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = if (indented) 10.dp else 0.dp)
+            .padding(start = if (indented) 12.dp else 0.dp)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 9.dp, vertical = verticalPad),
+                .padding(horizontal = 11.dp, vertical = verticalPad + 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(11.dp)
         ) {
-            Box(
+            Icon(
+                painter = painterResource(id = iconRes),
+                contentDescription = null,
+                tint = iconTint,
                 modifier = Modifier
-                    .size(badgeSize)
-                    .background(badgeBg, badgeShape)
-                    .border(0.5.dp, badgeBorder, badgeShape)
+                    .size(if (indented) 17.dp else 18.5.dp)
                     .graphicsLayer {
                         scaleX = iconScale
                         scaleY = iconScale
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    painter = painterResource(id = iconRes),
-                    contentDescription = null,
-                    tint = iconTint,
-                    modifier = Modifier.size(if (indented) 16.5.dp else 18.dp)
-                )
-            }
+                    }
+            )
             Text(
                 text = label,
-                color = if (selected) accentColor else tokens.textPrimary,
+                color = if (selected) tokens.textPrimary else tokens.textPrimary.copy(alpha = 0.86f),
                 fontSize = 14.sp,
                 fontFamily = EchoUiZhFontFamily,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
@@ -3122,7 +3103,7 @@ private fun SidebarNavItemRow(
             if (count > 0) {
                 Text(
                     text = if (count > 99) "99+" else count.toString(),
-                    color = if (selected) accentColor else tokens.textMuted,
+                    color = if (selected) tokens.textPrimary else tokens.textMuted,
                     fontSize = 12.sp,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                 )
@@ -3139,56 +3120,36 @@ private fun SidebarOthersToggleRow(
     onClick: () -> Unit
 ) {
     val tokens = LocalUxjlTokens.current
-    val othersAccent = if (hasActiveChild) tokens.accent else if (tokens.isDark) Color(0xFF94A3B8) else Color(0xFF475569)
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 90f else 0f,
         animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
         label = "others_chevron_rotation"
     )
-    val badgeBg by animateColorAsState(
-        targetValue = othersAccent.copy(alpha = if (hasActiveChild || expanded) 0.14f else 0.09f),
-        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
-        label = "others_badge_bg"
-    )
-    val badgeBorder by animateColorAsState(
-        targetValue = othersAccent.copy(alpha = if (hasActiveChild || expanded) 0.22f else 0.12f),
-        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
-        label = "others_badge_border"
-    )
     val iconTint by animateColorAsState(
-        targetValue = othersAccent.copy(alpha = if (hasActiveChild || expanded) 1.0f else 0.85f),
-        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        targetValue = if (hasActiveChild || expanded) tokens.textPrimary else tokens.textSecondary,
+        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
         label = "others_icon_tint"
     )
-    val badgeShape = RoundedCornerShape(9.dp)
     Surface(
         onClick = onClick,
         color = if (hasActiveChild) tokens.bgSurface else Color.Transparent,
-        shape = RoundedCornerShape(13.dp),
+        shape = RoundedCornerShape(12.dp),
         border = if (hasActiveChild) arcGlassBorder(tokens) else null,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 9.dp, vertical = verticalPad),
+                .padding(horizontal = 11.dp, vertical = verticalPad + 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(11.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(28.dp)
-                    .background(badgeBg, badgeShape)
-                    .border(0.5.dp, badgeBorder, badgeShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    painter = painterResource(id = top.uxjl.echo.R.drawable.ic_ph_more_grid),
-                    contentDescription = null,
-                    tint = iconTint,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
+            Icon(
+                painter = painterResource(id = top.uxjl.echo.R.drawable.ic_ph_more_grid),
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier.size(18.5.dp)
+            )
             Text(
                 text = "其他",
                 color = tokens.textPrimary,

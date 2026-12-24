@@ -399,10 +399,9 @@ fun RulesCenterSheet(
                         val activeAnnual = remember { EchoIconManager.resolveAnnualIcon() }
                         val effectiveIcon = if (f.enableHolidayAutoIcon) (activeHoliday ?: activeAnnual) else EchoAppIcon.fromKey(currentKey)
                         val displayKey = effectiveIcon.key
-                        SettingsPageIntro("选择桌面上显示的 Echo 图标。返回桌面后，新图标将在数秒内生效。")
                         FeatureToggleRow(
                             title = "自动更换图标",
-                            subtitle = "平日按年份自动显示年度典藏，圣诞、除夕、春节、财神节、端午和中秋期间临时切换为节日图标。",
+                            subtitle = "平日显示年度典藏，节日期间自动换为节日图标",
                             checked = f.enableHolidayAutoIcon,
                             onCheckedChange = { v -> onUpdateFlags { it.copy(enableHolidayAutoIcon = v) } }
                         )
@@ -469,8 +468,8 @@ fun RulesCenterSheet(
                     SettingsSection.ABOUT -> {
                         val versionName = remember {
                             runCatching {
-                                context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "26.12.5"
-                            }.getOrDefault("26.12.5")
+                                context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "26.12.6"
+                            }.getOrDefault("26.12.6")
                         }
                         val heroIcon = remember(state.flags.selectedIconKey, state.flags.enableHolidayAutoIcon) {
                             EchoIconManager.resolveTargetIcon(state.flags)
@@ -707,19 +706,20 @@ fun RulesCenterSheet(
 
                     SettingsSection.NOISE_RULES -> {
                         val f = state.flags
-                        SettingsPageIntro("自动帮你把广告、推广等打扰消息从手机通知栏划掉，只留重要通知；被划掉的内容在 Echo 里依然随时可查。")
                         FeatureToggleRow(
                             title = "自动清理广告通知",
-                            subtitle = "开启后会按下方规则自动划掉系统通知栏的推广消息；关闭后只静默记录，不清理通知栏",
+                            subtitle = "命中下方规则时从通知栏划掉，Echo 内仍可查看",
                             checked = f.enableActiveRules,
                             onCheckedChange = { v -> onUpdateFlags { it.copy(enableActiveRules = v) } }
                         )
-                        FeatureToggleRow(
-                            title = "重要消息保护锁",
-                            subtitle = "优先放行验证码、取件码、账单和异地登录提醒，防止被广告规则误拦",
-                            checked = f.enableSafetyGuard,
-                            onCheckedChange = { v -> onUpdateFlags { it.copy(enableSafetyGuard = v) } }
-                        )
+                        SettingsGroupCard {
+                            GroupedToggleRow(
+                                title = "放行验证码与账单",
+                                subtitle = "验证码、取件码、账单和安全提醒不被误拦",
+                                checked = f.enableSafetyGuard,
+                                onCheckedChange = { v -> onUpdateFlags { it.copy(enableSafetyGuard = v) } }
+                            )
+                        }
 
                         Row(
                             modifier = Modifier
@@ -911,49 +911,53 @@ fun RulesCenterSheet(
 
                     SettingsSection.SMART_FILTER -> {
                         val f = state.flags
-                        SettingsPageIntro("过滤无须留存的系统状态提示，并自动识别验证码、取件码与账单。")
-                        FeatureToggleRow(
-                            title = "忽略媒体播放刷新",
-                            subtitle = "开启后，Echo 不会记录音乐或音频播放器的切歌状态更新。",
-                            checked = f.ignoreMediaPlayback,
-                            onCheckedChange = { v -> onUpdateFlags { it.copy(ignoreMediaPlayback = v) } }
-                        )
-                        FeatureToggleRow(
-                            title = "忽略系统状态提示",
-                            subtitle = "开启后，Echo 会过滤充电、USB 连接与下载进度等持续状态通知，但仍保留截屏。",
-                            checked = f.ignoreSystemStatusNoise,
-                            onCheckedChange = { v -> onUpdateFlags { it.copy(ignoreSystemStatusNoise = v) } }
-                        )
-                        FeatureToggleRow(
-                            title = "自动归类应用",
-                            subtitle = "按应用类型自动区分社交、购物、系统等来源，便于筛选查看。",
-                            checked = f.enableAutoCategorize,
-                            onCheckedChange = { v -> onUpdateFlags { it.copy(enableAutoCategorize = v) } }
-                        )
-                        FeatureToggleRow(
-                            title = "保存通知附图",
-                            subtitle = "将通知附带的图片与截屏保存在本机。关闭后不再占用图片存储空间。",
-                            checked = f.enableImageCapture,
-                            onCheckedChange = { v -> onUpdateFlags { it.copy(enableImageCapture = v) } }
-                        )
-                        FeatureToggleRow(
-                            title = "识别验证码",
-                            subtitle = "自动识别短信与应用通知中的验证码，并在卡片上提供快捷复制。",
-                            checked = f.enableOtpExtract,
-                            onCheckedChange = { v -> onUpdateFlags { it.copy(enableOtpExtract = v) } }
-                        )
-                        FeatureToggleRow(
-                            title = "识别取件码",
-                            subtitle = "自动识别快递与驿站取件通知，支持复制取件码和标记已取件。",
-                            checked = f.enablePickupExtract,
-                            onCheckedChange = { v -> onUpdateFlags { it.copy(enablePickupExtract = v) } }
-                        )
-                        FeatureToggleRow(
-                            title = "识别收支账单",
-                            subtitle = "自动识别支付与银行动账通知，并在「账单」中按日与按月汇总。",
-                            checked = f.enableBillExtract,
-                            onCheckedChange = { v -> onUpdateFlags { it.copy(enableBillExtract = v) } }
-                        )
+                        SettingsGroupHeader("过滤杂音")
+                        SettingsGroupCard {
+                            GroupedToggleRow(
+                                title = "忽略媒体播放刷新",
+                                checked = f.ignoreMediaPlayback,
+                                onCheckedChange = { v -> onUpdateFlags { it.copy(ignoreMediaPlayback = v) } }
+                            )
+                            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.5.dp, color = tokens.borderHairline)
+                            GroupedToggleRow(
+                                title = "忽略系统状态提示",
+                                subtitle = "过滤充电、USB 与下载进度，保留截屏",
+                                checked = f.ignoreSystemStatusNoise,
+                                onCheckedChange = { v -> onUpdateFlags { it.copy(ignoreSystemStatusNoise = v) } }
+                            )
+                        }
+                        SettingsGroupHeader("归类与识别")
+                        SettingsGroupCard {
+                            GroupedToggleRow(
+                                title = "自动归类应用",
+                                checked = f.enableAutoCategorize,
+                                onCheckedChange = { v -> onUpdateFlags { it.copy(enableAutoCategorize = v) } }
+                            )
+                            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.5.dp, color = tokens.borderHairline)
+                            GroupedToggleRow(
+                                title = "保存通知附图",
+                                checked = f.enableImageCapture,
+                                onCheckedChange = { v -> onUpdateFlags { it.copy(enableImageCapture = v) } }
+                            )
+                            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.5.dp, color = tokens.borderHairline)
+                            GroupedToggleRow(
+                                title = "识别验证码",
+                                checked = f.enableOtpExtract,
+                                onCheckedChange = { v -> onUpdateFlags { it.copy(enableOtpExtract = v) } }
+                            )
+                            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.5.dp, color = tokens.borderHairline)
+                            GroupedToggleRow(
+                                title = "识别取件码",
+                                checked = f.enablePickupExtract,
+                                onCheckedChange = { v -> onUpdateFlags { it.copy(enablePickupExtract = v) } }
+                            )
+                            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.5.dp, color = tokens.borderHairline)
+                            GroupedToggleRow(
+                                title = "识别收支账单",
+                                checked = f.enableBillExtract,
+                                onCheckedChange = { v -> onUpdateFlags { it.copy(enableBillExtract = v) } }
+                            )
+                        }
                     }
 
                     SettingsSection.NOISE_STATS -> {
@@ -1033,51 +1037,60 @@ fun RulesCenterSheet(
 
                     SettingsSection.INTERACTION_PRIVACY -> {
                         val f = state.flags
-                        SettingsPageIntro("自定义轻点通知的行为、验证码自动处理、语音朗读以及应用访问锁。")
-                        FeatureToggleRow(
-                            title = "轻点卡片直接打开原应用",
-                            subtitle = "开启后，轻点通知卡片会直接跳转原应用，长按可查看详情；关闭后轻点会先打开详情。",
-                            checked = f.tapCardToOpenApp,
-                            onCheckedChange = { v -> onUpdateFlags { it.copy(tapCardToOpenApp = v) } }
-                        )
-                        FeatureToggleRow(
-                            title = "优先进入原对话",
-                            subtitle = "跳转聊天类应用时，优先打开对应的具体对话窗口。",
-                            checked = f.enableDirectJump,
-                            onCheckedChange = { v -> onUpdateFlags { it.copy(enableDirectJump = v) } }
-                        )
-                        FeatureToggleRow(
-                            title = "自动复制验证码",
-                            subtitle = "识别到新验证码后自动写入剪贴板，方便直接粘贴。",
-                            checked = f.enableAutoCopyOtp,
-                            onCheckedChange = { v -> onUpdateFlags { it.copy(enableAutoCopyOtp = v) } }
-                        )
-                        FeatureToggleRow(
-                            title = "复制后收起原验证码通知",
-                            subtitle = "自动复制验证码后，将原通知从系统通知栏收起，Echo 中仍会保留记录。",
-                            checked = f.enableAutoDismissOtp,
-                            onCheckedChange = { v -> onUpdateFlags { it.copy(enableAutoDismissOtp = v) } }
-                        )
-                        FeatureToggleRow(
-                            title = "朗读新通知",
-                            subtitle = "使用系统语音朗读新收到的通知内容。",
-                            checked = f.enableVoiceReadout,
-                            onCheckedChange = { v -> onUpdateFlags { it.copy(enableVoiceReadout = v) } }
-                        )
-                        AnimatedVisibility(visible = f.enableVoiceReadout) {
-                            FeatureToggleRow(
-                                title = "仅在连接耳机或车载时朗读",
-                                subtitle = "仅当设备连接耳机或车载音频时启用语音朗读。",
-                                checked = f.voiceReadoutHeadsetOnly,
-                                onCheckedChange = { v -> onUpdateFlags { it.copy(voiceReadoutHeadsetOnly = v) } }
+                        SettingsGroupHeader("交互")
+                        SettingsGroupCard {
+                            GroupedToggleRow(
+                                title = "轻点直接打开原应用",
+                                subtitle = "长按可查看详情",
+                                checked = f.tapCardToOpenApp,
+                                onCheckedChange = { v -> onUpdateFlags { it.copy(tapCardToOpenApp = v) } }
+                            )
+                            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.5.dp, color = tokens.borderHairline)
+                            GroupedToggleRow(
+                                title = "优先进入原对话",
+                                checked = f.enableDirectJump,
+                                onCheckedChange = { v -> onUpdateFlags { it.copy(enableDirectJump = v) } }
                             )
                         }
-                        FeatureToggleRow(
-                            title = "应用锁定",
-                            subtitle = "打开 Echo 或离开超过 30 秒后，需要通过指纹、面容或设备密码验证。",
-                            checked = f.enableBiometricLock,
-                            onCheckedChange = { v -> onUpdateFlags { it.copy(enableBiometricLock = v) } }
-                        )
+                        SettingsGroupHeader("验证码与语音")
+                        SettingsGroupCard {
+                            GroupedToggleRow(
+                                title = "自动复制验证码",
+                                checked = f.enableAutoCopyOtp,
+                                onCheckedChange = { v -> onUpdateFlags { it.copy(enableAutoCopyOtp = v) } }
+                            )
+                            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.5.dp, color = tokens.borderHairline)
+                            GroupedToggleRow(
+                                title = "复制后收起原通知",
+                                checked = f.enableAutoDismissOtp,
+                                onCheckedChange = { v -> onUpdateFlags { it.copy(enableAutoDismissOtp = v) } }
+                            )
+                            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.5.dp, color = tokens.borderHairline)
+                            GroupedToggleRow(
+                                title = "朗读新通知",
+                                checked = f.enableVoiceReadout,
+                                onCheckedChange = { v -> onUpdateFlags { it.copy(enableVoiceReadout = v) } }
+                            )
+                            AnimatedVisibility(visible = f.enableVoiceReadout) {
+                                Column {
+                                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.5.dp, color = tokens.borderHairline)
+                                    GroupedToggleRow(
+                                        title = "仅连接耳机或车载时朗读",
+                                        checked = f.voiceReadoutHeadsetOnly,
+                                        onCheckedChange = { v -> onUpdateFlags { it.copy(voiceReadoutHeadsetOnly = v) } }
+                                    )
+                                }
+                            }
+                        }
+                        SettingsGroupHeader("隐私")
+                        SettingsGroupCard {
+                            GroupedToggleRow(
+                                title = "应用锁",
+                                subtitle = "离开超过 30 秒后需验证",
+                                checked = f.enableBiometricLock,
+                                onCheckedChange = { v -> onUpdateFlags { it.copy(enableBiometricLock = v) } }
+                            )
+                        }
                     }
 
                     SettingsSection.SYNC_EXTENSIONS -> {
@@ -1871,6 +1884,52 @@ private fun SettingsNavRow(
 }
 
 @Composable
+private fun GroupedToggleRow(
+    title: String,
+    subtitle: String? = null,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    val tokens = LocalUxjlTokens.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = if (subtitle == null) 9.dp else 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = title,
+                color = tokens.textPrimary,
+                fontSize = 14.sp,
+                fontFamily = EchoUiZhFontFamily,
+                fontWeight = FontWeight.Medium
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    color = tokens.textMuted,
+                    fontSize = 11.5.sp,
+                    lineHeight = 16.sp
+                )
+            }
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = tokens.bgSurface,
+                checkedTrackColor = tokens.textPrimary,
+                uncheckedThumbColor = tokens.bgSurface,
+                uncheckedTrackColor = tokens.borderHairline,
+                uncheckedBorderColor = Color.Transparent
+            )
+        )
+    }
+}
+
+@Composable
 private fun FeatureToggleRow(
     title: String,
     subtitle: String,
@@ -2257,9 +2316,9 @@ internal fun WhatsNewDialog(
     val tokens = LocalUxjlTokens.current
     val items = remember {
         listOf(
-            "通知详情页重构" to "标题与正文收进同一张纯白主卡片并自动去除重复前缀，主操作栏固定吸底，静音、标星与删除收进顶栏右侧。",
-            "腮红粉选字高亮" to "全局文本选区与拖动手柄换上呼应 Echo 小白云腮红的浅粉配色，浅色与深色模式均清晰柔和。",
-            "应用图标与稳定性优化" to "经典图标回归三列，年度典藏采用 2019.12–2026.12 日记时间线，并修复欢迎页跳转设置返回异常。"
+            "画布与侧栏去模板化" to "去掉蓝紫渐变背景，改用中性浅灰画布与纯白卡片；侧栏分类去掉彩色底块，改为干净的单色线框图标。",
+            "设置页分级与精简文案" to "普通开关收进分组白卡改为紧凑单行，与核心总开关拉开主次，精简多余说明并去掉拔高命名。",
+            "合并重复预设规则" to "将中文与国际应用促销拦截合并为同一条「屏蔽营销与促销」，预设列表更精炼。"
         )
     }
     Dialog(
