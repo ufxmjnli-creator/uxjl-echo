@@ -302,8 +302,8 @@ fun MainScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .arcAmbientCanvas(tokens)
                 .liquidGlassBackdropSource(glassBackdropState, enabled = tokens.isLiquidGlass)
+                .arcAmbientCanvas(tokens)
         )
     BoxWithConstraints(
         modifier = Modifier
@@ -3132,21 +3132,17 @@ private fun LargeScreenAppDirectoryPane(
             Surface(
                 onClick = onOpenRulesSheet,
                 interactionSource = gearInteraction,
-                color = if (settingsActive) {
-                    if (tokens.isLiquidGlass) Color.Transparent else tokens.bgSubtle
-                } else {
-                    Color.Transparent
+                color = when {
+                    settingsActive && tokens.isLiquidGlass -> Color.White.copy(alpha = 0.90f)
+                    tokens.isLiquidGlass -> Color.White.copy(alpha = 0.56f)
+                    settingsActive -> tokens.bgSubtle
+                    else -> Color.Transparent
                 },
                 shape = CircleShape,
-                border = null,
+                border = if (tokens.isLiquidGlass) BorderStroke(0.75.dp, Color.White.copy(alpha = 0.85f)) else null,
                 modifier = Modifier
                     .size(40.dp)
                     .echoGelPress(gearInteraction)
-                    .echoLiquidGlass(
-                        cornerRadius = 20.dp,
-                        enabled = tokens.isLiquidGlass,
-                        tintAlpha = if (settingsActive) 0.46f else 0.62f
-                    )
             ) {
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                     Icon(
@@ -3190,14 +3186,17 @@ private fun SidebarNavItemRow(
     Surface(
         onClick = onClick,
         interactionSource = rowInteraction,
-        color = if (selected && !tokens.isLiquidGlass) tokens.bgSubtle else Color.Transparent,
+        color = when {
+            !selected -> Color.Transparent
+            tokens.isLiquidGlass -> Color.White.copy(alpha = 0.86f)
+            else -> tokens.bgSubtle
+        },
         shape = RoundedCornerShape(tokens.navPillCorner),
-        border = null,
+        border = if (selected && tokens.isLiquidGlass) BorderStroke(0.75.dp, Color.White) else null,
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = if (indented) 12.dp else 0.dp)
             .echoGelPress(rowInteraction)
-            .echoLiquidGlass(cornerRadius = tokens.navPillCorner, enabled = selected && tokens.isLiquidGlass, tintAlpha = 0.48f)
     ) {
         Row(
             modifier = Modifier
@@ -3309,13 +3308,16 @@ private fun SidebarAppItemRow(
     Surface(
         onClick = onClick,
         interactionSource = rowInteraction,
-        color = if (selected && !tokens.isLiquidGlass) tokens.bgSubtle else Color.Transparent,
+        color = when {
+            !selected -> Color.Transparent
+            tokens.isLiquidGlass -> Color.White.copy(alpha = 0.86f)
+            else -> tokens.bgSubtle
+        },
         shape = RoundedCornerShape(tokens.navPillCorner),
-        border = null,
+        border = if (selected && tokens.isLiquidGlass) BorderStroke(0.75.dp, Color.White) else null,
         modifier = Modifier
             .fillMaxWidth()
             .echoGelPress(rowInteraction)
-            .echoLiquidGlass(cornerRadius = tokens.navPillCorner, enabled = selected && tokens.isLiquidGlass, tintAlpha = 0.48f)
     ) {
         Row(
             modifier = Modifier

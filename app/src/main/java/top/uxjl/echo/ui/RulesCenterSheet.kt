@@ -390,13 +390,10 @@ fun RulesCenterSheet(
                             isSystemDark = systemDark
                         )
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            availableThemes.forEach { theme ->
+                        SettingsGroupCard {
+                            availableThemes.forEachIndexed { idx, theme ->
                                 val isSelected = effectiveTheme == theme
-                                EchoThemePreviewCard(
+                                EchoThemeOptionRow(
                                     theme = theme,
                                     selected = isSelected,
                                     onClick = {
@@ -410,9 +407,11 @@ fun RulesCenterSheet(
                                         if (disableFollowDark) {
                                             echoToast.show("已切为 ${theme.label}，已关闭跟随系统深色")
                                         }
-                                    },
-                                    modifier = Modifier.weight(1f)
+                                    }
                                 )
+                                if (idx < availableThemes.lastIndex) {
+                                    SettingsGroupDivider(startIndent = 78.dp)
+                                }
                             }
                         }
 
@@ -2417,122 +2416,110 @@ internal fun WhatsNewDialog(
 
 
 @Composable
-private fun EchoThemePreviewCard(
+private fun EchoThemeOptionRow(
     theme: EchoUiTheme,
     selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    onClick: () -> Unit
 ) {
     val tokens = LocalUxjlTokens.current
-    val cardInteraction = remember { MutableInteractionSource() }
-    Surface(
-        onClick = onClick,
-        interactionSource = cardInteraction,
-        color = tokens.bgSurface,
-        shape = RoundedCornerShape(tokens.containerCorner),
-        border = BorderStroke(
-            width = if (selected) 1.5.dp else 0.75.dp,
-            color = if (selected) tokens.textPrimary else tokens.borderHairline
-        ),
-        modifier = modifier.echoGelPress(cardInteraction)
+    val rowInteraction = remember { MutableInteractionSource() }
+    val previewShape = RoundedCornerShape(10.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .echoGelPress(rowInteraction)
+            .clickable(interactionSource = rowInteraction, indication = null, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+        // Compact 50x36 miniature live preview
+        Box(
+            modifier = Modifier
+                .size(width = 50.dp, height = 36.dp)
+                .clip(previewShape)
+                .background(
+                    when (theme) {
+                        EchoUiTheme.ECHO_2019 -> Brush.verticalGradient(
+                            listOf(Color(0xFFF6F6F4), Color(0xFFEEEEEC))
+                        )
+                        EchoUiTheme.ECHO_2022 -> Brush.verticalGradient(
+                            listOf(Color(0xFF0A0B0E), Color(0xFF151820))
+                        )
+                        EchoUiTheme.ECHO_2024 -> Brush.linearGradient(
+                            listOf(Color(0xFFD2E3FF), Color(0xFFE7DCFA), Color(0xFFD2EEF8))
+                        )
+                    }
+                )
+                .border(
+                    width = 0.75.dp,
+                    color = when (theme) {
+                        EchoUiTheme.ECHO_2019 -> Color(0x16000000)
+                        EchoUiTheme.ECHO_2022 -> Color(0x28FFFFFF)
+                        EchoUiTheme.ECHO_2024 -> Color(0xB8FFFFFF)
+                    },
+                    shape = previewShape
+                )
+                .padding(5.dp)
         ) {
-            // Miniature live swatch for Echo 2019 / Echo 2022 / Echo 2024
-            val previewShape = RoundedCornerShape(11.dp)
+            Column(
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.62f)
+                        .height(8.dp)
+                        .clip(CircleShape)
+                        .background(
+                            when (theme) {
+                                EchoUiTheme.ECHO_2019 -> Color(0xFFFFFFFF)
+                                EchoUiTheme.ECHO_2022 -> Color(0xFF232834)
+                                EchoUiTheme.ECHO_2024 -> Color(0xCCFFFFFF)
+                            }
+                        )
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(
+                            when (theme) {
+                                EchoUiTheme.ECHO_2019 -> Color(0xFFFFFFFF)
+                                EchoUiTheme.ECHO_2022 -> Color(0xFF171B24)
+                                EchoUiTheme.ECHO_2024 -> Color(0xECFFFFFF)
+                            }
+                        )
+                )
+            }
+        }
+
+        Text(
+            text = theme.label,
+            color = tokens.textPrimary,
+            fontSize = 15.sp,
+            fontFamily = EchoUiZhFontFamily,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            maxLines = 1,
+            modifier = Modifier.weight(1f)
+        )
+
+        if (selected) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(64.dp)
-                    .clip(previewShape)
-                    .background(
-                        when (theme) {
-                            EchoUiTheme.ECHO_2019 -> Brush.verticalGradient(
-                                listOf(Color(0xFFF6F6F4), Color(0xFFF2F2EE))
-                            )
-                            EchoUiTheme.ECHO_2022 -> Brush.verticalGradient(
-                                listOf(Color(0xFF0A0B0E), Color(0xFF13161C))
-                            )
-                            EchoUiTheme.ECHO_2024 -> Brush.linearGradient(
-                                listOf(Color(0xFFD8E6FF), Color(0xFFEBE2FB), Color(0xFFD7EEF8))
-                            )
-                        }
-                    )
-                    .border(
-                        width = 0.75.dp,
-                        color = when (theme) {
-                            EchoUiTheme.ECHO_2019 -> Color(0x12000000)
-                            EchoUiTheme.ECHO_2022 -> Color(0x22FFFFFF)
-                            EchoUiTheme.ECHO_2024 -> Color(0x88FFFFFF)
-                        },
-                        shape = previewShape
-                    )
-                    .padding(8.dp)
+                    .size(20.dp)
+                    .clip(CircleShape)
+                    .background(tokens.textPrimary),
+                contentAlignment = Alignment.Center
             ) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(5.dp),
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    // Simulated pill / surface row inside preview
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(0.72f)
-                            .height(14.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(
-                                when (theme) {
-                                    EchoUiTheme.ECHO_2019 -> Color(0xFFFFFFFF)
-                                    EchoUiTheme.ECHO_2022 -> Color(0xFF1F232D)
-                                    EchoUiTheme.ECHO_2024 -> Color(0xB8FFFFFF)
-                                }
-                            )
-                            .border(
-                                width = 0.6.dp,
-                                color = when (theme) {
-                                    EchoUiTheme.ECHO_2019 -> Color(0x0F000000)
-                                    EchoUiTheme.ECHO_2022 -> Color(0x1FFFFFFF)
-                                    EchoUiTheme.ECHO_2024 -> Color(0xD8FFFFFF)
-                                },
-                                shape = RoundedCornerShape(6.dp)
-                            )
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                            .clip(RoundedCornerShape(7.dp))
-                            .background(
-                                when (theme) {
-                                    EchoUiTheme.ECHO_2019 -> Color(0xFFFFFFFF)
-                                    EchoUiTheme.ECHO_2022 -> Color(0xFF161920)
-                                    EchoUiTheme.ECHO_2024 -> Color(0xE8FFFFFF)
-                                }
-                            )
-                            .border(
-                                width = 0.6.dp,
-                                color = when (theme) {
-                                    EchoUiTheme.ECHO_2019 -> Color(0x0F000000)
-                                    EchoUiTheme.ECHO_2022 -> Color(0x16FFFFFF)
-                                    EchoUiTheme.ECHO_2024 -> Color(0x220F172A)
-                                },
-                                shape = RoundedCornerShape(7.dp)
-                            )
-                    )
-                }
+                Icon(
+                    imageVector = EchoIcons.Check,
+                    contentDescription = "已选中",
+                    tint = tokens.bgSurfaceSolid,
+                    modifier = Modifier.size(12.dp)
+                )
             }
-
-            Text(
-                text = theme.label,
-                color = if (selected) tokens.textPrimary else tokens.textSecondary,
-                fontSize = 13.sp,
-                fontFamily = EchoUiZhFontFamily,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
         }
     }
 }

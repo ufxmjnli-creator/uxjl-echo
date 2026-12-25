@@ -23,6 +23,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
@@ -57,6 +58,7 @@ fun rememberLiquidGlassBackdropState(): LiquidGlassBackdropState {
 
 /**
  * Records a sibling background or scrolling content layer into [state] with zero recursion.
+ * IMPORTANT: Place this modifier BEFORE any background/canvas drawing modifiers you want captured.
  * No-op outside Echo 2024 or below Android 13 (API 33).
  */
 fun Modifier.liquidGlassBackdropSource(
@@ -86,10 +88,11 @@ fun Modifier.liquidGlassBackdropSource(
 
 /**
  * iOS 27-calibrated AGSL Liquid Glass shader:
+ * - Premultiplied alpha composite over luminous canvas color so transparent areas never darken to gray
  * - Rounded-box SDF edge refraction (outer bevel only; interior remains undistorted for crisp text)
- * - Subtle 1.26x saturation boost so blurred backdrop never turns muddy
- * - Restrained milky-white midpoint tint (WCAG high contrast for #111318 ink)
- * - Directional top-left specular inner rim + subtle dark outer hairline for clear boundary definition
+ * - Subtle 1.24x saturation boost so blurred backdrop stays luminous
+ * - Restrained milky-white midpoint tint (WCAG high contrast for #10131A ink)
+ * - Directional top-left specular inner rim + subtle crisp outer hairline
  */
 private const val ECHO_LIQUID_GLASS_AGSL = """
 uniform shader content;
@@ -98,6 +101,7 @@ uniform float uCornerRadius;
 uniform float uBevelWidth;
 uniform float uRefraction;
 uniform float uTintAlpha;
+uniform float3 uCanvasBg;
 
 float sdRoundedBox(float2 p, float2 b, float r) {
     float2 q = abs(p) - b + float2(r);
@@ -130,20 +134,25 @@ half4 main(float2 fragCoord) {
         uSize - float2(1.0)
     );
 
-    half4 baseColor = content.eval(sampleCoord);
+    half4 sampled = content.eval(sampleCoord);
+    // Composite premultiplied sampled backdrop over luminous canvas so transparent regions never become black/gray
+    half3 baseRgb = clamp(sampled.rgb + half3(uCanvasBg) * (1.0 - sampled.a), half3(0.0), half3(1.0));
 
-    float luma = dot(baseColor.rgb, half3(0.299, 0.587, 0.114));
-    half3 saturated = clamp(mix(half3(luma), baseColor.rgb, 1.26), half3(0.0), half3(1.0));
+    float luma = dot(baseRgb, half3(0.299, 0.587, 0.114));
+    half3 saturated = clamp(mix(half3(luma), baseRgb, 1.24), half3(0.0), half3(1.0));
 
-    half3 tinted = mix(saturated, half3(0.985, 0.99, 1.0), half(uTintAlpha));
+    // Luminous iOS 27 frosted milky-white glass tint
+    half3 tinted = mix(saturated, half3(1.0, 1.0, 1.0), half(uTintAlpha));
 
-    float rimMask = smoothstep(2.6, 0.4, inset);
+    // Bright top-left inner specular highlight
+    float rimMask = smoothstep(2.8, 0.4, inset);
     float topLeftLight = clamp(dot(n, normalize(float2(-0.55, -0.85))) * 0.5 + 0.5, 0.0, 1.0);
-    float specular = rimMask * (0.28 + 0.58 * topLeftLight);
-    tinted = mix(tinted, half3(1.0), half(specular * 0.72));
+    float specular = rimMask * (0.35 + 0.60 * topLeftLight);
+    tinted = mix(tinted, half3(1.0), half(specular * 0.85));
 
-    float outerEdge = smoothstep(1.4, 0.0, inset);
-    tinted = mix(tinted, half3(0.06, 0.09, 0.15), half(outerEdge * 0.11));
+    // Crisp subtle outer glass edge (iOS 27 boundary definition)
+    float outerEdge = smoothstep(1.3, 0.0, inset);
+    tinted = mix(tinted, half3(0.08, 0.12, 0.22), half(outerEdge * 0.09));
 
     return half4(tinted, 1.0);
 }
@@ -155,16 +164,18 @@ private fun buildLiquidGlassRenderEffect(
     height: Float,
     cornerRadiusPx: Float,
     density: Float,
-    tintAlpha: Float
+    tintAlpha: Float,
+    canvasBg: Color
 ): RenderEffect {
-    val blurPx = (12f * density).coerceIn(8f, 36f)
+    val blurPx = (14f * density).coerceIn(10f, 40f)
     val blurEffect = RenderEffect.createBlurEffect(blurPx, blurPx, Shader.TileMode.CLAMP)
     val shader = RuntimeShader(ECHO_LIQUID_GLASS_AGSL).apply {
         setFloatUniform("uSize", width, height)
         setFloatUniform("uCornerRadius", cornerRadiusPx)
-        setFloatUniform("uBevelWidth", (11f * density).coerceAtMost(minOf(width, height) * 0.38f))
+        setFloatUniform("uBevelWidth", (12f * density).coerceAtMost(minOf(width, height) * 0.38f))
         setFloatUniform("uRefraction", 9.0f * density)
         setFloatUniform("uTintAlpha", tintAlpha)
+        setFloatUniform("uCanvasBg", canvasBg.red, canvasBg.green, canvasBg.blue)
     }
     val glassEffect = RenderEffect.createRuntimeShaderEffect(shader, "content")
     return RenderEffect.createChainEffect(glassEffect, blurEffect)
@@ -178,7 +189,7 @@ private fun buildLiquidGlassRenderEffect(
 fun Modifier.echoLiquidGlass(
     cornerRadius: Dp,
     enabled: Boolean = true,
-    tintAlpha: Float = 0.58f,
+    tintAlpha: Float = 0.56f,
     backdropOverride: LiquidGlassBackdropState? = null
 ): Modifier = composed {
     val tokens = LocalUxjlTokens.current
@@ -215,7 +226,8 @@ fun Modifier.echoLiquidGlass(
                 height = size.height,
                 cornerRadiusPx = cornerRadiusPx,
                 density = density,
-                tintAlpha = tintAlpha
+                tintAlpha = tintAlpha,
+                canvasBg = tokens.bgCanvas
             ).asComposeRenderEffect()
             drawLayer(glassLayer)
         }
