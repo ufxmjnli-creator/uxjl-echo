@@ -1816,10 +1816,10 @@ private fun SettingsGroupCard(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun SettingsGroupDivider() {
+private fun SettingsGroupDivider(startIndent: androidx.compose.ui.unit.Dp = 46.dp) {
     val tokens = LocalUxjlTokens.current
     HorizontalDivider(
-        modifier = Modifier.padding(start = 46.dp, end = 16.dp),
+        modifier = Modifier.padding(start = startIndent, end = 16.dp),
         thickness = 0.5.dp,
         color = tokens.borderHairline
     )
