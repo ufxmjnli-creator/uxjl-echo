@@ -5,6 +5,10 @@ import android.graphics.RuntimeShader
 import android.graphics.Shader
 import android.os.Build
 import androidx.annotation.RequiresApi
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -21,6 +25,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
@@ -29,12 +34,11 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
 /**
- * Holds the recorded ambient backdrop layer for API 33+ AGSL Liquid Glass controls.
- * Only recorded when the active theme is Echo 2024 on Android 13+.
+ * Holds a recorded backdrop layer for API 33+ AGSL Liquid Glass controls.
+ * Can represent either the root ambient canvas or a pane-local scrolling feed layer.
  */
 @Stable
 class LiquidGlassBackdropState(
@@ -52,7 +56,7 @@ fun rememberLiquidGlassBackdropState(): LiquidGlassBackdropState {
 }
 
 /**
- * Records the sibling ambient canvas into [state] with zero recursion.
+ * Records a sibling background or scrolling content layer into [state] with zero recursion.
  * No-op outside Echo 2024 or below Android 13 (API 33).
  */
 fun Modifier.liquidGlassBackdropSource(
@@ -115,7 +119,6 @@ half4 main(float2 fragCoord) {
     float2 p = fragCoord - halfSize;
     float d = sdRoundedBox(p, halfSize, r);
 
-    // Distance inward from silhouette edge (0 at edge, positive inside)
     float inset = max(-d, 0.0);
     float bevelT = clamp(1.0 - inset / max(uBevelWidth, 1.0), 0.0, 1.0);
     float lensCurve = bevelT * bevelT;
@@ -129,20 +132,16 @@ half4 main(float2 fragCoord) {
 
     half4 baseColor = content.eval(sampleCoord);
 
-    // Subtle saturation lift (1.26x) to keep frosted colors luminous
     float luma = dot(baseColor.rgb, half3(0.299, 0.587, 0.114));
     half3 saturated = clamp(mix(half3(luma), baseColor.rgb, 1.26), half3(0.0), half3(1.0));
 
-    // iOS 27 balanced milky-white tint for dependable foreground readability
     half3 tinted = mix(saturated, half3(0.985, 0.99, 1.0), half(uTintAlpha));
 
-    // Directional top-left inner specular highlight
     float rimMask = smoothstep(2.6, 0.4, inset);
     float topLeftLight = clamp(dot(n, normalize(float2(-0.55, -0.85))) * 0.5 + 0.5, 0.0, 1.0);
     float specular = rimMask * (0.28 + 0.58 * topLeftLight);
     tinted = mix(tinted, half3(1.0), half(specular * 0.72));
 
-    // Crisp outer dark hairline (iOS 27 boundary definition)
     float outerEdge = smoothstep(1.4, 0.0, inset);
     tinted = mix(tinted, half3(0.06, 0.09, 0.15), half(outerEdge * 0.11));
 
@@ -164,7 +163,7 @@ private fun buildLiquidGlassRenderEffect(
         setFloatUniform("uSize", width, height)
         setFloatUniform("uCornerRadius", cornerRadiusPx)
         setFloatUniform("uBevelWidth", (11f * density).coerceAtMost(minOf(width, height) * 0.38f))
-        setFloatUniform("uRefraction", 8.5f * density)
+        setFloatUniform("uRefraction", 9.0f * density)
         setFloatUniform("uTintAlpha", tintAlpha)
     }
     val glassEffect = RenderEffect.createRuntimeShaderEffect(shader, "content")
@@ -173,15 +172,17 @@ private fun buildLiquidGlassRenderEffect(
 
 /**
  * Applies API 33+ AGSL Liquid Glass to navigation/control surfaces when Echo 2024 is active.
+ * Pass [backdropOverride] to refract a pane-local scrolling list underneath a floating bar.
  * Completely untouched (zero fallback drawing) on Echo 2019, Echo 2022, or API < 33.
  */
 fun Modifier.echoLiquidGlass(
     cornerRadius: Dp,
     enabled: Boolean = true,
-    tintAlpha: Float = 0.58f
+    tintAlpha: Float = 0.58f,
+    backdropOverride: LiquidGlassBackdropState? = null
 ): Modifier = composed {
     val tokens = LocalUxjlTokens.current
-    val backdrop = LocalLiquidGlassBackdrop.current
+    val backdrop = backdropOverride ?: LocalLiquidGlassBackdrop.current
     if (!enabled || !tokens.isLiquidGlass || backdrop == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
         return@composed this
     }
@@ -218,4 +219,25 @@ fun Modifier.echoLiquidGlass(
             ).asComposeRenderEffect()
             drawLayer(glassLayer)
         }
+}
+
+/**
+ * Tactile gel-press spring bounce (0.96x) for Liquid Glass pills and buttons in Echo 2024.
+ */
+fun Modifier.echoGelPress(
+    interactionSource: InteractionSource,
+    enabled: Boolean = true
+): Modifier = composed {
+    val tokens = LocalUxjlTokens.current
+    if (!enabled || !tokens.isLiquidGlass) return@composed this
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.96f else 1f,
+        animationSpec = spring(dampingRatio = 0.55f, stiffness = 480f),
+        label = "echo_gel_press"
+    )
+    this.graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+    }
 }

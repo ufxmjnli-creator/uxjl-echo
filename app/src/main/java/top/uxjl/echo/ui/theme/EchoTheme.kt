@@ -90,7 +90,10 @@ data class UxjlTokens(
     val bloomLower: Color,
     val isDark: Boolean,
     val isLiquidGlass: Boolean = false,
-    val theme: EchoUiTheme = EchoUiTheme.ECHO_2019
+    val theme: EchoUiTheme = EchoUiTheme.ECHO_2019,
+    val containerCorner: Dp = 12.dp,
+    val navPillCorner: Dp = 10.dp,
+    val tagCorner: Dp = 7.dp
 )
 
 // Echo 2019: Warm Paper & Ink palette (#F6F6F4 warm off-white canvas + crisp #FFFFFF surfaces + black@6% hairlines)
@@ -117,7 +120,10 @@ val LightUxjlTokens = UxjlTokens(
     bloomLower = Color(0xFFF6F6F4),
     isDark = false,
     isLiquidGlass = false,
-    theme = EchoUiTheme.ECHO_2019
+    theme = EchoUiTheme.ECHO_2019,
+    containerCorner = 12.dp,
+    navPillCorner = 10.dp,
+    tagCorner = 7.dp
 )
 
 // Echo 2022: Linear-inspired pure obsidian dark surface with crisp white@9% top specular highlight
@@ -144,12 +150,14 @@ val DarkUxjlTokens = UxjlTokens(
     bloomLower = Color(0xFF0A0B0E),
     isDark = true,
     isLiquidGlass = false,
-    theme = EchoUiTheme.ECHO_2022
+    theme = EchoUiTheme.ECHO_2022,
+    containerCorner = 12.dp,
+    navPillCorner = 10.dp,
+    tagCorner = 7.dp
 )
 
 // Echo 2024: iOS 27-calibrated restrained Liquid Glass (API 33+ only)
-// Luminous cool-paper canvas with whisper-soft ambient blooms so AGSL edge refraction stays visible,
-// while content sheets remain crisp high-contrast white.
+// Concentric 22dp containers + full-capsule nav pills + luminous ambient blooms for live AGSL refraction.
 val LiquidGlassUxjlTokens = UxjlTokens(
     bgCanvas = Color(0xFFEDF1F8),
     bgSurface = Color(0xF5FFFFFF),
@@ -173,7 +181,10 @@ val LiquidGlassUxjlTokens = UxjlTokens(
     bloomLower = Color(0xFFCDE9F6),
     isDark = false,
     isLiquidGlass = true,
-    theme = EchoUiTheme.ECHO_2024
+    theme = EchoUiTheme.ECHO_2024,
+    containerCorner = 22.dp,
+    navPillCorner = 50.dp,
+    tagCorner = 10.dp
 )
 
 val LocalUxjlTokens = staticCompositionLocalOf { LightUxjlTokens }

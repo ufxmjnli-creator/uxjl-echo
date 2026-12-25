@@ -145,6 +145,7 @@ import top.uxjl.echo.ui.theme.EchoUiZhFontFamily
 import top.uxjl.echo.ui.theme.LocalUxjlTokens
 import top.uxjl.echo.ui.theme.arcAmbientCanvas
 import top.uxjl.echo.ui.theme.LocalLiquidGlassBackdrop
+import top.uxjl.echo.ui.theme.echoGelPress
 import top.uxjl.echo.ui.theme.echoLiquidGlass
 import top.uxjl.echo.ui.theme.liquidGlassBackdropSource
 import top.uxjl.echo.ui.theme.rememberLiquidGlassBackdropState
@@ -2305,10 +2306,10 @@ private fun NotificationCard(
     }
 
     val rowShape = RoundedCornerShape(
-        topStart = if (isFirstInGroup) 12.dp else 0.dp,
-        topEnd = if (isFirstInGroup) 12.dp else 0.dp,
-        bottomStart = if (isLastInGroup) 12.dp else 0.dp,
-        bottomEnd = if (isLastInGroup) 12.dp else 0.dp
+        topStart = if (isFirstInGroup) tokens.containerCorner else 0.dp,
+        topEnd = if (isFirstInGroup) tokens.containerCorner else 0.dp,
+        bottomStart = if (isLastInGroup) tokens.containerCorner else 0.dp,
+        bottomEnd = if (isLastInGroup) tokens.containerCorner else 0.dp
     )
     val surfaceBg = if (isSelected) tokens.bgSubtle else tokens.bgSurface
     val borderCol = tokens.borderHairline
@@ -2600,10 +2601,10 @@ private fun ThreadSummaryCard(
         formatCardTimestamp(thread.latestItem.timestamp)
     }
     val rowShape = RoundedCornerShape(
-        topStart = if (isFirstInGroup) 12.dp else 0.dp,
-        topEnd = if (isFirstInGroup) 12.dp else 0.dp,
-        bottomStart = if (isLastInGroup) 12.dp else 0.dp,
-        bottomEnd = if (isLastInGroup) 12.dp else 0.dp
+        topStart = if (isFirstInGroup) tokens.containerCorner else 0.dp,
+        topEnd = if (isFirstInGroup) tokens.containerCorner else 0.dp,
+        bottomStart = if (isLastInGroup) tokens.containerCorner else 0.dp,
+        bottomEnd = if (isLastInGroup) tokens.containerCorner else 0.dp
     )
     val surfaceBg = if (isSelected) tokens.bgSubtle else tokens.bgSurface
     val borderCol = tokens.borderHairline
@@ -2911,8 +2912,15 @@ private fun LargeScreenAppDirectoryPane(
     )
 
     Column(
-        modifier = modifier
-            .padding(start = 14.dp, end = 4.dp, top = 12.dp)
+        modifier = if (tokens.isLiquidGlass) {
+            modifier
+                .padding(start = 12.dp, end = 2.dp, top = 8.dp, bottom = navBottom + 10.dp)
+                .echoLiquidGlass(cornerRadius = 24.dp, enabled = true, tintAlpha = 0.64f)
+                .padding(horizontal = 10.dp, vertical = 10.dp)
+        } else {
+            modifier
+                .padding(start = 14.dp, end = 4.dp, top = 12.dp)
+        }
     ) {
         // 1. Minimal Top Bar: Editorial Serif Echo + status pill + magnifying glass search toggle
         Row(
@@ -3116,12 +3124,14 @@ private fun LargeScreenAppDirectoryPane(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 4.dp, bottom = navBottom + 8.dp),
+                .padding(top = 4.dp, bottom = if (tokens.isLiquidGlass) 2.dp else navBottom + 8.dp),
             horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val gearInteraction = remember { MutableInteractionSource() }
             Surface(
                 onClick = onOpenRulesSheet,
+                interactionSource = gearInteraction,
                 color = if (settingsActive) {
                     if (tokens.isLiquidGlass) Color.Transparent else tokens.bgSubtle
                 } else {
@@ -3131,6 +3141,7 @@ private fun LargeScreenAppDirectoryPane(
                 border = null,
                 modifier = Modifier
                     .size(40.dp)
+                    .echoGelPress(gearInteraction)
                     .echoLiquidGlass(
                         cornerRadius = 20.dp,
                         enabled = tokens.isLiquidGlass,
@@ -3175,15 +3186,18 @@ private fun SidebarNavItemRow(
         ),
         label = "sidebar_icon_scale"
     )
+    val rowInteraction = remember { MutableInteractionSource() }
     Surface(
         onClick = onClick,
+        interactionSource = rowInteraction,
         color = if (selected && !tokens.isLiquidGlass) tokens.bgSubtle else Color.Transparent,
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(tokens.navPillCorner),
         border = null,
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = if (indented) 12.dp else 0.dp)
-            .echoLiquidGlass(cornerRadius = 10.dp, enabled = selected && tokens.isLiquidGlass, tintAlpha = 0.52f)
+            .echoGelPress(rowInteraction)
+            .echoLiquidGlass(cornerRadius = tokens.navPillCorner, enabled = selected && tokens.isLiquidGlass, tintAlpha = 0.48f)
     ) {
         Row(
             modifier = Modifier
@@ -3291,14 +3305,17 @@ private fun SidebarAppItemRow(
     onClick: () -> Unit
 ) {
     val tokens = LocalUxjlTokens.current
+    val rowInteraction = remember { MutableInteractionSource() }
     Surface(
         onClick = onClick,
+        interactionSource = rowInteraction,
         color = if (selected && !tokens.isLiquidGlass) tokens.bgSubtle else Color.Transparent,
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(tokens.navPillCorner),
         border = null,
         modifier = Modifier
             .fillMaxWidth()
-            .echoLiquidGlass(cornerRadius = 10.dp, enabled = selected && tokens.isLiquidGlass, tintAlpha = 0.52f)
+            .echoGelPress(rowInteraction)
+            .echoLiquidGlass(cornerRadius = tokens.navPillCorner, enabled = selected && tokens.isLiquidGlass, tintAlpha = 0.48f)
     ) {
         Row(
             modifier = Modifier
@@ -3375,16 +3392,15 @@ private fun LargeScreenContentFeedPane(
         }
     }
     val isAppMuted = selectedAppPkg != null && state.mutedApps.any { it.packageName == selectedAppPkg }
-
-    Column(
-        modifier = modifier
-            .padding(start = startPadding, end = endPadding, top = topPadding),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
+    val feedBackdrop = rememberLiquidGlassBackdropState()
+    val headerContent: @Composable () -> Unit = {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 2.dp),
+                .padding(
+                    horizontal = if (tokens.isLiquidGlass) 14.dp else 4.dp,
+                    vertical = if (tokens.isLiquidGlass) 9.dp else 2.dp
+                ),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -3426,11 +3442,14 @@ private fun LargeScreenContentFeedPane(
             }
 
             if (selectedAppPkg != null && selectedAppName != null) {
+                val muteInteraction = remember { MutableInteractionSource() }
                 Surface(
                     onClick = { onToggleMuteApp(selectedAppPkg, selectedAppName, isAppMuted) },
+                    interactionSource = muteInteraction,
                     color = if (isAppMuted) tokens.amberSoft else tokens.bgSurface,
                     shape = CircleShape,
-                    border = BorderStroke(0.5.dp, tokens.borderHairline)
+                    border = BorderStroke(0.5.dp, tokens.borderHairline),
+                    modifier = Modifier.echoGelPress(muteInteraction)
                 ) {
                     Text(
                         text = if (isAppMuted) "已忽略" else "不再记录此应用",
@@ -3442,9 +3461,26 @@ private fun LargeScreenContentFeedPane(
                 }
             }
         }
+    }
+
+    Box(
+        modifier = modifier
+            .padding(start = startPadding, end = endPadding, top = if (tokens.isLiquidGlass) 8.dp else topPadding)
+    ) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .liquidGlassBackdropSource(feedBackdrop, enabled = tokens.isLiquidGlass),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        if (!tokens.isLiquidGlass) {
+            headerContent()
+        }
 
         if (state.view == NavView.BILLS && selectedAppKey == null) {
-            BillSummaryCard(summary = state.billSummary)
+            Box(modifier = Modifier.padding(top = if (tokens.isLiquidGlass) 66.dp else 0.dp)) {
+                BillSummaryCard(summary = state.billSummary)
+            }
         }
 
         val isEmpty = if (state.view == NavView.THREADS && selectedAppKey == null) visibleThreads.isEmpty() else visibleItems.isEmpty()
@@ -3520,10 +3556,17 @@ private fun LargeScreenContentFeedPane(
             val groupedItems = remember(visibleItems) {
                 visibleItems.groupBy { resolveTimeGroupLabel(it.timestamp) }.entries.toList()
             }
+            val feedTopPad = if (tokens.isLiquidGlass) {
+                if (state.view == NavView.BILLS && selectedAppKey == null) 4.dp else 68.dp
+            } else {
+                2.dp
+            }
             LazyColumn(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalFadingEdge(topFade = if (tokens.isLiquidGlass) 26.dp else 0.dp),
                 verticalArrangement = Arrangement.spacedBy(0.dp),
-                contentPadding = PaddingValues(top = 2.dp, bottom = navBottom + 24.dp)
+                contentPadding = PaddingValues(top = feedTopPad, bottom = navBottom + 24.dp)
             ) {
                 if (state.view == NavView.THREADS && selectedAppKey == null) {
                     groupedThreads.forEachIndexed { groupIdx, (label, groupList) ->
@@ -3588,6 +3631,22 @@ private fun LargeScreenContentFeedPane(
             }
         }
     }
+    if (tokens.isLiquidGlass) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .echoLiquidGlass(
+                    cornerRadius = 24.dp,
+                    enabled = true,
+                    tintAlpha = 0.54f,
+                    backdropOverride = feedBackdrop
+                )
+        ) {
+            headerContent()
+        }
+    }
+    }
 }
 
 @Composable
@@ -3595,7 +3654,7 @@ private fun BillSummaryCard(summary: BillSummary) {
     val tokens = LocalUxjlTokens.current
     Surface(
         color = tokens.bgSurface,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(tokens.containerCorner),
         border = BorderStroke(0.75.dp, tokens.borderHairline),
         modifier = Modifier.fillMaxWidth()
     ) {

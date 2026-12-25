@@ -24,6 +24,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -85,6 +86,7 @@ import top.uxjl.echo.data.RuleAction
 import top.uxjl.echo.ui.theme.EchoUiZhFontFamily
 import top.uxjl.echo.ui.theme.LocalUxjlTokens
 import top.uxjl.echo.ui.theme.verticalFadingEdge
+import top.uxjl.echo.ui.theme.echoGelPress
 import top.uxjl.echo.ui.theme.echoLiquidGlass
 import top.uxjl.echo.util.EchoAppIcon
 import top.uxjl.echo.util.EchoIconCategory
@@ -1804,7 +1806,7 @@ private fun SettingsGroupCard(content: @Composable () -> Unit) {
     val tokens = LocalUxjlTokens.current
     Surface(
         color = tokens.bgSurface,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(tokens.containerCorner),
         border = BorderStroke(0.75.dp, tokens.borderHairline)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -2422,15 +2424,17 @@ private fun EchoThemePreviewCard(
     modifier: Modifier = Modifier
 ) {
     val tokens = LocalUxjlTokens.current
+    val cardInteraction = remember { MutableInteractionSource() }
     Surface(
         onClick = onClick,
+        interactionSource = cardInteraction,
         color = tokens.bgSurface,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(tokens.containerCorner),
         border = BorderStroke(
             width = if (selected) 1.5.dp else 0.75.dp,
             color = if (selected) tokens.textPrimary else tokens.borderHairline
         ),
-        modifier = modifier
+        modifier = modifier.echoGelPress(cardInteraction)
     ) {
         Column(
             modifier = Modifier.padding(10.dp),
