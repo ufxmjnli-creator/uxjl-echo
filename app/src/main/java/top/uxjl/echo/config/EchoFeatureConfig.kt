@@ -1,10 +1,47 @@
 package top.uxjl.echo.config
 
 import android.content.Context
+import android.os.Build
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.updateAndGet
+
+enum class EchoUiTheme(
+    val key: String,
+    val label: String
+) {
+    ECHO_2019("echo_2019", "Echo 2019"),
+    ECHO_2022("echo_2022", "Echo 2022"),
+    ECHO_2024("echo_2024", "Echo 2024");
+
+    companion object {
+        fun fromKey(key: String?): EchoUiTheme =
+            entries.firstOrNull { it.key == key } ?: ECHO_2019
+
+        fun availableThemes(sdkInt: Int = Build.VERSION.SDK_INT): List<EchoUiTheme> =
+            if (sdkInt >= Build.VERSION_CODES.TIRAMISU) {
+                listOf(ECHO_2019, ECHO_2022, ECHO_2024)
+            } else {
+                listOf(ECHO_2019, ECHO_2022)
+            }
+
+        fun resolveEffectiveTheme(
+            selectedKey: String,
+            followSystemDark: Boolean,
+            isSystemDark: Boolean,
+            sdkInt: Int = Build.VERSION.SDK_INT
+        ): EchoUiTheme {
+            if (followSystemDark && isSystemDark) return ECHO_2022
+            val chosen = fromKey(selectedKey)
+            return if (chosen == ECHO_2024 && sdkInt < Build.VERSION_CODES.TIRAMISU) {
+                ECHO_2019
+            } else {
+                chosen
+            }
+        }
+    }
+}
 
 data class EchoFeatureFlags(
     val enableActiveRules: Boolean = true,
@@ -32,7 +69,9 @@ data class EchoFeatureFlags(
     val webhookOnlyOtp: Boolean = false,
     val retentionDays: Int = 0,
     val selectedIconKey: String = "default",
-    val enableHolidayAutoIcon: Boolean = true
+    val enableHolidayAutoIcon: Boolean = true,
+    val uiThemeKey: String = EchoUiTheme.ECHO_2019.key,
+    val followSystemDark: Boolean = true
 )
 
 object EchoFeatureConfig {
@@ -63,6 +102,8 @@ object EchoFeatureConfig {
     private const val KEY_RETENTION_DAYS = "retention_days"
     private const val KEY_SELECTED_ICON = "selected_icon_key"
     private const val KEY_HOLIDAY_AUTO_ICON = "enable_holiday_auto_icon"
+    private const val KEY_UI_THEME = "ui_theme_key"
+    private const val KEY_FOLLOW_SYSTEM_DARK = "follow_system_dark"
 
     private val _flags = MutableStateFlow(EchoFeatureFlags())
     val flags: StateFlow<EchoFeatureFlags> = _flags.asStateFlow()
@@ -101,7 +142,9 @@ object EchoFeatureConfig {
                 webhookOnlyOtp = prefs.getBoolean(KEY_WEBHOOK_ONLY_OTP, false),
                 retentionDays = prefs.getInt(KEY_RETENTION_DAYS, 0),
                 selectedIconKey = prefs.getString(KEY_SELECTED_ICON, "default") ?: "default",
-                enableHolidayAutoIcon = prefs.getBoolean(KEY_HOLIDAY_AUTO_ICON, true)
+                enableHolidayAutoIcon = prefs.getBoolean(KEY_HOLIDAY_AUTO_ICON, true),
+                uiThemeKey = prefs.getString(KEY_UI_THEME, EchoUiTheme.ECHO_2019.key) ?: EchoUiTheme.ECHO_2019.key,
+                followSystemDark = prefs.getBoolean(KEY_FOLLOW_SYSTEM_DARK, true)
             )
             initialized = true
         }
@@ -143,6 +186,8 @@ object EchoFeatureConfig {
             .putInt(KEY_RETENTION_DAYS, next.retentionDays)
             .putString(KEY_SELECTED_ICON, next.selectedIconKey)
             .putBoolean(KEY_HOLIDAY_AUTO_ICON, next.enableHolidayAutoIcon)
+            .putString(KEY_UI_THEME, next.uiThemeKey)
+            .putBoolean(KEY_FOLLOW_SYSTEM_DARK, next.followSystemDark)
             .apply()
     }
 }

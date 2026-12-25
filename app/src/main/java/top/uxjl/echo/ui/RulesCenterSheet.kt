@@ -25,6 +25,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -64,6 +65,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -77,11 +79,13 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.foundation.layout.widthIn
 import top.uxjl.echo.R
 import top.uxjl.echo.config.EchoFeatureFlags
+import top.uxjl.echo.config.EchoUiTheme
 import top.uxjl.echo.data.FilterRuleEntity
 import top.uxjl.echo.data.RuleAction
 import top.uxjl.echo.ui.theme.EchoUiZhFontFamily
 import top.uxjl.echo.ui.theme.LocalUxjlTokens
 import top.uxjl.echo.ui.theme.verticalFadingEdge
+import top.uxjl.echo.ui.theme.echoLiquidGlass
 import top.uxjl.echo.util.EchoAppIcon
 import top.uxjl.echo.util.EchoIconCategory
 import top.uxjl.echo.util.LocalStressTestGenerator
@@ -96,13 +100,14 @@ private enum class SettingsSection(val title: String) {
     SMART_FILTER("内容提取"),
     INTERACTION_PRIVACY("隐私安全"),
     SYNC_EXTENSIONS("跨屏同步"),
+    APPEARANCE("外观"),
     APP_ICON("应用图标"),
     DATA_BACKUP("备份管理"),
     ABOUT("关于 Echo")
 }
 
 internal enum class AboutDoc(val title: String) {
-    PRIVACY("隐私与数据"),
+    PRIVACY("隐私政策"),
     TERMS("使用条款"),
     LICENSES("开源许可")
 }
@@ -246,9 +251,10 @@ fun RulesCenterSheet(
         ) {
             Surface(
                 onClick = navigateBack,
-                color = tokens.bgSurface,
+                color = if (tokens.isLiquidGlass) Color.Transparent else tokens.bgSurface,
                 shape = CircleShape,
-                border = BorderStroke(0.75.dp, tokens.borderHairline)
+                border = if (tokens.isLiquidGlass) null else BorderStroke(0.75.dp, tokens.borderHairline),
+                modifier = Modifier.echoLiquidGlass(cornerRadius = 17.dp, enabled = tokens.isLiquidGlass)
             ) {
                 Box(
                     modifier = Modifier.size(34.dp),
@@ -340,6 +346,12 @@ fun RulesCenterSheet(
                             )
                             SettingsGroupDivider()
                             SettingsNavRow(
+                                iconRes = R.drawable.ic_ph_more_grid,
+                                title = "外观",
+                                onClick = { activeSection = SettingsSection.APPEARANCE }
+                            )
+                            SettingsGroupDivider()
+                            SettingsNavRow(
                                 iconRes = R.drawable.ic_ph_image,
                                 title = "应用图标",
                                 onClick = { activeSection = SettingsSection.APP_ICON }
@@ -364,6 +376,50 @@ fun RulesCenterSheet(
                             )
                         }
                         Spacer(modifier = Modifier.height(6.dp))
+                    }
+
+                    SettingsSection.APPEARANCE -> {
+                        val f = state.flags
+                        val systemDark = isSystemInDarkTheme()
+                        val availableThemes = remember { EchoUiTheme.availableThemes() }
+                        val effectiveTheme = EchoUiTheme.resolveEffectiveTheme(
+                            selectedKey = f.uiThemeKey,
+                            followSystemDark = f.followSystemDark,
+                            isSystemDark = systemDark
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            availableThemes.forEach { theme ->
+                                val isSelected = effectiveTheme == theme
+                                EchoThemePreviewCard(
+                                    theme = theme,
+                                    selected = isSelected,
+                                    onClick = {
+                                        val disableFollowDark = f.followSystemDark && systemDark && theme != EchoUiTheme.ECHO_2022
+                                        onUpdateFlags {
+                                            it.copy(
+                                                uiThemeKey = theme.key,
+                                                followSystemDark = if (disableFollowDark) false else it.followSystemDark
+                                            )
+                                        }
+                                        if (disableFollowDark) {
+                                            echoToast.show("已切为 ${theme.label}，已关闭跟随系统深色")
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+
+                        FeatureToggleRow(
+                            title = "夜间自动切换 Echo 2022",
+                            subtitle = "跟随系统深色模式",
+                            checked = f.followSystemDark,
+                            onCheckedChange = { v -> onUpdateFlags { it.copy(followSystemDark = v) } }
+                        )
                     }
 
                     SettingsSection.APP_ICON -> {
@@ -2353,6 +2409,126 @@ internal fun WhatsNewDialog(
                     )
                 }
             }
+        }
+    }
+}
+
+
+@Composable
+private fun EchoThemePreviewCard(
+    theme: EchoUiTheme,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val tokens = LocalUxjlTokens.current
+    Surface(
+        onClick = onClick,
+        color = tokens.bgSurface,
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(
+            width = if (selected) 1.5.dp else 0.75.dp,
+            color = if (selected) tokens.textPrimary else tokens.borderHairline
+        ),
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier.padding(10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            // Miniature live swatch for Echo 2019 / Echo 2022 / Echo 2024
+            val previewShape = RoundedCornerShape(11.dp)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(64.dp)
+                    .clip(previewShape)
+                    .background(
+                        when (theme) {
+                            EchoUiTheme.ECHO_2019 -> Brush.verticalGradient(
+                                listOf(Color(0xFFF6F6F4), Color(0xFFF2F2EE))
+                            )
+                            EchoUiTheme.ECHO_2022 -> Brush.verticalGradient(
+                                listOf(Color(0xFF0A0B0E), Color(0xFF13161C))
+                            )
+                            EchoUiTheme.ECHO_2024 -> Brush.linearGradient(
+                                listOf(Color(0xFFD8E6FF), Color(0xFFEBE2FB), Color(0xFFD7EEF8))
+                            )
+                        }
+                    )
+                    .border(
+                        width = 0.75.dp,
+                        color = when (theme) {
+                            EchoUiTheme.ECHO_2019 -> Color(0x12000000)
+                            EchoUiTheme.ECHO_2022 -> Color(0x22FFFFFF)
+                            EchoUiTheme.ECHO_2024 -> Color(0x88FFFFFF)
+                        },
+                        shape = previewShape
+                    )
+                    .padding(8.dp)
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    // Simulated pill / surface row inside preview
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.72f)
+                            .height(14.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(
+                                when (theme) {
+                                    EchoUiTheme.ECHO_2019 -> Color(0xFFFFFFFF)
+                                    EchoUiTheme.ECHO_2022 -> Color(0xFF1F232D)
+                                    EchoUiTheme.ECHO_2024 -> Color(0xB8FFFFFF)
+                                }
+                            )
+                            .border(
+                                width = 0.6.dp,
+                                color = when (theme) {
+                                    EchoUiTheme.ECHO_2019 -> Color(0x0F000000)
+                                    EchoUiTheme.ECHO_2022 -> Color(0x1FFFFFFF)
+                                    EchoUiTheme.ECHO_2024 -> Color(0xD8FFFFFF)
+                                },
+                                shape = RoundedCornerShape(6.dp)
+                            )
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(
+                                when (theme) {
+                                    EchoUiTheme.ECHO_2019 -> Color(0xFFFFFFFF)
+                                    EchoUiTheme.ECHO_2022 -> Color(0xFF161920)
+                                    EchoUiTheme.ECHO_2024 -> Color(0xE8FFFFFF)
+                                }
+                            )
+                            .border(
+                                width = 0.6.dp,
+                                color = when (theme) {
+                                    EchoUiTheme.ECHO_2019 -> Color(0x0F000000)
+                                    EchoUiTheme.ECHO_2022 -> Color(0x16FFFFFF)
+                                    EchoUiTheme.ECHO_2024 -> Color(0x220F172A)
+                                },
+                                shape = RoundedCornerShape(7.dp)
+                            )
+                    )
+                }
+            }
+
+            Text(
+                text = theme.label,
+                color = if (selected) tokens.textPrimary else tokens.textSecondary,
+                fontSize = 13.sp,
+                fontFamily = EchoUiZhFontFamily,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

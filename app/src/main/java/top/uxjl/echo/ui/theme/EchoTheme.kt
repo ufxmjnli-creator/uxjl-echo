@@ -4,7 +4,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.foundation.text.selection.TextSelectionColors
-import androidx.compose.runtime.remember
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -12,6 +11,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import top.uxjl.echo.R
+import top.uxjl.echo.config.EchoUiTheme
 import kotlin.math.pow
 
 // Minimal-memory unified 2-weight font family:
@@ -87,10 +88,12 @@ data class UxjlTokens(
     val bloomTopLeft: Color,
     val bloomTopRight: Color,
     val bloomLower: Color,
-    val isDark: Boolean
+    val isDark: Boolean,
+    val isLiquidGlass: Boolean = false,
+    val theme: EchoUiTheme = EchoUiTheme.ECHO_2019
 )
 
-// Warm Paper & Ink palette: #F6F6F4 warm off-white canvas + crisp #FFFFFF surfaces + black@6% hairlines
+// Echo 2019: Warm Paper & Ink palette (#F6F6F4 warm off-white canvas + crisp #FFFFFF surfaces + black@6% hairlines)
 val LightUxjlTokens = UxjlTokens(
     bgCanvas = Color(0xFFF6F6F4),
     bgSurface = Color(0xFFFFFFFF),
@@ -112,17 +115,19 @@ val LightUxjlTokens = UxjlTokens(
     bloomTopLeft = Color(0xFFF6F6F4),
     bloomTopRight = Color(0xFFF6F6F4),
     bloomLower = Color(0xFFF6F6F4),
-    isDark = false
+    isDark = false,
+    isLiquidGlass = false,
+    theme = EchoUiTheme.ECHO_2019
 )
 
-// Pure neutral obsidian dark surface with subtle white@6% top specular highlight
+// Echo 2022: Linear-inspired pure obsidian dark surface with crisp white@9% top specular highlight
 val DarkUxjlTokens = UxjlTokens(
-    bgCanvas = Color(0xFF0E1014),
-    bgSurface = Color(0xFF161920),
-    bgSurfaceSolid = Color(0xFF161920),
-    bgSubtle = Color(0xFF1F232D),
+    bgCanvas = Color(0xFF0A0B0E),
+    bgSurface = Color(0xFF13161C),
+    bgSurfaceSolid = Color(0xFF13161C),
+    bgSubtle = Color(0xFF1C2029),
     borderHairline = Color(0x12FFFFFF),
-    borderSpecularTop = Color(0x10FFFFFF),
+    borderSpecularTop = Color(0x18FFFFFF),
     borderSpecularBottom = Color(0x08FFFFFF),
     textPrimary = Color(0xFFF3F5F9),
     textSecondary = Color(0xFFA3AAB8),
@@ -134,10 +139,41 @@ val DarkUxjlTokens = UxjlTokens(
     greenSoft = Color(0x184ADE80),
     amber = Color(0xFFD6A461),
     amberSoft = Color(0x18D6A461),
-    bloomTopLeft = Color(0xFF0E1014),
-    bloomTopRight = Color(0xFF0E1014),
-    bloomLower = Color(0xFF0E1014),
-    isDark = true
+    bloomTopLeft = Color(0xFF0A0B0E),
+    bloomTopRight = Color(0xFF0A0B0E),
+    bloomLower = Color(0xFF0A0B0E),
+    isDark = true,
+    isLiquidGlass = false,
+    theme = EchoUiTheme.ECHO_2022
+)
+
+// Echo 2024: iOS 27-calibrated restrained Liquid Glass (API 33+ only)
+// Luminous cool-paper canvas with whisper-soft ambient blooms so AGSL edge refraction stays visible,
+// while content sheets remain crisp high-contrast white.
+val LiquidGlassUxjlTokens = UxjlTokens(
+    bgCanvas = Color(0xFFEDF1F8),
+    bgSurface = Color(0xF5FFFFFF),
+    bgSurfaceSolid = Color(0xFFFAFBFE),
+    bgSubtle = Color(0xB8FFFFFF),
+    borderHairline = Color(0x160F172A),
+    borderSpecularTop = Color(0xE6FFFFFF),
+    borderSpecularBottom = Color(0x1A0F172A),
+    textPrimary = Color(0xFF10131A),
+    textSecondary = Color(0xFF475061),
+    textMuted = Color(0xFF7E8799),
+    iconDefault = Color(0xFF333C4D),
+    accent = Color(0xFF2563EB),
+    accentSoft = Color(0x142563EB),
+    green = Color(0xFF1B7A4A),
+    greenSoft = Color(0x141B7A4A),
+    amber = Color(0xFF9A6524),
+    amberSoft = Color(0x149A6524),
+    bloomTopLeft = Color(0xFFC8DCFF),
+    bloomTopRight = Color(0xFFDFD3FA),
+    bloomLower = Color(0xFFCDE9F6),
+    isDark = false,
+    isLiquidGlass = true,
+    theme = EchoUiTheme.ECHO_2024
 )
 
 val LocalUxjlTokens = staticCompositionLocalOf { LightUxjlTokens }
@@ -151,13 +187,40 @@ private fun easedRadialStops(color: Color, maxAlpha: Float, steps: Int = 12): Ar
 }
 
 fun Modifier.arcAmbientCanvas(tokens: UxjlTokens): Modifier = this.drawWithCache {
+    val isGlass = tokens.isLiquidGlass
+    val topLeftBrush = if (isGlass) {
+        Brush.radialGradient(
+            colorStops = easedRadialStops(tokens.bloomTopLeft, 0.52f),
+            center = Offset(size.width * 0.14f, size.height * 0.10f),
+            radius = maxOf(size.width, size.height) * 0.65f
+        )
+    } else null
+    val topRightBrush = if (isGlass) {
+        Brush.radialGradient(
+            colorStops = easedRadialStops(tokens.bloomTopRight, 0.44f),
+            center = Offset(size.width * 0.88f, size.height * 0.18f),
+            radius = maxOf(size.width, size.height) * 0.58f
+        )
+    } else null
+    val lowerBrush = if (isGlass) {
+        Brush.radialGradient(
+            colorStops = easedRadialStops(tokens.bloomLower, 0.36f),
+            center = Offset(size.width * 0.38f, size.height * 0.88f),
+            radius = maxOf(size.width, size.height) * 0.62f
+        )
+    } else null
+
     onDrawBehind {
         drawRect(color = tokens.bgCanvas)
+        if (topLeftBrush != null) drawRect(brush = topLeftBrush)
+        if (topRightBrush != null) drawRect(brush = topRightBrush)
+        if (lowerBrush != null) drawRect(brush = lowerBrush)
     }
 }
 
 /**
- * Crisp Arc hairline border without muddy shadow-bleed halos.
+ * Crisp hairline border; Echo 2022 adds a subtle top specular highlight,
+ * Echo 2024 adds a crisp top-bright / bottom-subtle glass rim.
  */
 fun arcGlassBorder(tokens: UxjlTokens, isSelected: Boolean = false): BorderStroke {
     if (tokens.isDark) {
@@ -166,6 +229,16 @@ fun arcGlassBorder(tokens: UxjlTokens, isSelected: Boolean = false): BorderStrok
             brush = Brush.verticalGradient(
                 0.0f to tokens.borderSpecularTop,
                 0.35f to tokens.borderHairline,
+                1.0f to tokens.borderSpecularBottom
+            )
+        )
+    }
+    if (tokens.isLiquidGlass) {
+        return BorderStroke(
+            width = 0.75.dp,
+            brush = Brush.verticalGradient(
+                0.0f to tokens.borderSpecularTop,
+                0.45f to tokens.borderHairline,
                 1.0f to tokens.borderSpecularBottom
             )
         )
@@ -225,10 +298,15 @@ fun Modifier.verticalFadingEdge(
 
 @Composable
 fun EchoTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    theme: EchoUiTheme = if (isSystemInDarkTheme()) EchoUiTheme.ECHO_2022 else EchoUiTheme.ECHO_2019,
     content: @Composable () -> Unit
 ) {
-    val tokens = if (darkTheme) DarkUxjlTokens else LightUxjlTokens
+    val tokens = when (theme) {
+        EchoUiTheme.ECHO_2019 -> LightUxjlTokens
+        EchoUiTheme.ECHO_2022 -> DarkUxjlTokens
+        EchoUiTheme.ECHO_2024 -> LiquidGlassUxjlTokens
+    }
+    val darkTheme = tokens.isDark
     val colorScheme = if (darkTheme) {
         darkColorScheme(
             primary = tokens.accent,

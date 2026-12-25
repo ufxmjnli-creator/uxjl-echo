@@ -144,6 +144,10 @@ import top.uxjl.echo.ui.theme.EchoBrandFontFamily
 import top.uxjl.echo.ui.theme.EchoUiZhFontFamily
 import top.uxjl.echo.ui.theme.LocalUxjlTokens
 import top.uxjl.echo.ui.theme.arcAmbientCanvas
+import top.uxjl.echo.ui.theme.LocalLiquidGlassBackdrop
+import top.uxjl.echo.ui.theme.echoLiquidGlass
+import top.uxjl.echo.ui.theme.liquidGlassBackdropSource
+import top.uxjl.echo.ui.theme.rememberLiquidGlassBackdropState
 import top.uxjl.echo.ui.theme.arcGlassBorder
 import top.uxjl.echo.ui.theme.verticalFadingEdge
 import top.uxjl.echo.util.AlertDispatcher
@@ -288,11 +292,21 @@ fun MainScreen(
         }
     }
 
-    CompositionLocalProvider(LocalEchoToast provides echoToast) {
+    val glassBackdropState = rememberLiquidGlassBackdropState()
+    CompositionLocalProvider(
+        LocalEchoToast provides echoToast,
+        LocalLiquidGlassBackdrop provides glassBackdropState
+    ) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .arcAmbientCanvas(tokens)
+                .liquidGlassBackdropSource(glassBackdropState, enabled = tokens.isLiquidGlass)
+        )
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .arcAmbientCanvas(tokens)
             .statusBarsPadding()
     ) {
         val windowWidth = maxWidth
@@ -1029,6 +1043,7 @@ fun MainScreen(
         )
     }
     }
+    }
 }
 
 @Composable
@@ -1054,9 +1069,10 @@ private fun InlineDrilldownPane(
         ) {
             Surface(
                 onClick = onBack,
-                color = tokens.bgSurface,
+                color = if (tokens.isLiquidGlass) Color.Transparent else tokens.bgSurface,
                 shape = CircleShape,
-                border = BorderStroke(0.75.dp, tokens.borderHairline)
+                border = if (tokens.isLiquidGlass) null else BorderStroke(0.75.dp, tokens.borderHairline),
+                modifier = Modifier.echoLiquidGlass(cornerRadius = 17.dp, enabled = tokens.isLiquidGlass)
             ) {
                 Box(
                     modifier = Modifier.size(34.dp),
@@ -1117,9 +1133,10 @@ private fun NotificationDetailTopActions(
     if (!item.isClipboard) {
         Surface(
             onClick = onToggleMute,
-            color = tokens.bgSurface,
+            color = if (tokens.isLiquidGlass) Color.Transparent else tokens.bgSurface,
             shape = CircleShape,
-            border = BorderStroke(0.75.dp, tokens.borderHairline)
+            border = if (tokens.isLiquidGlass) null else BorderStroke(0.75.dp, tokens.borderHairline),
+            modifier = Modifier.echoLiquidGlass(cornerRadius = 17.dp, enabled = tokens.isLiquidGlass)
         ) {
             Box(modifier = Modifier.size(34.dp), contentAlignment = Alignment.Center) {
                 Icon(
@@ -1133,9 +1150,10 @@ private fun NotificationDetailTopActions(
     }
     Surface(
         onClick = onToggleStar,
-        color = tokens.bgSurface,
+        color = if (tokens.isLiquidGlass) Color.Transparent else tokens.bgSurface,
         shape = CircleShape,
-        border = BorderStroke(0.75.dp, tokens.borderHairline)
+        border = if (tokens.isLiquidGlass) null else BorderStroke(0.75.dp, tokens.borderHairline),
+        modifier = Modifier.echoLiquidGlass(cornerRadius = 17.dp, enabled = tokens.isLiquidGlass)
     ) {
         Box(modifier = Modifier.size(34.dp), contentAlignment = Alignment.Center) {
             Icon(
@@ -1148,9 +1166,10 @@ private fun NotificationDetailTopActions(
     }
     Surface(
         onClick = onDelete,
-        color = tokens.bgSurface,
+        color = if (tokens.isLiquidGlass) Color.Transparent else tokens.bgSurface,
         shape = CircleShape,
-        border = BorderStroke(0.75.dp, tokens.borderHairline)
+        border = if (tokens.isLiquidGlass) null else BorderStroke(0.75.dp, tokens.borderHairline),
+        modifier = Modifier.echoLiquidGlass(cornerRadius = 17.dp, enabled = tokens.isLiquidGlass)
     ) {
         Box(modifier = Modifier.size(34.dp), contentAlignment = Alignment.Center) {
             Icon(
@@ -2016,7 +2035,7 @@ private fun PermissionOnboardingScreen(
             Spacer(modifier = Modifier.height(12.dp))
 
             Text(
-                text = "静默归档通知、提取验证码与账单。读取通知与本机应用信息仅用于本地归类与过滤，所有数据仅存于本机。",
+                text = "静默归档通知，提取验证码和账单。\n通知和本机应用信息仅用于本地归类过滤，默认仅存于本机。",
                 color = tokens.textSecondary,
                 fontSize = 13.5.sp,
                 lineHeight = 21.sp,
@@ -2069,7 +2088,7 @@ private fun PermissionOnboardingScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "隐私与数据",
+                    text = "隐私政策",
                     color = tokens.textMuted,
                     fontSize = 12.sp,
                     modifier = Modifier
@@ -3103,10 +3122,20 @@ private fun LargeScreenAppDirectoryPane(
         ) {
             Surface(
                 onClick = onOpenRulesSheet,
-                color = if (settingsActive) tokens.bgSubtle else Color.Transparent,
+                color = if (settingsActive) {
+                    if (tokens.isLiquidGlass) Color.Transparent else tokens.bgSubtle
+                } else {
+                    Color.Transparent
+                },
                 shape = CircleShape,
                 border = null,
-                modifier = Modifier.size(40.dp)
+                modifier = Modifier
+                    .size(40.dp)
+                    .echoLiquidGlass(
+                        cornerRadius = 20.dp,
+                        enabled = tokens.isLiquidGlass,
+                        tintAlpha = if (settingsActive) 0.46f else 0.62f
+                    )
             ) {
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                     Icon(
@@ -3148,12 +3177,13 @@ private fun SidebarNavItemRow(
     )
     Surface(
         onClick = onClick,
-        color = if (selected) tokens.bgSubtle else Color.Transparent,
+        color = if (selected && !tokens.isLiquidGlass) tokens.bgSubtle else Color.Transparent,
         shape = RoundedCornerShape(10.dp),
         border = null,
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = if (indented) 12.dp else 0.dp)
+            .echoLiquidGlass(cornerRadius = 10.dp, enabled = selected && tokens.isLiquidGlass, tintAlpha = 0.52f)
     ) {
         Row(
             modifier = Modifier
@@ -3263,10 +3293,12 @@ private fun SidebarAppItemRow(
     val tokens = LocalUxjlTokens.current
     Surface(
         onClick = onClick,
-        color = if (selected) tokens.bgSubtle else Color.Transparent,
+        color = if (selected && !tokens.isLiquidGlass) tokens.bgSubtle else Color.Transparent,
         shape = RoundedCornerShape(10.dp),
         border = null,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .echoLiquidGlass(cornerRadius = 10.dp, enabled = selected && tokens.isLiquidGlass, tintAlpha = 0.52f)
     ) {
         Row(
             modifier = Modifier

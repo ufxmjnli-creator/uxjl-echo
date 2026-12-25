@@ -5,12 +5,12 @@ import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import androidx.activity.compose.setContent
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
-import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,12 +21,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -34,11 +35,12 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.viewmodel.compose.viewModel
 import top.uxjl.echo.config.EchoFeatureConfig
+import top.uxjl.echo.config.EchoUiTheme
 import top.uxjl.echo.service.EchoListenerService
 import top.uxjl.echo.ui.EchoViewModel
 import top.uxjl.echo.ui.MainScreen
-import top.uxjl.echo.ui.theme.EchoTheme
 import top.uxjl.echo.ui.theme.EchoBrandFontFamily
+import top.uxjl.echo.ui.theme.EchoTheme
 import top.uxjl.echo.ui.theme.LocalUxjlTokens
 import top.uxjl.echo.ui.theme.arcAmbientCanvas
 import top.uxjl.echo.util.EchoIconManager
@@ -52,7 +54,7 @@ class MainActivity : FragmentActivity() {
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        applyImmersiveEdgeToEdge()
+        applyImmersiveEdgeToEdge(isDarkTheme = false)
         EchoFeatureConfig.init(this)
         listenerGranted = isNotificationServiceEnabled()
 
@@ -64,7 +66,19 @@ class MainActivity : FragmentActivity() {
         setContent {
             val windowSizeClass = calculateWindowSizeClass(this)
             val vm: EchoViewModel = viewModel()
-            EchoTheme {
+            val flags by EchoFeatureConfig.flags.collectAsState()
+            val systemDark = isSystemInDarkTheme()
+            val effectiveTheme = EchoUiTheme.resolveEffectiveTheme(
+                selectedKey = flags.uiThemeKey,
+                followSystemDark = flags.followSystemDark,
+                isSystemDark = systemDark
+            )
+
+            LaunchedEffect(effectiveTheme) {
+                applyImmersiveEdgeToEdge(isDarkTheme = effectiveTheme == EchoUiTheme.ECHO_2022)
+            }
+
+            EchoTheme(theme = effectiveTheme) {
                 if (isLocked) {
                     val tokens = LocalUxjlTokens.current
                     Box(
@@ -116,16 +130,18 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    private fun applyImmersiveEdgeToEdge() {
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.auto(
-                android.graphics.Color.TRANSPARENT,
-                android.graphics.Color.TRANSPARENT
-            ),
-            navigationBarStyle = SystemBarStyle.auto(
+    private fun applyImmersiveEdgeToEdge(isDarkTheme: Boolean) {
+        val barStyle = if (isDarkTheme) {
+            SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        } else {
+            SystemBarStyle.light(
                 android.graphics.Color.TRANSPARENT,
                 android.graphics.Color.TRANSPARENT
             )
+        }
+        enableEdgeToEdge(
+            statusBarStyle = barStyle,
+            navigationBarStyle = barStyle
         )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.isStatusBarContrastEnforced = false
@@ -135,7 +151,14 @@ class MainActivity : FragmentActivity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        applyImmersiveEdgeToEdge()
+        val systemDark = (newConfig.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        val flags = EchoFeatureConfig.current(this)
+        val effectiveTheme = EchoUiTheme.resolveEffectiveTheme(
+            selectedKey = flags.uiThemeKey,
+            followSystemDark = flags.followSystemDark,
+            isSystemDark = systemDark
+        )
+        applyImmersiveEdgeToEdge(isDarkTheme = effectiveTheme == EchoUiTheme.ECHO_2022)
     }
 
     override fun onResume() {
