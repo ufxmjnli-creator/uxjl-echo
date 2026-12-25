@@ -90,53 +90,53 @@ data class UxjlTokens(
     val isDark: Boolean
 )
 
-// Neutral Paper & Ink palette: clean off-white canvas + crisp pure-white cards, zero ambient gradient haze
+// Warm Paper & Ink palette: #F6F6F4 warm off-white canvas + crisp #FFFFFF surfaces + black@6% hairlines
 val LightUxjlTokens = UxjlTokens(
-    bgCanvas = Color(0xFFF5F6F8),
+    bgCanvas = Color(0xFFF6F6F4),
     bgSurface = Color(0xFFFFFFFF),
     bgSurfaceSolid = Color(0xFFFFFFFF),
-    bgSubtle = Color(0xFFECEEF2),
-    borderHairline = Color(0x120F172A),
+    bgSubtle = Color(0xFFEFEFED),
+    borderHairline = Color(0x0F000000),
     borderSpecularTop = Color(0xFFFFFFFF),
-    borderSpecularBottom = Color(0x150F172A),
-    textPrimary = Color(0xFF151821),
-    textSecondary = Color(0xFF555C6E),
-    textMuted = Color(0xFF818898),
+    borderSpecularBottom = Color(0x12000000),
+    textPrimary = Color(0xFF111318),
+    textSecondary = Color(0xFF4B5563),
+    textMuted = Color(0xFF8B92A0),
     iconDefault = Color(0xFF3A4152),
     accent = Color(0xFF2563EB),
-    accentSoft = Color(0x142563EB),
-    green = Color(0xFF16A34A),
-    greenSoft = Color(0x1816A34A),
-    amber = Color(0xFFD97706),
-    amberSoft = Color(0x18D97706),
-    bloomTopLeft = Color(0xFFF5F6F8),
-    bloomTopRight = Color(0xFFF5F6F8),
-    bloomLower = Color(0xFFF5F6F8),
+    accentSoft = Color(0x122563EB),
+    green = Color(0xFF1F7A4C),
+    greenSoft = Color(0x121F7A4C),
+    amber = Color(0xFF9A6728),
+    amberSoft = Color(0x129A6728),
+    bloomTopLeft = Color(0xFFF6F6F4),
+    bloomTopRight = Color(0xFFF6F6F4),
+    bloomLower = Color(0xFFF6F6F4),
     isDark = false
 )
 
-// Pure neutral obsidian dark surface without purple/blue haze
+// Pure neutral obsidian dark surface with subtle white@6% top specular highlight
 val DarkUxjlTokens = UxjlTokens(
-    bgCanvas = Color(0xFF0D0F13),
+    bgCanvas = Color(0xFF0E1014),
     bgSurface = Color(0xFF161920),
     bgSurfaceSolid = Color(0xFF161920),
     bgSubtle = Color(0xFF1F232D),
-    borderHairline = Color(0x16FFFFFF),
-    borderSpecularTop = Color(0x24FFFFFF),
-    borderSpecularBottom = Color(0x0AFFFFFF),
+    borderHairline = Color(0x12FFFFFF),
+    borderSpecularTop = Color(0x10FFFFFF),
+    borderSpecularBottom = Color(0x08FFFFFF),
     textPrimary = Color(0xFFF3F5F9),
-    textSecondary = Color(0xFFA9B0C0),
-    textMuted = Color(0xFF838B9E),
+    textSecondary = Color(0xFFA3AAB8),
+    textMuted = Color(0xFF7D8596),
     iconDefault = Color(0xFFB8C0D0),
-    accent = Color(0xFF3B82F6),
-    accentSoft = Color(0x243B82F6),
-    green = Color(0xFF22C55E),
-    greenSoft = Color(0x2222C55E),
-    amber = Color(0xFFF59E0B),
-    amberSoft = Color(0x22F59E0B),
-    bloomTopLeft = Color(0xFF0D0F13),
-    bloomTopRight = Color(0xFF0D0F13),
-    bloomLower = Color(0xFF0D0F13),
+    accent = Color(0xFF60A5FA),
+    accentSoft = Color(0x1E60A5FA),
+    green = Color(0xFF4ADE80),
+    greenSoft = Color(0x184ADE80),
+    amber = Color(0xFFD6A461),
+    amberSoft = Color(0x18D6A461),
+    bloomTopLeft = Color(0xFF0E1014),
+    bloomTopRight = Color(0xFF0E1014),
+    bloomLower = Color(0xFF0E1014),
     isDark = true
 )
 
@@ -160,15 +160,19 @@ fun Modifier.arcAmbientCanvas(tokens: UxjlTokens): Modifier = this.drawWithCache
  * Crisp Arc hairline border without muddy shadow-bleed halos.
  */
 fun arcGlassBorder(tokens: UxjlTokens, isSelected: Boolean = false): BorderStroke {
-    if (isSelected) {
-        return BorderStroke(1.2.dp, tokens.accent.copy(alpha = 0.75f))
+    if (tokens.isDark) {
+        return BorderStroke(
+            width = 0.75.dp,
+            brush = Brush.verticalGradient(
+                0.0f to tokens.borderSpecularTop,
+                0.35f to tokens.borderHairline,
+                1.0f to tokens.borderSpecularBottom
+            )
+        )
     }
     return BorderStroke(
         width = 0.75.dp,
-        brush = Brush.verticalGradient(
-            0.0f to tokens.borderHairline,
-            1.0f to tokens.borderSpecularBottom
-        )
+        color = tokens.borderHairline
     )
 }
 

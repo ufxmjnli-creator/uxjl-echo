@@ -27,15 +27,15 @@ class EchoIconManagerTest {
 
     @Test
     fun resolveAnnualIconMapsYearsAndClampsBounds() {
+        assertEquals(EchoAppIcon.Y2020, EchoIconManager.resolveAnnualIcon(dateMs(2018, 12, 31)))
         assertEquals(EchoAppIcon.Y2020, EchoIconManager.resolveAnnualIcon(dateMs(2019, 12, 31)))
-        assertEquals(EchoAppIcon.Y2020, EchoIconManager.resolveAnnualIcon(dateMs(2020, 6, 1)))
-        assertEquals(EchoAppIcon.Y2021, EchoIconManager.resolveAnnualIcon(dateMs(2021, 1, 1)))
-        assertEquals(EchoAppIcon.Y2022, EchoIconManager.resolveAnnualIcon(dateMs(2022, 5, 10)))
-        assertEquals(EchoAppIcon.Y2023, EchoIconManager.resolveAnnualIcon(dateMs(2023, 8, 15)))
-        assertEquals(EchoAppIcon.Y2024, EchoIconManager.resolveAnnualIcon(dateMs(2024, 2, 29)))
-        assertEquals(EchoAppIcon.Y2025, EchoIconManager.resolveAnnualIcon(dateMs(2025, 10, 1)))
-        assertEquals(EchoAppIcon.Y2026, EchoIconManager.resolveAnnualIcon(dateMs(2026, 12, 23)))
-        assertEquals(EchoAppIcon.Y2027, EchoIconManager.resolveAnnualIcon(dateMs(2027, 1, 1)))
+        assertEquals(EchoAppIcon.Y2021, EchoIconManager.resolveAnnualIcon(dateMs(2020, 6, 1)))
+        assertEquals(EchoAppIcon.Y2022, EchoIconManager.resolveAnnualIcon(dateMs(2021, 1, 1)))
+        assertEquals(EchoAppIcon.Y2023, EchoIconManager.resolveAnnualIcon(dateMs(2022, 5, 10)))
+        assertEquals(EchoAppIcon.Y2024, EchoIconManager.resolveAnnualIcon(dateMs(2023, 8, 15)))
+        assertEquals(EchoAppIcon.Y2025, EchoIconManager.resolveAnnualIcon(dateMs(2024, 2, 29)))
+        assertEquals(EchoAppIcon.Y2026, EchoIconManager.resolveAnnualIcon(dateMs(2025, 10, 1)))
+        assertEquals(EchoAppIcon.Y2027, EchoIconManager.resolveAnnualIcon(dateMs(2026, 12, 25)))
         assertEquals(EchoAppIcon.Y2027, EchoIconManager.resolveAnnualIcon(dateMs(2030, 1, 1)))
     }
 
@@ -49,17 +49,18 @@ class EchoIconManagerTest {
     }
 
     @Test
-    fun allIconsHaveNonBlankStoryAndAnnualIconsHaveFourCharSubtitleAndStamp() {
+    fun allIconsHaveNonBlankStoryAndAnnualIconsSpan2019To2026WithoutStamps() {
         val annual = EchoAppIcon.entries.filter { it.category == EchoIconCategory.ANNUAL }
         assertEquals(8, annual.size)
+        assertEquals("Echo 2019", annual.first().label)
+        assertEquals("Echo 2026", annual.last().label)
         for (icon in EchoAppIcon.entries) {
             assertFalse("Blank story for ${icon.key}", icon.story.isBlank())
             assertFalse("Blank subtitle for ${icon.key}", icon.subtitle.isBlank())
         }
         for (icon in annual) {
-            assertEquals("Expected 4-char subtitle for ${icon.key}", 4, icon.subtitle.length)
-            assertNotNull("Missing stamp for ${icon.key}", icon.stamp)
-            assertTrue("Unexpected stamp format for ${icon.key}", Regex("""^20\d{2}\.12$""").matches(icon.stamp!!))
+            assertTrue("Expected Echo YYYY label for ${icon.key}", Regex("""^Echo 20(19|2[0-6])$""").matches(icon.label))
+            assertTrue("Expected null stamp for ${icon.key}", icon.stamp == null)
         }
     }
 }

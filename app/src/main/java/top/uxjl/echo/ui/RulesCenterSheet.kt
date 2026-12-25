@@ -92,12 +92,12 @@ import java.util.Date
 import java.util.Locale
 
 private enum class SettingsSection(val title: String) {
-    NOISE_RULES("降噪与规则"),
-    SMART_FILTER("过滤与识别"),
-    INTERACTION_PRIVACY("交互与安全"),
-    SYNC_EXTENSIONS("同步与转发"),
+    NOISE_RULES("过滤规则"),
+    SMART_FILTER("内容提取"),
+    INTERACTION_PRIVACY("隐私安全"),
+    SYNC_EXTENSIONS("跨屏同步"),
     APP_ICON("应用图标"),
-    DATA_BACKUP("数据与后台"),
+    DATA_BACKUP("备份管理"),
     ABOUT("关于 Echo")
 }
 
@@ -314,28 +314,28 @@ fun RulesCenterSheet(
                         SettingsGroupCard {
                             SettingsNavRow(
                                 iconRes = R.drawable.ic_ph_set_shield,
-                                title = "降噪与规则",
+                                title = "过滤规则",
                                 onClick = { activeSection = SettingsSection.NOISE_RULES }
                             )
                             SettingsGroupDivider()
                             SettingsNavRow(
                                 iconRes = R.drawable.ic_ph_set_sliders,
-                                title = "过滤与识别",
+                                title = "内容提取",
                                 onClick = { activeSection = SettingsSection.SMART_FILTER }
                             )
                         }
 
-                        SettingsGroupHeader("偏好与连接")
+                        SettingsGroupHeader("偏好")
                         SettingsGroupCard {
                             SettingsNavRow(
                                 iconRes = R.drawable.ic_ph_set_privacy,
-                                title = "交互与安全",
+                                title = "隐私安全",
                                 onClick = { activeSection = SettingsSection.INTERACTION_PRIVACY }
                             )
                             SettingsGroupDivider()
                             SettingsNavRow(
                                 iconRes = R.drawable.ic_ph_set_devices,
-                                title = "同步与转发",
+                                title = "跨屏同步",
                                 onClick = { activeSection = SettingsSection.SYNC_EXTENSIONS }
                             )
                             SettingsGroupDivider()
@@ -350,7 +350,7 @@ fun RulesCenterSheet(
                         SettingsGroupCard {
                             SettingsNavRow(
                                 iconRes = R.drawable.ic_ph_set_backup,
-                                title = "数据与后台",
+                                title = "备份管理",
                                 onClick = {
                                     mediaCacheBytes = onGetMediaCacheBytes()
                                     activeSection = SettingsSection.DATA_BACKUP
@@ -424,7 +424,7 @@ fun RulesCenterSheet(
                             onSelect = handleSelectIcon
                         )
 
-                        SettingsGroupHeader("年度典藏 · 2020–2027")
+                        SettingsGroupHeader("年度典藏 · 2019–2026")
                         AppIconStoryList(
                             icons = annualIcons,
                             selectedKey = displayKey,
@@ -442,8 +442,8 @@ fun RulesCenterSheet(
                     SettingsSection.ABOUT -> {
                         val versionName = remember {
                             runCatching {
-                                context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "26.12.8"
-                            }.getOrDefault("26.12.8")
+                                context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "26.12.12"
+                            }.getOrDefault("26.12.12")
                         }
                         val heroIcon = remember(state.flags.selectedIconKey, state.flags.enableHolidayAutoIcon) {
                             EchoIconManager.resolveTargetIcon(state.flags)
@@ -956,7 +956,7 @@ fun RulesCenterSheet(
                             HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.5.dp, color = tokens.borderHairline)
                             GroupedToggleRow(
                                 title = "忽略系统状态提示",
-                                subtitle = "过滤充电、USB 与下载进度，保留截屏",
+                                subtitle = "跳过充电、USB 和下载进度提示",
                                 checked = f.ignoreSystemStatusNoise,
                                 onCheckedChange = { v -> onUpdateFlags { it.copy(ignoreSystemStatusNoise = v) } }
                             )
@@ -1055,7 +1055,7 @@ fun RulesCenterSheet(
 
                     SettingsSection.SYNC_EXTENSIONS -> {
                         val f = state.flags
-                        SettingsPageIntro("在局域网内查看通知，或通过 HTTPS 转发通知与同步规则。以下功能默认关闭。")
+                        SettingsPageIntro("在局域网内查看通知，或通过 HTTPS 转发与订阅规则。")
                         Surface(
                             color = tokens.bgSurface,
                             shape = RoundedCornerShape(12.dp),
@@ -1250,7 +1250,7 @@ fun RulesCenterSheet(
 
                         FeatureToggleRow(
                             title = "在线同步规则与分类",
-                            subtitle = "从你提供的 HTTPS 地址单向获取规则与分类表，不会上传本机通知数据。",
+                            subtitle = "从指定的 HTTPS 地址拉取规则和分类表",
                             checked = f.enableOnlineRuleSync,
                             onCheckedChange = { v -> onUpdateFlags { it.copy(enableOnlineRuleSync = v) } }
                         )
@@ -2260,7 +2260,7 @@ internal fun WhatsNewDialog(
     }
     val items = remember {
         listOf(
-            "新的年度典藏图标" to "上线 2020–2027 年度典藏图标，并支持按年份自动轮换；空页面也换上了原版小白云三种表情。",
+            "新的年度典藏图标" to "上线 Echo 2019–2026 年度典藏图标，并支持按年份自动轮换；空页面也换上了原版小白云三种表情。",
             "更新了拦截库" to "补齐网贷额度、回 R/TD 退订与推广短信拦截规则，老版本升级后会自动同步最新内置词库。",
             "优化了信息归纳" to "修复取件码误判为验证码、动态密码漏提、银行卡消费被「可用额度」误杀及会话页混入服务短信的问题。"
         )

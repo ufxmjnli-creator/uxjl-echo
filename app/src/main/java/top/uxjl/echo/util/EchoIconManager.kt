@@ -105,82 +105,74 @@ enum class EchoAppIcon(
     Y2020(
         key = "y2020",
         aliasName = "top.uxjl.echo.Icon2020",
-        label = "2020",
-        subtitle = "柔影拟态",
-        story = "马上 2020 了，给小白云加了点软阴影，鼓鼓的挺顺眼。",
+        label = "Echo 2019",
+        subtitle = "新拟态",
+        story = "那会儿 Dribbble 上全是新拟态，试着给小白云压了层浮雕阴影。",
         previewRes = R.drawable.ic_icon_preview_y2020,
-        category = EchoIconCategory.ANNUAL,
-        stamp = "2019.12"
+        category = EchoIconCategory.ANNUAL
     ),
     Y2021(
         key = "y2021",
         aliasName = "top.uxjl.echo.Icon2021",
-        label = "2021",
-        subtitle = "玻璃拟态",
-        story = "柔影用了一年有点腻，2021 换成透光毛玻璃，清爽些。",
+        label = "Echo 2020",
+        subtitle = "毛玻璃",
+        story = "macOS Big Sur 刚出来，跟风画了枚半透明磨砂玻璃。",
         previewRes = R.drawable.ic_icon_preview_y2021,
-        category = EchoIconCategory.ANNUAL,
-        stamp = "2020.12"
+        category = EchoIconCategory.ANNUAL
     ),
     Y2022(
         key = "y2022",
         aliasName = "top.uxjl.echo.Icon2022",
-        label = "2022",
-        subtitle = "黏土拟态",
-        story = "毛玻璃冬天看着有点凉，年底捏个圆滚滚的小软陶暖和点。",
+        label = "Echo 2021",
+        subtitle = "粘土风",
+        story = "照着 3D 粘土教程捏了一版圆鼓鼓的小云。",
         previewRes = R.drawable.ic_icon_preview_y2022,
-        category = EchoIconCategory.ANNUAL,
-        stamp = "2021.12"
+        category = EchoIconCategory.ANNUAL
     ),
     Y2023(
         key = "y2023",
         aliasName = "top.uxjl.echo.Icon2023",
-        label = "2023",
-        subtitle = "暗黑微光",
-        story = "软陶看久了有点花，快跨年了换全黑配细边，安静点。",
+        label = "Echo 2022",
+        subtitle = "Linear风",
+        story = "纯黑底色配一圈极细高光边。",
         previewRes = R.drawable.ic_icon_preview_y2023,
-        category = EchoIconCategory.ANNUAL,
-        stamp = "2022.12"
+        category = EchoIconCategory.ANNUAL
     ),
     Y2024(
         key = "y2024",
         aliasName = "top.uxjl.echo.Icon2024",
-        label = "2024",
-        subtitle = "弥散光晕",
-        story = "黑底用了一年略闷，给 2024 加点淡彩底光透透气。",
+        label = "Echo 2023",
+        subtitle = "弥散渐变",
+        story = "在底层铺了一团低饱和度的彩色弥散光。",
         previewRes = R.drawable.ic_icon_preview_y2024,
-        category = EchoIconCategory.ANNUAL,
-        stamp = "2023.12"
+        category = EchoIconCategory.ANNUAL
     ),
     Y2025(
         key = "y2025",
         aliasName = "top.uxjl.echo.Icon2025",
-        label = "2025",
-        subtitle = "液态玻璃",
-        story = "底光挺耐看，年底干脆把整朵云做成透明玻璃试试。",
+        label = "Echo 2024",
+        subtitle = "空间玻璃",
+        story = "Vision Pro 发售那年，把整朵云做成了通透的玻璃材质。",
         previewRes = R.drawable.ic_icon_preview_y2025,
-        category = EchoIconCategory.ANNUAL,
-        stamp = "2024.12"
+        category = EchoIconCategory.ANNUAL
     ),
     Y2026(
         key = "y2026",
         aliasName = "top.uxjl.echo.Icon2026",
-        label = "2026",
-        subtitle = "晨雾留白",
-        story = "透明玻璃日常有点累眼，2026 退回白底黑线最省心。",
+        label = "Echo 2025",
+        subtitle = "极简",
+        story = "去掉所有光影和材质，只留白底黑线。",
         previewRes = R.drawable.ic_icon_preview_y2026,
-        category = EchoIconCategory.ANNUAL,
-        stamp = "2025.12"
+        category = EchoIconCategory.ANNUAL
     ),
     Y2027(
         key = "y2027",
         aliasName = "top.uxjl.echo.Icon2027",
-        label = "2027",
-        subtitle = "活版压印",
-        story = "白底少了点手感，年底换张棉纸压个浅印，迎接 2027。",
+        label = "Echo 2026",
+        subtitle = "压印",
+        story = "棉纸肌理加一点凹陷压痕，摸不着但看着有纸感。",
         previewRes = R.drawable.ic_icon_preview_y2027,
-        category = EchoIconCategory.ANNUAL,
-        stamp = "2026.12"
+        category = EchoIconCategory.ANNUAL
     );
 
     val isFestive: Boolean get() = category == EchoIconCategory.FESTIVE
@@ -230,13 +222,13 @@ object EchoIconManager {
     fun resolveAnnualIcon(nowMillis: Long = System.currentTimeMillis()): EchoAppIcon {
         val year = Calendar.getInstance().apply { timeInMillis = nowMillis }.get(Calendar.YEAR)
         return when {
-            year <= 2020 -> EchoAppIcon.Y2020
-            year == 2021 -> EchoAppIcon.Y2021
-            year == 2022 -> EchoAppIcon.Y2022
-            year == 2023 -> EchoAppIcon.Y2023
-            year == 2024 -> EchoAppIcon.Y2024
-            year == 2025 -> EchoAppIcon.Y2025
-            year == 2026 -> EchoAppIcon.Y2026
+            year <= 2019 -> EchoAppIcon.Y2020
+            year == 2020 -> EchoAppIcon.Y2021
+            year == 2021 -> EchoAppIcon.Y2022
+            year == 2022 -> EchoAppIcon.Y2023
+            year == 2023 -> EchoAppIcon.Y2024
+            year == 2024 -> EchoAppIcon.Y2025
+            year == 2025 -> EchoAppIcon.Y2026
             else -> EchoAppIcon.Y2027
         }
     }

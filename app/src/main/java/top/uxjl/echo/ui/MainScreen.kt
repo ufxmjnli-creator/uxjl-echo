@@ -80,6 +80,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -91,6 +92,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.windowsizeclass.WindowHeightSizeClass
@@ -108,6 +110,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
@@ -230,8 +233,8 @@ fun MainScreen(
         runCatching {
             val pi = context.packageManager.getPackageInfo(context.packageName, 0)
             val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) pi.longVersionCode else @Suppress("DEPRECATION") pi.versionCode.toLong()
-            code to (pi.versionName ?: "26.12.9")
-        }.getOrDefault(261210L to "26.12.9")
+            code to (pi.versionName ?: "26.12.12")
+        }.getOrDefault(261213L to "26.12.12")
     }
     LaunchedEffect(hasListenerPermission, browseWithoutPermission) {
         val prefs = context.getSharedPreferences("echo_release_notes", Context.MODE_PRIVATE)
@@ -1619,8 +1622,9 @@ private fun NotificationDetailSheet(
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         echoToast.show("已复制验证码 ${item.otpCode}")
                     },
-                    color = tokens.accentSoft,
-                    shape = RoundedCornerShape(16.dp),
+                    color = tokens.bgSurface,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(0.75.dp, tokens.textPrimary.copy(alpha = 0.20f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -1630,13 +1634,14 @@ private fun NotificationDetailSheet(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("识别到验证码", color = tokens.accent, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        Text("验证码", color = tokens.textSecondary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                         Text(
                             text = item.otpCode,
-                            color = tokens.accent,
+                            color = tokens.textPrimary,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace
+                            fontFamily = FontFamily.Monospace,
+                            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
                         )
                     }
                 }
@@ -1646,8 +1651,8 @@ private fun NotificationDetailSheet(
                 Surface(
                     onClick = onTogglePickedUp,
                     color = tokens.bgSurface,
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(0.75.dp, tokens.borderHairline),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(0.75.dp, tokens.amber.copy(alpha = 0.30f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -2253,6 +2258,8 @@ private fun NotificationCard(
     tapToOpenApp: Boolean,
     isSelected: Boolean = false,
     isParallelMode: Boolean = false,
+    isFirstInGroup: Boolean = true,
+    isLastInGroup: Boolean = true,
     onOpenDetail: () -> Unit,
     onDirectJump: () -> Unit,
     onOpenImage: (String) -> Unit,
@@ -2265,7 +2272,6 @@ private fun NotificationCard(
     val echoToast = LocalEchoToast.current
     val haptic = LocalHapticFeedback.current
     var copiedOtp by remember(item.id) { mutableStateOf(false) }
-    val hasDirect = remember(item.id) { PendingIntentCache.hasDirectIntent(item.id) }
     val categoryLabel = remember(item.category) { AppCategory.fromCode(item.category).label }
 
     LaunchedEffect(copiedOtp) {
@@ -2276,16 +2282,36 @@ private fun NotificationCard(
     }
 
     val timeStr = remember(item.timestamp) {
-        SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(item.timestamp))
+        formatCardTimestamp(item.timestamp)
     }
 
-    val cardShape = RoundedCornerShape(18.dp)
+    val rowShape = RoundedCornerShape(
+        topStart = if (isFirstInGroup) 12.dp else 0.dp,
+        topEnd = if (isFirstInGroup) 12.dp else 0.dp,
+        bottomStart = if (isLastInGroup) 12.dp else 0.dp,
+        bottomEnd = if (isLastInGroup) 12.dp else 0.dp
+    )
+    val surfaceBg = if (isSelected) tokens.bgSubtle else tokens.bgSurface
+    val borderCol = tokens.borderHairline
+    val topHighlight = if (tokens.isDark) tokens.borderSpecularTop else tokens.borderHairline
+
     Surface(
-        color = tokens.bgSurface,
-        shape = cardShape,
-        border = arcGlassBorder(tokens, isSelected = isSelected),
-                modifier = Modifier
-            .clip(cardShape)
+        color = surfaceBg,
+        shape = rowShape,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(rowShape)
+            .drawBehind {
+                val strokePx = 0.75.dp.toPx()
+                drawLine(borderCol, Offset(0f, 0f), Offset(0f, size.height), strokePx)
+                drawLine(borderCol, Offset(size.width - strokePx / 2f, 0f), Offset(size.width - strokePx / 2f, size.height), strokePx)
+                if (isFirstInGroup) {
+                    drawLine(topHighlight, Offset(0f, strokePx / 2f), Offset(size.width, strokePx / 2f), strokePx)
+                }
+                if (isLastInGroup) {
+                    drawLine(borderCol, Offset(0f, size.height - strokePx / 2f), Offset(size.width, size.height - strokePx / 2f), strokePx)
+                }
+            }
             .combinedClickable(
                 onClick = {
                     if (!item.isClipboard && tapToOpenApp) {
@@ -2300,209 +2326,237 @@ private fun NotificationCard(
                 }
             )
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(11.dp)
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
             ) {
-                Box(
-                    modifier = if (isParallelMode && !item.isClipboard) {
-                        Modifier.clickable(onClick = onDirectJump)
-                    } else {
-                        Modifier
-                    }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(11.dp)
                 ) {
-                    AppIconBadge(packageName = item.packageName, appName = item.appName, sizeDp = 36)
-                }
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    Box(
+                        modifier = if (isParallelMode && !item.isClipboard) {
+                            Modifier.clickable(onClick = onDirectJump)
+                        } else {
+                            Modifier
+                        }
                     ) {
-                        Text(
-                            text = item.title,
-                            color = tokens.textPrimary,
-                            fontSize = 15.sp,
-                            fontFamily = EchoBrandFontFamily,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        if (item.isStarred) {
-                            Icon(
-                                imageVector = EchoIcons.StarFilled,
-                                contentDescription = "已标星",
-                                tint = tokens.amber,
-                                modifier = Modifier
-                                    .size(14.dp)
-                                    .clickable(onClick = onToggleStar)
+                        AppIconBadge(packageName = item.packageName, appName = item.appName, sizeDp = 36)
+                    }
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = item.title,
+                                color = tokens.textPrimary,
+                                fontSize = 15.sp,
+                                fontFamily = EchoBrandFontFamily,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (item.isStarred) {
+                                Icon(
+                                    imageVector = EchoIcons.StarFilled,
+                                    contentDescription = "已标星",
+                                    tint = tokens.amber,
+                                    modifier = Modifier
+                                        .size(14.dp)
+                                        .clickable(onClick = onToggleStar)
+                                )
+                            }
+                            Text(
+                                text = timeStr,
+                                color = tokens.textMuted,
+                                fontSize = 11.5.sp,
+                                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
                             )
                         }
                         Text(
-                            text = timeStr,
+                            text = "${item.appName} · $categoryLabel",
                             color = tokens.textMuted,
-                            fontSize = 11.5.sp
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Text(
-                        text = "${item.appName} · $categoryLabel",
-                        color = tokens.textMuted,
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
                 }
-            }
 
-            if (item.wasFiltered && !item.matchedRuleName.isNullOrBlank()) {
-                Surface(
-                    color = tokens.amberSoft,
-                    shape = CircleShape
-                ) {
-                    Text(
-                        text = "已自动划掉 · ${item.matchedRuleName}",
-                        color = tokens.amber,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
-                    )
+                if (item.wasFiltered && !item.matchedRuleName.isNullOrBlank()) {
+                    Surface(
+                        color = tokens.amberSoft,
+                        shape = RoundedCornerShape(6.dp),
+                        border = BorderStroke(0.5.dp, tokens.amber.copy(alpha = 0.24f)),
+                        modifier = Modifier.padding(start = 47.dp)
+                    ) {
+                        Text(
+                            text = "已自动划掉 · ${item.matchedRuleName}",
+                            color = tokens.amber,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.5.dp)
+                        )
+                    }
                 }
-            }
 
-            if (item.imagePath != null) {
-                NotificationThumbnail(
-                    relativePath = item.imagePath,
-                    maxHeightDp = 176,
-                    onClick = { onOpenImage(item.imagePath) }
-                )
-            }
-
-            if (item.billAmountCents != null) {
-                val isIncome = item.billType == "INCOME"
-                Surface(
-                    color = if (isIncome) tokens.greenSoft else tokens.bgSubtle,
-                    shape = RoundedCornerShape(8.dp),
-                    border = BorderStroke(0.5.dp, if (isIncome) tokens.green.copy(alpha = 0.25f) else tokens.borderHairline)
-                ) {
-                    Text(
-                        text = if (isIncome) "收入 +¥${BillExtractor.formatYuan(item.billAmountCents)}" else "支出 ¥${BillExtractor.formatYuan(item.billAmountCents)}",
-                        color = if (isIncome) tokens.green else tokens.textPrimary,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        fontFamily = EchoUiZhFontFamily,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
-                    )
+                if (item.imagePath != null) {
+                    Box(modifier = Modifier.padding(start = 47.dp)) {
+                        NotificationThumbnail(
+                            relativePath = item.imagePath,
+                            maxHeightDp = 176,
+                            onClick = { onOpenImage(item.imagePath) }
+                        )
+                    }
                 }
-            }
 
-            if (!item.pickupCode.isNullOrBlank()) {
+                if (item.billAmountCents != null) {
+                    val isIncome = item.billType == "INCOME"
+                    Surface(
+                        color = if (isIncome) tokens.greenSoft else tokens.bgSubtle,
+                        shape = RoundedCornerShape(7.dp),
+                        border = BorderStroke(0.75.dp, if (isIncome) tokens.green.copy(alpha = 0.28f) else tokens.borderHairline),
+                        modifier = Modifier.padding(start = 47.dp)
+                    ) {
+                        Text(
+                            text = if (isIncome) "收入 +¥${BillExtractor.formatYuan(item.billAmountCents)}" else "支出 ¥${BillExtractor.formatYuan(item.billAmountCents)}",
+                            color = if (isIncome) tokens.green else tokens.textPrimary,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = EchoUiZhFontFamily,
+                            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+
+                if (!item.pickupCode.isNullOrBlank()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 47.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            color = if (item.isPickedUp) tokens.bgSubtle else tokens.amberSoft,
+                            shape = RoundedCornerShape(7.dp),
+                            border = BorderStroke(0.75.dp, if (item.isPickedUp) tokens.borderHairline else tokens.amber.copy(alpha = 0.30f)),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(7.dp))
+                                .clickable {
+                                    copyToClipboard(context, item.pickupCode)
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    echoToast.show("已复制取件码: ${item.pickupCode}")
+                                }
+                        ) {
+                            Text(
+                                text = "取件码 ${item.pickupCode}",
+                                color = if (item.isPickedUp) tokens.textMuted else tokens.amber,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace,
+                                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.5.dp)
+                            )
+                        }
+                        Surface(
+                            onClick = onTogglePickedUp,
+                            color = if (item.isPickedUp) tokens.greenSoft else tokens.bgSurface,
+                            shape = RoundedCornerShape(7.dp),
+                            border = BorderStroke(0.75.dp, if (item.isPickedUp) tokens.green.copy(alpha = 0.28f) else tokens.borderHairline)
+                        ) {
+                            Text(
+                                text = if (item.isPickedUp) "已取件" else "标记已取",
+                                color = if (item.isPickedUp) tokens.green else tokens.textSecondary,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.5.dp)
+                            )
+                        }
+                    }
+                }
+
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 47.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Surface(
-                        color = if (item.isPickedUp) tokens.bgSubtle else tokens.amberSoft,
-                        shape = CircleShape,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .clickable {
-                                copyToClipboard(context, item.pickupCode)
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                echoToast.show("已复制取件码: ${item.pickupCode}")
-                            }
-                    ) {
-                        Text(
-                            text = "取件码 ${item.pickupCode}",
-                            color = if (item.isPickedUp) tokens.textMuted else tokens.amber,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
-                    }
-                    Surface(
-                        onClick = onTogglePickedUp,
-                        color = if (item.isPickedUp) tokens.greenSoft else tokens.bgSubtle,
-                        shape = CircleShape,
-                        border = BorderStroke(0.5.dp, tokens.borderHairline)
-                    ) {
-                        Text(
-                            text = if (item.isPickedUp) "✓ 已取件" else "标记已取",
-                            color = if (item.isPickedUp) tokens.green else tokens.textSecondary,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                        )
-                    }
-                }
-            }
+                    Text(
+                        text = item.content,
+                        color = tokens.textSecondary,
+                        fontSize = 13.5.sp,
+                        fontFamily = EchoBrandFontFamily,
+                        fontWeight = FontWeight.Normal,
+                        lineHeight = 19.5.sp,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = item.content,
-                    color = tokens.textSecondary,
-                    fontSize = 13.5.sp,
-                    fontFamily = EchoBrandFontFamily,
-                    fontWeight = FontWeight.Normal,
-                    lineHeight = 19.5.sp,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-
-                if (item.otpCode != null) {
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Surface(
-                        color = if (copiedOtp) tokens.greenSoft else tokens.accentSoft,
-                        shape = CircleShape,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .clickable {
-                                copyToClipboard(context, item.otpCode)
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                copiedOtp = true
-                            }
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    if (item.otpCode != null) {
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Surface(
+                            color = if (copiedOtp) tokens.greenSoft else tokens.bgSubtle,
+                            shape = RoundedCornerShape(7.dp),
+                            border = BorderStroke(
+                                0.75.dp,
+                                if (copiedOtp) tokens.green.copy(alpha = 0.30f) else tokens.textPrimary.copy(alpha = 0.22f)
+                            ),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(7.dp))
+                                .clickable {
+                                    copyToClipboard(context, item.otpCode)
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    copiedOtp = true
+                                }
                         ) {
-                            if (copiedOtp) {
-                                Icon(
-                                    imageVector = EchoIcons.Check,
-                                    contentDescription = null,
-                                    tint = tokens.green,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Text("已复制", color = tokens.green, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                            } else {
-                                Text(
-                                    text = item.otpCode,
-                                    color = tokens.accent,
-                                    fontSize = 13.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = FontFamily.Monospace
-                                )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                if (copiedOtp) {
+                                    Icon(
+                                        imageVector = EchoIcons.Check,
+                                        contentDescription = null,
+                                        tint = tokens.green,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text("已复制", color = tokens.green, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                } else {
+                                    Text(
+                                        text = item.otpCode,
+                                        color = tokens.textPrimary,
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        fontFamily = FontFamily.Monospace,
+                                        style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                                    )
+                                }
                             }
                         }
                     }
                 }
+            }
+
+            if (!isLastInGroup) {
+                HorizontalDivider(
+                    thickness = 0.5.dp,
+                    color = tokens.borderHairline,
+                    modifier = Modifier.padding(start = 61.dp, end = 14.dp)
+                )
             }
         }
     }
@@ -2518,77 +2572,109 @@ private fun copyToClipboard(context: Context, text: String) {
 private fun ThreadSummaryCard(
     thread: NotificationThread,
     isSelected: Boolean = false,
+    isFirstInGroup: Boolean = true,
+    isLastInGroup: Boolean = true,
     onClick: () -> Unit
 ) {
     val tokens = LocalUxjlTokens.current
     val timeStr = remember(thread.latestItem.timestamp) {
-        val nowCal = java.util.Calendar.getInstance()
-        val itemCal = java.util.Calendar.getInstance().apply { timeInMillis = thread.latestItem.timestamp }
-        val sameDay = nowCal.get(java.util.Calendar.YEAR) == itemCal.get(java.util.Calendar.YEAR) &&
-            nowCal.get(java.util.Calendar.DAY_OF_YEAR) == itemCal.get(java.util.Calendar.DAY_OF_YEAR)
-        val pattern = if (sameDay) "HH:mm" else "MM-dd HH:mm"
-        SimpleDateFormat(pattern, Locale.getDefault()).format(Date(thread.latestItem.timestamp))
+        formatCardTimestamp(thread.latestItem.timestamp)
     }
+    val rowShape = RoundedCornerShape(
+        topStart = if (isFirstInGroup) 12.dp else 0.dp,
+        topEnd = if (isFirstInGroup) 12.dp else 0.dp,
+        bottomStart = if (isLastInGroup) 12.dp else 0.dp,
+        bottomEnd = if (isLastInGroup) 12.dp else 0.dp
+    )
+    val surfaceBg = if (isSelected) tokens.bgSubtle else tokens.bgSurface
+    val borderCol = tokens.borderHairline
+    val topHighlight = if (tokens.isDark) tokens.borderSpecularTop else tokens.borderHairline
+
     Surface(
         onClick = onClick,
-        color = tokens.bgSurface,
-        shape = RoundedCornerShape(18.dp),
-        border = arcGlassBorder(tokens, isSelected = isSelected)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(11.dp)
-            ) {
-                AppIconBadge(packageName = thread.packageName, appName = thread.appName, sizeDp = 36)
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = thread.title,
-                            color = tokens.textPrimary,
-                            fontSize = 15.sp,
-                            fontFamily = EchoBrandFontFamily,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Text(
-                            text = timeStr,
-                            color = tokens.textMuted,
-                            fontSize = 11.5.sp
-                        )
-                    }
-                    Text(
-                        text = if (thread.count >= 2) "${thread.appName} · ${thread.count} 条" else thread.appName,
-                        color = tokens.textMuted,
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+        color = surfaceBg,
+        shape = rowShape,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(rowShape)
+            .drawBehind {
+                val strokePx = 0.75.dp.toPx()
+                drawLine(borderCol, Offset(0f, 0f), Offset(0f, size.height), strokePx)
+                drawLine(borderCol, Offset(size.width - strokePx / 2f, 0f), Offset(size.width - strokePx / 2f, size.height), strokePx)
+                if (isFirstInGroup) {
+                    drawLine(topHighlight, Offset(0f, strokePx / 2f), Offset(size.width, strokePx / 2f), strokePx)
+                }
+                if (isLastInGroup) {
+                    drawLine(borderCol, Offset(0f, size.height - strokePx / 2f), Offset(size.width, size.height - strokePx / 2f), strokePx)
                 }
             }
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(11.dp)
+                ) {
+                    AppIconBadge(packageName = thread.packageName, appName = thread.appName, sizeDp = 36)
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = thread.title,
+                                color = tokens.textPrimary,
+                                fontSize = 15.sp,
+                                fontFamily = EchoBrandFontFamily,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = timeStr,
+                                color = tokens.textMuted,
+                                fontSize = 11.5.sp,
+                                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                            )
+                        }
+                        Text(
+                            text = if (thread.count >= 2) "${thread.appName} · ${thread.count} 条" else thread.appName,
+                            color = tokens.textMuted,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
 
-            Text(
-                text = thread.latestItem.content,
-                color = tokens.textSecondary,
-                fontSize = 13.5.sp,
-                fontFamily = EchoBrandFontFamily,
-                fontWeight = FontWeight.Normal,
-                lineHeight = 19.5.sp,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis
-            )
+                Text(
+                    text = thread.latestItem.content,
+                    color = tokens.textSecondary,
+                    fontSize = 13.5.sp,
+                    fontFamily = EchoBrandFontFamily,
+                    fontWeight = FontWeight.Normal,
+                    lineHeight = 19.5.sp,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 47.dp)
+                )
+            }
+
+            if (!isLastInGroup) {
+                HorizontalDivider(
+                    thickness = 0.5.dp,
+                    color = tokens.borderHairline,
+                    modifier = Modifier.padding(start = 61.dp, end = 14.dp)
+                )
+            }
         }
     }
 }
@@ -3062,9 +3148,9 @@ private fun SidebarNavItemRow(
     )
     Surface(
         onClick = onClick,
-        color = if (selected) tokens.bgSurface else Color.Transparent,
-        shape = RoundedCornerShape(12.dp),
-        border = if (selected) arcGlassBorder(tokens) else null,
+        color = if (selected) tokens.bgSubtle else Color.Transparent,
+        shape = RoundedCornerShape(10.dp),
+        border = null,
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = if (indented) 12.dp else 0.dp)
@@ -3395,33 +3481,75 @@ private fun LargeScreenContentFeedPane(
                 )
             }
         } else {
+            val groupedThreads = remember(visibleThreads) {
+                visibleThreads.groupBy { resolveTimeGroupLabel(it.latestItem.timestamp) }.entries.toList()
+            }
+            val groupedItems = remember(visibleItems) {
+                visibleItems.groupBy { resolveTimeGroupLabel(it.timestamp) }.entries.toList()
+            }
             LazyColumn(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(0.dp),
                 contentPadding = PaddingValues(top = 2.dp, bottom = navBottom + 24.dp)
             ) {
                 if (state.view == NavView.THREADS && selectedAppKey == null) {
-                    items(visibleThreads, key = { it.key }) { thread ->
-                        ThreadSummaryCard(
-                            thread = thread,
-                            isSelected = false,
-                            onClick = { onOpenThread(thread) }
-                        )
+                    groupedThreads.forEachIndexed { groupIdx, (label, groupList) ->
+                        item(key = "thread_hdr_$label") {
+                            Text(
+                                text = label,
+                                color = tokens.textMuted,
+                                fontSize = 12.sp,
+                                fontFamily = EchoUiZhFontFamily,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.padding(
+                                    start = 4.dp,
+                                    top = if (groupIdx == 0) 4.dp else 14.dp,
+                                    bottom = 6.dp
+                                )
+                            )
+                        }
+                        itemsIndexed(groupList, key = { _, thread -> thread.key }) { idx, thread ->
+                            ThreadSummaryCard(
+                                thread = thread,
+                                isSelected = false,
+                                isFirstInGroup = idx == 0,
+                                isLastInGroup = idx == groupList.lastIndex,
+                                onClick = { onOpenThread(thread) }
+                            )
+                        }
                     }
                 } else {
-                    items(visibleItems, key = { it.id }) { item ->
-                        NotificationCard(
-                            item = item,
-                            tapToOpenApp = state.flags.tapCardToOpenApp,
-                            isSelected = false,
-                            isParallelMode = false,
-                            onOpenDetail = { onOpenDetail(item) },
-                            onDirectJump = { onDirectJump(item) },
-                            onOpenImage = { path -> onOpenImage(path) },
-                            onToggleStar = { viewModel.toggleStar(item) },
-                            onTogglePickedUp = { viewModel.togglePickedUp(item) },
-                            onDelete = { viewModel.deleteItem(item) }
-                        )
+                    groupedItems.forEachIndexed { groupIdx, (label, groupList) ->
+                        item(key = "item_hdr_$label") {
+                            Text(
+                                text = label,
+                                color = tokens.textMuted,
+                                fontSize = 12.sp,
+                                fontFamily = EchoUiZhFontFamily,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.padding(
+                                    start = 4.dp,
+                                    top = if (groupIdx == 0) 4.dp else 14.dp,
+                                    bottom = 6.dp
+                                )
+                            )
+                        }
+                        itemsIndexed(groupList, key = { _, item -> item.id }) { idx, item ->
+                            NotificationCard(
+                                item = item,
+                                tapToOpenApp = state.flags.tapCardToOpenApp,
+                                isSelected = false,
+                                isParallelMode = false,
+                                isFirstInGroup = idx == 0,
+                                isLastInGroup = idx == groupList.lastIndex,
+                                onOpenDetail = { onOpenDetail(item) },
+                                onDirectJump = { onDirectJump(item) },
+                                onOpenImage = { path -> onOpenImage(path) },
+                                onToggleStar = { viewModel.toggleStar(item) },
+                                onTogglePickedUp = { viewModel.togglePickedUp(item) },
+                                onDelete = { viewModel.deleteItem(item) }
+                            )
+                        }
                     }
                 }
             }
@@ -3434,7 +3562,7 @@ private fun BillSummaryCard(summary: BillSummary) {
     val tokens = LocalUxjlTokens.current
     Surface(
         color = tokens.bgSurface,
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(12.dp),
         border = BorderStroke(0.75.dp, tokens.borderHairline),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -3505,3 +3633,40 @@ private fun BillSummaryCard(summary: BillSummary) {
     }
 }
 
+private fun formatCardTimestamp(timestamp: Long): String {
+    val nowCal = java.util.Calendar.getInstance()
+    val itemCal = java.util.Calendar.getInstance().apply { timeInMillis = timestamp }
+    val timeOnly = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(timestamp))
+    val sameYear = nowCal.get(java.util.Calendar.YEAR) == itemCal.get(java.util.Calendar.YEAR)
+    if (sameYear && nowCal.get(java.util.Calendar.DAY_OF_YEAR) == itemCal.get(java.util.Calendar.DAY_OF_YEAR)) {
+        return timeOnly
+    }
+    val yesterdayCal = (nowCal.clone() as java.util.Calendar).apply {
+        add(java.util.Calendar.DAY_OF_YEAR, -1)
+    }
+    if (yesterdayCal.get(java.util.Calendar.YEAR) == itemCal.get(java.util.Calendar.YEAR) &&
+        yesterdayCal.get(java.util.Calendar.DAY_OF_YEAR) == itemCal.get(java.util.Calendar.DAY_OF_YEAR)
+    ) {
+        return "昨天 $timeOnly"
+    }
+    val pattern = if (sameYear) "MM-dd HH:mm" else "yyyy-MM-dd HH:mm"
+    return SimpleDateFormat(pattern, Locale.getDefault()).format(Date(timestamp))
+}
+
+private fun resolveTimeGroupLabel(timestamp: Long): String {
+    val nowCal = java.util.Calendar.getInstance()
+    val itemCal = java.util.Calendar.getInstance().apply { timeInMillis = timestamp }
+    val sameYear = nowCal.get(java.util.Calendar.YEAR) == itemCal.get(java.util.Calendar.YEAR)
+    if (sameYear && nowCal.get(java.util.Calendar.DAY_OF_YEAR) == itemCal.get(java.util.Calendar.DAY_OF_YEAR)) {
+        return "今天"
+    }
+    val yesterdayCal = (nowCal.clone() as java.util.Calendar).apply {
+        add(java.util.Calendar.DAY_OF_YEAR, -1)
+    }
+    if (yesterdayCal.get(java.util.Calendar.YEAR) == itemCal.get(java.util.Calendar.YEAR) &&
+        yesterdayCal.get(java.util.Calendar.DAY_OF_YEAR) == itemCal.get(java.util.Calendar.DAY_OF_YEAR)
+    ) {
+        return "昨天"
+    }
+    return "更早"
+}

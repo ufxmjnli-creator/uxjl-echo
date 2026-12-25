@@ -13,8 +13,8 @@ android {
         applicationId = "top.uxjl.echo"
         minSdk = 26
         targetSdk = 35
-        versionCode = 261210
-        versionName = "26.12.9"
+        versionCode = 261213
+        versionName = "26.12.12"
 
         ndk {
             abiFilters += listOf("arm64-v8a")
