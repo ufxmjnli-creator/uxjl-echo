@@ -789,7 +789,10 @@ fun MainScreen(
                                                 blurRadius = 4.dp,
                                                 lensHeight = 8.dp,
                                                 lensAmount = 16.dp,
-                                                shadowRadius = 6.dp
+                                                shadowRadius = 8.dp,
+                                                shadowAlpha = 0.10f,
+                                                innerSheenAlpha = 0.10f,
+                                                interactionSource = sidebarBtnInteraction
                                             )
                                             .echoGelPress(sidebarBtnInteraction)
                                     ) {
@@ -849,7 +852,10 @@ fun MainScreen(
                                                 blurRadius = 4.dp,
                                                 lensHeight = 8.dp,
                                                 lensAmount = 16.dp,
-                                                shadowRadius = 6.dp
+                                                shadowRadius = 8.dp,
+                                                shadowAlpha = 0.10f,
+                                                innerSheenAlpha = 0.10f,
+                                                interactionSource = searchBtnInteraction
                                             )
                                             .echoGelPress(searchBtnInteraction)
                                     ) {
@@ -1065,20 +1071,85 @@ fun MainScreen(
     }
 
     if (showMutedSheet) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
-            onDismissRequest = { showMutedSheet = false },
-            sheetState = sheetState,
-            containerColor = tokens.bgSurfaceSolid,
-            contentColor = tokens.textPrimary,
-            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-        ) {
-            MutedAppsSheet(
-                mutedApps = state.mutedApps,
-                onUnmute = { app ->
-                    viewModel.unmuteApp(app.packageName)
+        val useGlassSheet = tokens.isLiquidGlass &&
+            android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
+            LocalLiquidGlassBackdrop.current != null
+        if (useGlassSheet) {
+            BackHandler(onBack = { showMutedSheet = false })
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.16f))
+                    .clickable(
+                        indication = null,
+                        interactionSource = remember { MutableInteractionSource() },
+                        onClick = { showMutedSheet = false }
+                    ),
+                contentAlignment = Alignment.BottomCenter
+            ) {
+                Surface(
+                    color = Color.Transparent,
+                    shape = RoundedCornerShape(28.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 520.dp)
+                        .navigationBarsPadding()
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                        .clickable(
+                            indication = null,
+                            interactionSource = remember { MutableInteractionSource() },
+                            onClick = {}
+                        )
+                        .echoLiquidGlass(
+                            cornerRadius = 28.dp,
+                            enabled = true,
+                            tintAlpha = 0.28f,
+                            blurRadius = 10.dp,
+                            lensHeight = 20.dp,
+                            lensAmount = 42.dp,
+                            chromaticAberration = true,
+                            shadowRadius = 24.dp,
+                            shadowAlpha = 0.16f,
+                            shadowOffsetY = 8.dp,
+                            innerSheenAlpha = 0.16f
+                        )
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .padding(top = 10.dp, bottom = 4.dp)
+                                .size(width = 36.dp, height = 4.dp)
+                                .clip(CircleShape)
+                                .background(tokens.textMuted.copy(alpha = 0.35f))
+                        )
+                        MutedAppsSheet(
+                            mutedApps = state.mutedApps,
+                            onUnmute = { app ->
+                                viewModel.unmuteApp(app.packageName)
+                            }
+                        )
+                    }
                 }
-            )
+            }
+        } else {
+            val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            ModalBottomSheet(
+                onDismissRequest = { showMutedSheet = false },
+                sheetState = sheetState,
+                containerColor = tokens.bgSurfaceSolid,
+                contentColor = tokens.textPrimary,
+                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+            ) {
+                MutedAppsSheet(
+                    mutedApps = state.mutedApps,
+                    onUnmute = { app ->
+                        viewModel.unmuteApp(app.packageName)
+                    }
+                )
+            }
         }
     }
 
@@ -1129,7 +1200,10 @@ private fun InlineDrilldownPane(
                         blurRadius = 4.dp,
                         lensHeight = 8.dp,
                         lensAmount = 16.dp,
-                        shadowRadius = 6.dp
+                        shadowRadius = 8.dp,
+                        shadowAlpha = 0.10f,
+                        innerSheenAlpha = 0.10f,
+                        interactionSource = backInteraction
                     )
                     .echoGelPress(backInteraction)
             ) {
@@ -2014,7 +2088,10 @@ private fun NotificationDetailSheet(
                         blurRadius = 6.dp,
                         lensHeight = 12.dp,
                         lensAmount = 24.dp,
-                        shadowRadius = 8.dp
+                        shadowRadius = 10.dp,
+                        shadowAlpha = 0.11f,
+                        innerSheenAlpha = 0.10f,
+                        interactionSource = copyInteraction
                     )
                     .echoGelPress(copyInteraction)
             ) {
@@ -3069,7 +3146,18 @@ private fun LargeScreenAppDirectoryPane(
         modifier = if (tokens.isLiquidGlass) {
             modifier
                 .padding(start = 12.dp, end = 2.dp, top = 8.dp, bottom = navBottom + 10.dp)
-                .echoLiquidGlass(cornerRadius = 24.dp, enabled = true, tintAlpha = 0.26f, blurRadius = 8.dp, lensHeight = 16.dp, lensAmount = 32.dp)
+                .echoLiquidGlass(
+                    cornerRadius = 26.dp,
+                    enabled = true,
+                    tintAlpha = 0.24f,
+                    blurRadius = 10.dp,
+                    lensHeight = 20.dp,
+                    lensAmount = 40.dp,
+                    shadowRadius = 22.dp,
+                    shadowAlpha = 0.14f,
+                    shadowOffsetY = 8.dp,
+                    innerSheenAlpha = 0.14f
+                )
                 .padding(horizontal = 10.dp, vertical = 10.dp)
         } else {
             modifier
@@ -3796,9 +3884,13 @@ private fun LargeScreenContentFeedPane(
                     cornerRadius = 24.dp,
                     enabled = true,
                     tintAlpha = 0.20f,
-                    blurRadius = 6.dp,
-                    lensHeight = 16.dp,
-                    lensAmount = 34.dp,
+                    blurRadius = 8.dp,
+                    lensHeight = 18.dp,
+                    lensAmount = 38.dp,
+                    shadowRadius = 18.dp,
+                    shadowAlpha = 0.13f,
+                    shadowOffsetY = 6.dp,
+                    innerSheenAlpha = 0.12f,
                     backdropOverride = headerBackdrop
                 )
         ) {

@@ -4,15 +4,29 @@ import android.os.Build
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
@@ -26,7 +40,9 @@ import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
+import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
+import kotlin.math.abs
 
 val LocalLiquidGlassBackdrop = compositionLocalOf<Backdrop?> { null }
 
@@ -62,8 +78,9 @@ fun Modifier.liquidGlassBackdropSource(
 
 /**
  * True optical Liquid Glass powered by Kyant0 Backdrop (`io.github.kyant0:backdrop:1.0.6`):
- * Fixed pipeline: vibrancy -> crisp light blur -> SDF edge lens refraction -> 45° specular highlight + soft outer shadow -> light surface tint.
- * Strictly gated to Echo 2024 on Android 13+ (API 33+) with zero fallback rendering code.
+ * - Fixed pipeline: vibrancy -> crisp light blur -> SDF edge lens refraction -> 45° specular highlight + outer shadow -> light surface tint
+ * - Pass [interactionSource] for Apple `.interactive()` behavior: touch-point surface illumination, elastic scale via InverseLayerScope, and transient chromatic aberration while pressed
+ * - Strictly gated to Echo 2024 on Android 13+ (API 33+) with zero fallback rendering code.
  */
 fun Modifier.echoLiquidGlass(
     cornerRadius: Dp,
@@ -74,6 +91,10 @@ fun Modifier.echoLiquidGlass(
     lensAmount: Dp = 32.dp,
     chromaticAberration: Boolean = false,
     shadowRadius: Dp = 12.dp,
+    shadowAlpha: Float = 0.08f,
+    shadowOffsetY: Dp = 4.dp,
+    innerSheenAlpha: Float = 0f,
+    interactionSource: InteractionSource? = null,
     backdropOverride: Backdrop? = null
 ): Modifier = composed {
     val tokens = LocalUxjlTokens.current
@@ -81,6 +102,17 @@ fun Modifier.echoLiquidGlass(
     if (!enabled || !tokens.isLiquidGlass || backdrop == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
         return@composed this
     }
+
+    val pressed = if (interactionSource != null) {
+        interactionSource.collectIsPressedAsState().value
+    } else {
+        false
+    }
+    val pressProgress by animateFloatAsState(
+        targetValue = if (pressed) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.6f, stiffness = 520f),
+        label = "echo_glass_press_glow"
+    )
 
     this.drawBackdrop(
         backdrop = backdrop,
@@ -90,24 +122,159 @@ fun Modifier.echoLiquidGlass(
             if (blurRadius > 0.dp) {
                 blur(blurRadius.toPx())
             }
+            val boost = 1f + 0.14f * pressProgress
             lens(
-                refractionHeight = lensHeight.toPx(),
-                refractionAmount = lensAmount.toPx(),
-                chromaticAberration = chromaticAberration
+                refractionHeight = lensHeight.toPx() * boost,
+                refractionAmount = lensAmount.toPx() * boost,
+                chromaticAberration = chromaticAberration || pressProgress > 0.05f
             )
         },
         highlight = { Highlight.Default },
         shadow = {
             Shadow(
                 radius = shadowRadius,
-                offset = DpOffset(0.dp, 4.dp),
-                color = Color.Black.copy(alpha = 0.08f)
+                offset = DpOffset(0.dp, shadowOffsetY),
+                color = Color.Black.copy(alpha = shadowAlpha)
             )
         },
+        innerShadow = if (innerSheenAlpha > 0f || pressProgress > 0.01f) {
+            {
+                InnerShadow(
+                    radius = 4.dp,
+                    alpha = (innerSheenAlpha + 0.16f * pressProgress).coerceIn(0f, 0.5f)
+                )
+            }
+        } else null,
+        layerBlock = if (interactionSource != null) {
+            {
+                val s = 1f - 0.03f * pressProgress
+                scaleX = s
+                scaleY = s
+            }
+        } else null,
         onDrawSurface = {
-            drawRect(Color.White.copy(alpha = tintAlpha.coerceIn(0.05f, 0.45f)))
+            val effectiveTint = (tintAlpha + 0.16f * pressProgress).coerceIn(0.05f, 0.50f)
+            drawRect(Color.White.copy(alpha = effectiveTint))
         }
     )
+}
+
+/**
+ * Apple iOS 26/27 Liquid Glass dynamic switch:
+ * - At rest: crisp luminous solid knob over clean capsule track
+ * - While pressed or transitioning: knob inflates and morphs into a transparent Liquid Glass lens
+ *   with live track refraction, chromatic aberration, and inner specular sheen
+ * - Outside Echo 2024 or below API 33: renders standard Material 3 Switch unchanged.
+ */
+@Composable
+fun EchoLiquidSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val tokens = LocalUxjlTokens.current
+    if (!tokens.isLiquidGlass || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = modifier,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = tokens.bgSurface,
+                checkedTrackColor = tokens.textPrimary,
+                uncheckedThumbColor = tokens.bgSurface,
+                uncheckedTrackColor = tokens.borderHairline,
+                uncheckedBorderColor = Color.Transparent
+            )
+        )
+        return
+    }
+
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val targetFraction = if (checked) 1f else 0f
+    val fraction by animateFloatAsState(
+        targetValue = targetFraction,
+        animationSpec = spring(dampingRatio = 0.68f, stiffness = 460f),
+        label = "echo_liquid_switch_pos"
+    )
+    val isInFlight = abs(fraction - targetFraction) > 0.04f
+    val glassMorph by animateFloatAsState(
+        targetValue = if (pressed || isInFlight) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = 520f),
+        label = "echo_liquid_switch_morph"
+    )
+
+    val trackBackdrop = rememberLayerBackdrop()
+    val offTrackColor = Color(0x280F172A)
+    val onTrackColor = tokens.textPrimary
+    val density = LocalDensity.current
+    val travelPx = with(density) { 20.dp.toPx() }
+    val padPx = with(density) { 3.dp.toPx() }
+
+    Box(
+        modifier = modifier
+            .size(width = 56.dp, height = 30.dp)
+            .toggleable(
+                value = checked,
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Switch,
+                onValueChange = onCheckedChange
+            ),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Box(
+            modifier = Modifier
+                .size(width = 56.dp, height = 30.dp)
+                .layerBackdrop(trackBackdrop)
+                .clip(CircleShape)
+                .drawBehind {
+                    drawRect(lerp(offTrackColor, onTrackColor, fraction))
+                }
+        )
+        Box(
+            modifier = Modifier
+                .graphicsLayer {
+                    translationX = padPx + travelPx * fraction
+                }
+                .drawBackdrop(
+                    backdrop = trackBackdrop,
+                    shape = { CircleShape },
+                    effects = {
+                        blur((2.dp.toPx() * (1f - glassMorph)).coerceAtLeast(0.1f))
+                        if (glassMorph > 0.02f) {
+                            lens(
+                                refractionHeight = 6.dp.toPx() * glassMorph,
+                                refractionAmount = 14.dp.toPx() * glassMorph,
+                                chromaticAberration = true
+                            )
+                        }
+                    },
+                    highlight = { Highlight.Default.copy(alpha = 0.35f + 0.65f * glassMorph) },
+                    shadow = {
+                        Shadow(
+                            radius = 5.dp,
+                            offset = DpOffset(0.dp, 2.dp),
+                            color = Color.Black.copy(alpha = 0.14f)
+                        )
+                    },
+                    innerShadow = {
+                        InnerShadow(
+                            radius = 4.dp * glassMorph,
+                            alpha = 0.55f * glassMorph
+                        )
+                    },
+                    layerBlock = {
+                        scaleX = 1f + 0.28f * glassMorph
+                        scaleY = 1f + 0.18f * glassMorph
+                    },
+                    onDrawSurface = {
+                        drawRect(Color.White.copy(alpha = 1f - 0.84f * glassMorph))
+                    }
+                )
+                .size(width = 30.dp, height = 24.dp)
+        )
+    }
 }
 
 /**

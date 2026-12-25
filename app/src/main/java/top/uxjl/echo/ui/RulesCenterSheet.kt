@@ -89,6 +89,8 @@ import top.uxjl.echo.ui.theme.LocalUxjlTokens
 import top.uxjl.echo.ui.theme.verticalFadingEdge
 import top.uxjl.echo.ui.theme.echoGelPress
 import top.uxjl.echo.ui.theme.LocalLiquidGlassBackdrop
+import com.kyant.backdrop.Backdrop
+import top.uxjl.echo.ui.theme.EchoLiquidSwitch
 import top.uxjl.echo.ui.theme.echoLiquidGlass
 import top.uxjl.echo.ui.theme.liquidGlassBackdropSource
 import top.uxjl.echo.ui.theme.rememberCombinedGlassBackdrop
@@ -167,6 +169,7 @@ fun RulesCenterSheet(
     var activeAboutDoc by remember { mutableStateOf<AboutDoc?>(null) }
     var showAddForm by remember { mutableStateOf(false) }
     var showImportBox by remember { mutableStateOf(false) }
+    var whatsNewPayload by remember { mutableStateOf<Pair<String, Int>?>(null) }
 
     val navigateBack: () -> Unit = {
         when {
@@ -586,13 +589,12 @@ fun RulesCenterSheet(
                             }
                         }
 
-                        var showWhatsNewDialog by remember { mutableStateOf(false) }
                         val copyrightYear = remember {
                             maxOf(2026, java.util.Calendar.getInstance().get(java.util.Calendar.YEAR))
                         }
 
                         SettingsGroupCard {
-                            AboutLinkRow("更新内容") { showWhatsNewDialog = true }
+                            AboutLinkRow("更新内容") { whatsNewPayload = versionName to heroIcon.previewRes }
                             HorizontalDivider(
                                 modifier = Modifier.padding(horizontal = 16.dp),
                                 thickness = 0.5.dp,
@@ -750,13 +752,7 @@ fun RulesCenterSheet(
                             )
                         }
 
-                        if (showWhatsNewDialog) {
-                            WhatsNewDialog(
-                                versionName = versionName,
-                                iconRes = heroIcon.previewRes,
-                                onDismiss = { showWhatsNewDialog = false }
-                            )
-                        }
+
                     }
 
                     SettingsSection.NOISE_RULES -> {
@@ -931,16 +927,9 @@ fun RulesCenterSheet(
                                             )
                                         }
                                     }
-                                    Switch(
+                                    EchoLiquidSwitch(
                                         checked = rule.enabled,
-                                        onCheckedChange = { onToggleRule(rule) },
-                                        colors = SwitchDefaults.colors(
-                                            checkedThumbColor = tokens.bgSurface,
-                                            checkedTrackColor = tokens.textPrimary,
-                                            uncheckedThumbColor = tokens.bgSurface,
-                                            uncheckedTrackColor = tokens.borderHairline,
-                                            uncheckedBorderColor = Color.Transparent
-                                        )
+                                        onCheckedChange = { onToggleRule(rule) }
                                     )
                                 }
                             }
@@ -1157,16 +1146,9 @@ fun RulesCenterSheet(
                                         Text("局域网跨屏同步", color = tokens.textPrimary, fontSize = 14.sp, fontFamily = EchoUiZhFontFamily, fontWeight = FontWeight.SemiBold)
                                         Text("同一 Wi-Fi 下用浏览器查看通知与剪贴板", color = tokens.textMuted, fontSize = 11.5.sp, lineHeight = 16.sp)
                                     }
-                                    Switch(
+                                    EchoLiquidSwitch(
                                         checked = state.lanMirror.running,
-                                        onCheckedChange = { onToggleLanMirror() },
-                                        colors = SwitchDefaults.colors(
-                                            checkedThumbColor = tokens.bgSurface,
-                                            checkedTrackColor = tokens.textPrimary,
-                                            uncheckedThumbColor = tokens.bgSurface,
-                                            uncheckedTrackColor = tokens.borderHairline,
-                                            uncheckedBorderColor = Color.Transparent
-                                        )
+                                        onCheckedChange = { onToggleLanMirror() }
                                     )
                                 }
                                 AnimatedVisibility(visible = state.lanMirror.running) {
@@ -1232,16 +1214,9 @@ fun RulesCenterSheet(
                                         Text("Webhook 转发", color = tokens.textPrimary, fontSize = 14.sp, fontFamily = EchoUiZhFontFamily, fontWeight = FontWeight.SemiBold)
                                         Text("将通知推送到指定 HTTPS 地址", color = tokens.textMuted, fontSize = 11.5.sp, lineHeight = 16.sp)
                                     }
-                                    Switch(
+                                    EchoLiquidSwitch(
                                         checked = f.enableWebhook,
-                                        onCheckedChange = { v -> onUpdateFlags { it.copy(enableWebhook = v) } },
-                                        colors = SwitchDefaults.colors(
-                                            checkedThumbColor = tokens.bgSurface,
-                                            checkedTrackColor = tokens.textPrimary,
-                                            uncheckedThumbColor = tokens.bgSurface,
-                                            uncheckedTrackColor = tokens.borderHairline,
-                                            uncheckedBorderColor = Color.Transparent
-                                        )
+                                        onCheckedChange = { v -> onUpdateFlags { it.copy(enableWebhook = v) } }
                                     )
                                 }
                                 AnimatedVisibility(visible = f.enableWebhook) {
@@ -1288,20 +1263,13 @@ fun RulesCenterSheet(
                                                 fontFamily = EchoUiZhFontFamily,
                                                 fontWeight = FontWeight.Medium
                                             )
-                                            Switch(
-                                                checked = draftWebhookOnlyOtp,
-                                                onCheckedChange = { v ->
+                                            EchoLiquidSwitch(
+                                        checked = draftWebhookOnlyOtp,
+                                        onCheckedChange = { v ->
                                                     draftWebhookOnlyOtp = v
                                                     onUpdateFlags { it.copy(webhookUrl = draftWebhookUrl.trim(), webhookOnlyOtp = v) }
-                                                },
-                                                colors = SwitchDefaults.colors(
-                                                    checkedThumbColor = tokens.bgSurface,
-                                                    checkedTrackColor = tokens.textPrimary,
-                                                    uncheckedThumbColor = tokens.bgSurface,
-                                                    uncheckedTrackColor = tokens.borderHairline,
-                                                    uncheckedBorderColor = Color.Transparent
-                                                )
-                                            )
+                                                }
+                                    )
                                         }
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             SmallActionPill("保存设置", tokens.textPrimary, tokens.bgSurface) {
@@ -1613,9 +1581,13 @@ fun RulesCenterSheet(
                     cornerRadius = 22.dp,
                     enabled = true,
                     tintAlpha = 0.22f,
-                    blurRadius = 6.dp,
-                    lensHeight = 14.dp,
-                    lensAmount = 30.dp,
+                    blurRadius = 8.dp,
+                    lensHeight = 16.dp,
+                    lensAmount = 36.dp,
+                    shadowRadius = 16.dp,
+                    shadowAlpha = 0.12f,
+                    shadowOffsetY = 6.dp,
+                    innerSheenAlpha = 0.12f,
                     backdropOverride = settingsHeaderBackdrop
                 )
                 .padding(horizontal = 10.dp, vertical = 8.dp),
@@ -1651,6 +1623,14 @@ fun RulesCenterSheet(
                 overflow = TextOverflow.Ellipsis
             )
         }
+    }
+    whatsNewPayload?.let { (ver, icon) ->
+        WhatsNewDialog(
+            versionName = ver,
+            iconRes = icon,
+            backdropOverride = settingsHeaderBackdrop,
+            onDismiss = { whatsNewPayload = null }
+        )
     }
     }
 }
@@ -1969,17 +1949,10 @@ private fun GroupedToggleRow(
                 )
             }
         }
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = tokens.bgSurface,
-                checkedTrackColor = tokens.textPrimary,
-                uncheckedThumbColor = tokens.bgSurface,
-                uncheckedTrackColor = tokens.borderHairline,
-                uncheckedBorderColor = Color.Transparent
-            )
-        )
+        EchoLiquidSwitch(
+                                        checked = checked,
+                                        onCheckedChange = onCheckedChange
+                                    )
     }
 }
 
@@ -2013,17 +1986,10 @@ private fun FeatureToggleRow(
                 )
                 Text(subtitle, color = tokens.textMuted, fontSize = 11.5.sp, lineHeight = 16.sp)
             }
-            Switch(
-                checked = checked,
-                onCheckedChange = onCheckedChange,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = tokens.bgSurface,
-                    checkedTrackColor = tokens.textPrimary,
-                    uncheckedThumbColor = tokens.bgSurface,
-                    uncheckedTrackColor = tokens.borderHairline,
-                    uncheckedBorderColor = Color.Transparent
-                )
-            )
+            EchoLiquidSwitch(
+                                        checked = checked,
+                                        onCheckedChange = onCheckedChange
+                                    )
         }
     }
 }
@@ -2368,6 +2334,7 @@ private fun DataActionRow(
 internal fun WhatsNewDialog(
     versionName: String,
     @DrawableRes iconRes: Int,
+    backdropOverride: Backdrop? = null,
     onDismiss: () -> Unit
 ) {
     val tokens = LocalUxjlTokens.current
@@ -2398,18 +2365,12 @@ internal fun WhatsNewDialog(
             "优化了信息归纳" to "修复取件码误判为验证码、动态密码漏提、银行卡消费被「可用额度」误杀及会话页混入服务短信的问题。"
         )
     }
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Surface(
-            color = tokens.bgSurface,
-            shape = RoundedCornerShape(tokens.containerCorner),
-            border = BorderStroke(0.75.dp, tokens.borderHairline),
-            modifier = Modifier
-                .fillMaxWidth(0.92f)
-                .widthIn(max = 420.dp)
-        ) {
+    val modalBackdrop = backdropOverride ?: LocalLiquidGlassBackdrop.current
+    val useGlassModal = tokens.isLiquidGlass &&
+        android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
+        modalBackdrop != null
+
+    val cardContent: @Composable () -> Unit = {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -2489,6 +2450,65 @@ internal fun WhatsNewDialog(
                             .padding(vertical = 12.dp)
                     )
                 }
+            }
+    }
+
+    if (useGlassModal) {
+        BackHandler(onBack = onDismiss)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.16f))
+                .clickable(
+                    indication = null,
+                    interactionSource = remember { MutableInteractionSource() },
+                    onClick = onDismiss
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Surface(
+                color = Color.Transparent,
+                shape = RoundedCornerShape(28.dp),
+                modifier = Modifier
+                    .fillMaxWidth(0.90f)
+                    .widthIn(max = 420.dp)
+                    .clickable(
+                        indication = null,
+                        interactionSource = remember { MutableInteractionSource() },
+                        onClick = {}
+                    )
+                    .echoLiquidGlass(
+                        cornerRadius = 28.dp,
+                        enabled = true,
+                        tintAlpha = 0.30f,
+                        blurRadius = 10.dp,
+                        lensHeight = 20.dp,
+                        lensAmount = 42.dp,
+                        chromaticAberration = true,
+                        shadowRadius = 26.dp,
+                        shadowAlpha = 0.18f,
+                        shadowOffsetY = 10.dp,
+                        innerSheenAlpha = 0.16f,
+                        backdropOverride = modalBackdrop
+                    )
+            ) {
+                cardContent()
+            }
+        }
+    } else {
+        Dialog(
+            onDismissRequest = onDismiss,
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Surface(
+                color = tokens.bgSurface,
+                shape = RoundedCornerShape(tokens.containerCorner),
+                border = BorderStroke(0.75.dp, tokens.borderHairline),
+                modifier = Modifier
+                    .fillMaxWidth(0.92f)
+                    .widthIn(max = 420.dp)
+            ) {
+                cardContent()
             }
         }
     }
