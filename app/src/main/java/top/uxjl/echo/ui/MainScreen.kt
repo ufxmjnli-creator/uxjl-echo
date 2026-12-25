@@ -148,6 +148,7 @@ import top.uxjl.echo.ui.theme.LocalLiquidGlassBackdrop
 import top.uxjl.echo.ui.theme.echoGelPress
 import top.uxjl.echo.ui.theme.echoLiquidGlass
 import top.uxjl.echo.ui.theme.liquidGlassBackdropSource
+import top.uxjl.echo.ui.theme.rememberCombinedGlassBackdrop
 import top.uxjl.echo.ui.theme.rememberLiquidGlassBackdropState
 import top.uxjl.echo.ui.theme.arcGlassBorder
 import top.uxjl.echo.ui.theme.verticalFadingEdge
@@ -537,7 +538,7 @@ fun MainScreen(
                                 val dThreadCount = state.threads.firstOrNull { it.key == dThreadKey }?.count ?: 0
                                 Surface(
                                     color = tokens.bgSurface,
-                                    shape = RoundedCornerShape(22.dp),
+                                    shape = RoundedCornerShape(tokens.containerCorner),
                                     border = arcGlassBorder(tokens),
                                                                         modifier = Modifier.fillMaxSize()
                                 ) {
@@ -773,16 +774,33 @@ fun MainScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    IconButton(
+                                    val sidebarBtnInteraction = remember { MutableInteractionSource() }
+                                    Surface(
                                         onClick = { openCompactDrawer() },
-                                        modifier = Modifier.size(38.dp)
+                                        interactionSource = sidebarBtnInteraction,
+                                        color = Color.Transparent,
+                                        shape = CircleShape,
+                                        modifier = Modifier
+                                            .size(38.dp)
+                                            .echoLiquidGlass(
+                                                cornerRadius = 19.dp,
+                                                enabled = tokens.isLiquidGlass,
+                                                tintAlpha = 0.24f,
+                                                blurRadius = 4.dp,
+                                                lensHeight = 8.dp,
+                                                lensAmount = 16.dp,
+                                                shadowRadius = 6.dp
+                                            )
+                                            .echoGelPress(sidebarBtnInteraction)
                                     ) {
-                                        Icon(
-                                            imageVector = EchoIcons.Sidebar,
-                                            contentDescription = "打开侧边栏",
-                                            tint = tokens.iconDefault,
-                                            modifier = Modifier.size(21.dp)
-                                        )
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = EchoIcons.Sidebar,
+                                                contentDescription = "打开侧边栏",
+                                                tint = tokens.iconDefault,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
                                     }
                                     Text(
                                         text = "Echo",
@@ -809,7 +827,8 @@ fun MainScreen(
                                             )
                                         }
                                     }
-                                    IconButton(
+                                    val searchBtnInteraction = remember { MutableInteractionSource() }
+                                    Surface(
                                         onClick = {
                                             if (compactSearchOpen || state.query.isNotEmpty()) {
                                                 viewModel.updateQuery("")
@@ -818,22 +837,38 @@ fun MainScreen(
                                                 compactSearchOpen = true
                                             }
                                         },
-                                        modifier = Modifier.size(36.dp)
+                                        interactionSource = searchBtnInteraction,
+                                        color = Color.Transparent,
+                                        shape = CircleShape,
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .echoLiquidGlass(
+                                                cornerRadius = 18.dp,
+                                                enabled = tokens.isLiquidGlass,
+                                                tintAlpha = 0.24f,
+                                                blurRadius = 4.dp,
+                                                lensHeight = 8.dp,
+                                                lensAmount = 16.dp,
+                                                shadowRadius = 6.dp
+                                            )
+                                            .echoGelPress(searchBtnInteraction)
                                     ) {
-                                        if (compactSearchOpen || state.query.isNotEmpty()) {
-                                            Icon(
-                                                imageVector = EchoIcons.Close,
-                                                contentDescription = "关闭搜索",
-                                                tint = tokens.accent,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        } else {
-                                            Icon(
-                                                painter = painterResource(id = top.uxjl.echo.R.drawable.ic_ph_search),
-                                                contentDescription = "搜索",
-                                                tint = tokens.iconDefault,
-                                                modifier = Modifier.size(20.dp)
-                                            )
+                                        Box(contentAlignment = Alignment.Center) {
+                                            if (compactSearchOpen || state.query.isNotEmpty()) {
+                                                Icon(
+                                                    imageVector = EchoIcons.Close,
+                                                    contentDescription = "关闭搜索",
+                                                    tint = tokens.accent,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            } else {
+                                                Icon(
+                                                    painter = painterResource(id = top.uxjl.echo.R.drawable.ic_ph_search),
+                                                    contentDescription = "搜索",
+                                                    tint = tokens.iconDefault,
+                                                    modifier = Modifier.size(19.dp)
+                                                )
+                                            }
                                         }
                                     }
 
@@ -841,12 +876,21 @@ fun MainScreen(
 
                                 AnimatedVisibility(visible = compactSearchOpen || state.query.isNotEmpty()) {
                                     Surface(
-                                        color = tokens.bgSurface,
-                                        shape = RoundedCornerShape(14.dp),
-                                        border = BorderStroke(0.5.dp, tokens.borderHairline),
+                                        color = if (tokens.isLiquidGlass) Color.Transparent else tokens.bgSurface,
+                                        shape = if (tokens.isLiquidGlass) CircleShape else RoundedCornerShape(14.dp),
+                                        border = if (tokens.isLiquidGlass) null else BorderStroke(0.5.dp, tokens.borderHairline),
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
+                                            .echoLiquidGlass(
+                                                cornerRadius = 22.dp,
+                                                enabled = tokens.isLiquidGlass,
+                                                tintAlpha = 0.24f,
+                                                blurRadius = 6.dp,
+                                                lensHeight = 12.dp,
+                                                lensAmount = 24.dp,
+                                                shadowRadius = 8.dp
+                                            )
                                     ) {
                                         Row(
                                             modifier = Modifier
@@ -930,22 +974,24 @@ fun MainScreen(
                                 )
 
                                 Surface(
-                                    color = tokens.bgSurface,
-                                    shadowElevation = if (!tokens.isDark) (6f * progress).dp else 0.dp,
+                                    color = if (tokens.isLiquidGlass) Color.Transparent else tokens.bgSurface,
+                                    shadowElevation = if (!tokens.isDark && !tokens.isLiquidGlass) (6f * progress).dp else 0.dp,
                                     modifier = Modifier
                                         .align(Alignment.CenterStart)
                                         .width(drawerWidth)
                                         .fillMaxHeight()
                                         .offset { IntOffset(((drawerProgress.value - 1f) * drawerWidthPx).roundToInt(), 0) }
-                                        .drawBehind {
-                                            val strokePx = 0.75.dp.toPx()
-                                            drawLine(
-                                                color = tokens.borderHairline,
-                                                start = Offset(size.width - strokePx / 2f, 0f),
-                                                end = Offset(size.width - strokePx / 2f, size.height),
-                                                strokeWidth = strokePx
-                                            )
-                                        }
+                                        .then(
+                                            if (tokens.isLiquidGlass) Modifier else Modifier.drawBehind {
+                                                val strokePx = 0.75.dp.toPx()
+                                                drawLine(
+                                                    color = tokens.borderHairline,
+                                                    start = Offset(size.width - strokePx / 2f, 0f),
+                                                    end = Offset(size.width - strokePx / 2f, size.height),
+                                                    strokeWidth = strokePx
+                                                )
+                                            }
+                                        )
                                 ) {
                                     LargeScreenAppDirectoryPane(
                                         state = state,
@@ -1057,6 +1103,7 @@ private fun InlineDrilldownPane(
     content: @Composable () -> Unit
 ) {
     val tokens = LocalUxjlTokens.current
+    val backInteraction = remember { MutableInteractionSource() }
     Column(
         modifier = modifier
             .padding(top = 10.dp)
@@ -1064,16 +1111,27 @@ private fun InlineDrilldownPane(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
+                .padding(horizontal = if (tokens.isLiquidGlass) 12.dp else 16.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(if (tokens.isLiquidGlass) 8.dp else 10.dp)
         ) {
             Surface(
                 onClick = onBack,
+                interactionSource = backInteraction,
                 color = if (tokens.isLiquidGlass) Color.Transparent else tokens.bgSurface,
                 shape = CircleShape,
                 border = if (tokens.isLiquidGlass) null else BorderStroke(0.75.dp, tokens.borderHairline),
-                modifier = Modifier.echoLiquidGlass(cornerRadius = 17.dp, enabled = tokens.isLiquidGlass)
+                modifier = Modifier
+                    .echoLiquidGlass(
+                        cornerRadius = 17.dp,
+                        enabled = tokens.isLiquidGlass,
+                        tintAlpha = 0.24f,
+                        blurRadius = 4.dp,
+                        lensHeight = 8.dp,
+                        lensAmount = 16.dp,
+                        shadowRadius = 6.dp
+                    )
+                    .echoGelPress(backInteraction)
             ) {
                 Box(
                     modifier = Modifier.size(34.dp),
@@ -1090,7 +1148,7 @@ private fun InlineDrilldownPane(
             Text(
                 text = title,
                 color = tokens.textPrimary,
-                fontSize = 18.sp,
+                fontSize = if (tokens.isLiquidGlass) 16.5.sp else 18.sp,
                 fontFamily = EchoUiZhFontFamily,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -1098,11 +1156,30 @@ private fun InlineDrilldownPane(
                 modifier = Modifier.weight(1f)
             )
             if (trailingActions != null) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    content = trailingActions
-                )
+                if (tokens.isLiquidGlass) {
+                    Row(
+                        modifier = Modifier
+                            .echoLiquidGlass(
+                                cornerRadius = 17.dp,
+                                enabled = true,
+                                tintAlpha = 0.24f,
+                                blurRadius = 5.dp,
+                                lensHeight = 9.dp,
+                                lensAmount = 18.dp,
+                                shadowRadius = 6.dp
+                            )
+                            .padding(horizontal = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(0.dp),
+                        content = trailingActions
+                    )
+                } else {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        content = trailingActions
+                    )
+                }
             }
         }
         Box(
@@ -1110,6 +1187,7 @@ private fun InlineDrilldownPane(
                 Modifier
                     .weight(1f)
                     .fillMaxWidth()
+                    .verticalFadingEdge(topFade = if (tokens.isLiquidGlass) 14.dp else 0.dp)
                     .verticalScroll(rememberScrollState())
             } else {
                 Modifier
@@ -1131,13 +1209,62 @@ private fun NotificationDetailTopActions(
     onDelete: () -> Unit
 ) {
     val tokens = LocalUxjlTokens.current
+    if (tokens.isLiquidGlass) {
+        if (!item.isClipboard) {
+            val muteInteraction = remember { MutableInteractionSource() }
+            IconButton(
+                onClick = onToggleMute,
+                interactionSource = muteInteraction,
+                modifier = Modifier
+                    .size(34.dp)
+                    .echoGelPress(muteInteraction)
+            ) {
+                Icon(
+                    imageVector = EchoIcons.BellOff,
+                    contentDescription = if (isMuted) "恢复记录" else "不再记录此应用",
+                    tint = if (isMuted) tokens.amber else tokens.textSecondary,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+        val starInteraction = remember { MutableInteractionSource() }
+        IconButton(
+            onClick = onToggleStar,
+            interactionSource = starInteraction,
+            modifier = Modifier
+                .size(34.dp)
+                .echoGelPress(starInteraction)
+        ) {
+            Icon(
+                imageVector = if (item.isStarred) EchoIcons.StarFilled else EchoIcons.StarOutline,
+                contentDescription = "标星",
+                tint = if (item.isStarred) tokens.amber else tokens.textSecondary,
+                modifier = Modifier.size(17.dp)
+            )
+        }
+        val delInteraction = remember { MutableInteractionSource() }
+        IconButton(
+            onClick = onDelete,
+            interactionSource = delInteraction,
+            modifier = Modifier
+                .size(34.dp)
+                .echoGelPress(delInteraction)
+        ) {
+            Icon(
+                imageVector = EchoIcons.Trash,
+                contentDescription = "删除",
+                tint = tokens.textSecondary,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+        return
+    }
     if (!item.isClipboard) {
         Surface(
             onClick = onToggleMute,
-            color = if (tokens.isLiquidGlass) Color.Transparent else tokens.bgSurface,
+            color = tokens.bgSurface,
             shape = CircleShape,
-            border = if (tokens.isLiquidGlass) null else BorderStroke(0.75.dp, tokens.borderHairline),
-            modifier = Modifier.echoLiquidGlass(cornerRadius = 17.dp, enabled = tokens.isLiquidGlass)
+            border = BorderStroke(0.75.dp, tokens.borderHairline)
         ) {
             Box(modifier = Modifier.size(34.dp), contentAlignment = Alignment.Center) {
                 Icon(
@@ -1151,10 +1278,9 @@ private fun NotificationDetailTopActions(
     }
     Surface(
         onClick = onToggleStar,
-        color = if (tokens.isLiquidGlass) Color.Transparent else tokens.bgSurface,
+        color = tokens.bgSurface,
         shape = CircleShape,
-        border = if (tokens.isLiquidGlass) null else BorderStroke(0.75.dp, tokens.borderHairline),
-        modifier = Modifier.echoLiquidGlass(cornerRadius = 17.dp, enabled = tokens.isLiquidGlass)
+        border = BorderStroke(0.75.dp, tokens.borderHairline)
     ) {
         Box(modifier = Modifier.size(34.dp), contentAlignment = Alignment.Center) {
             Icon(
@@ -1167,10 +1293,9 @@ private fun NotificationDetailTopActions(
     }
     Surface(
         onClick = onDelete,
-        color = if (tokens.isLiquidGlass) Color.Transparent else tokens.bgSurface,
+        color = tokens.bgSurface,
         shape = CircleShape,
-        border = if (tokens.isLiquidGlass) null else BorderStroke(0.75.dp, tokens.borderHairline),
-        modifier = Modifier.echoLiquidGlass(cornerRadius = 17.dp, enabled = tokens.isLiquidGlass)
+        border = BorderStroke(0.75.dp, tokens.borderHairline)
     ) {
         Box(modifier = Modifier.size(34.dp), contentAlignment = Alignment.Center) {
             Icon(
@@ -1809,6 +1934,7 @@ private fun NotificationDetailSheet(
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    val restoreInteraction = remember { MutableInteractionSource() }
                     Surface(
                         onClick = {
                             val ok = AlertDispatcher.restoreToShade(context, item)
@@ -1816,9 +1942,11 @@ private fun NotificationDetailSheet(
                                 if (ok) "已重新挂回系统通知栏" else "请先在系统设置中开启 Echo 通知权限"
                             )
                         },
+                        interactionSource = restoreInteraction,
                         color = tokens.bgSurface,
                         shape = CircleShape,
-                        border = BorderStroke(0.75.dp, tokens.borderHairline)
+                        border = BorderStroke(0.75.dp, tokens.borderHairline),
+                        modifier = Modifier.echoGelPress(restoreInteraction)
                     ) {
                         Text(
                             text = "挂回通知栏",
@@ -1829,11 +1957,14 @@ private fun NotificationDetailSheet(
                             modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp)
                         )
                     }
+                    val ruleInteraction = remember { MutableInteractionSource() }
                     Surface(
                         onClick = onCreateRuleFromItem,
+                        interactionSource = ruleInteraction,
                         color = tokens.bgSurface,
                         shape = CircleShape,
-                        border = BorderStroke(0.75.dp, tokens.borderHairline)
+                        border = BorderStroke(0.75.dp, tokens.borderHairline),
+                        modifier = Modifier.echoGelPress(ruleInteraction)
                     ) {
                         Text(
                             text = "按此条建规则",
@@ -1849,7 +1980,9 @@ private fun NotificationDetailSheet(
         }
 
         // Pinned bottom action bar
-        HorizontalDivider(thickness = 0.5.dp, color = tokens.borderHairline)
+        if (!tokens.isLiquidGlass) {
+            HorizontalDivider(thickness = 0.5.dp, color = tokens.borderHairline)
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1857,16 +1990,33 @@ private fun NotificationDetailSheet(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            val copyInteraction = remember { MutableInteractionSource() }
             Surface(
                 onClick = {
                     copyToClipboard(context, item.content)
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     copiedFull = true
                 },
-                color = if (copiedFull) tokens.greenSoft else tokens.bgSurface,
+                interactionSource = copyInteraction,
+                color = when {
+                    copiedFull -> tokens.greenSoft
+                    tokens.isLiquidGlass -> Color.Transparent
+                    else -> tokens.bgSurface
+                },
                 shape = CircleShape,
-                border = BorderStroke(0.75.dp, tokens.borderHairline),
-                modifier = Modifier.weight(1f)
+                border = if (tokens.isLiquidGlass && !copiedFull) null else BorderStroke(0.75.dp, tokens.borderHairline),
+                modifier = Modifier
+                    .weight(1f)
+                    .echoLiquidGlass(
+                        cornerRadius = 24.dp,
+                        enabled = tokens.isLiquidGlass && !copiedFull,
+                        tintAlpha = 0.24f,
+                        blurRadius = 6.dp,
+                        lensHeight = 12.dp,
+                        lensAmount = 24.dp,
+                        shadowRadius = 8.dp
+                    )
+                    .echoGelPress(copyInteraction)
             ) {
                 Row(
                     modifier = Modifier.padding(vertical = 12.dp),
@@ -1891,11 +2041,15 @@ private fun NotificationDetailSheet(
             }
 
             if (!item.isClipboard) {
+                val jumpInteraction = remember { MutableInteractionSource() }
                 Surface(
                     onClick = onDirectJump,
+                    interactionSource = jumpInteraction,
                     color = tokens.textPrimary,
                     shape = CircleShape,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .echoGelPress(jumpInteraction)
                 ) {
                     Row(
                         modifier = Modifier.padding(vertical = 12.dp),
@@ -2915,7 +3069,7 @@ private fun LargeScreenAppDirectoryPane(
         modifier = if (tokens.isLiquidGlass) {
             modifier
                 .padding(start = 12.dp, end = 2.dp, top = 8.dp, bottom = navBottom + 10.dp)
-                .echoLiquidGlass(cornerRadius = 24.dp, enabled = true, tintAlpha = 0.64f)
+                .echoLiquidGlass(cornerRadius = 24.dp, enabled = true, tintAlpha = 0.26f, blurRadius = 8.dp, lensHeight = 16.dp, lensAmount = 32.dp)
                 .padding(horizontal = 10.dp, vertical = 10.dp)
         } else {
             modifier
@@ -3395,6 +3549,7 @@ private fun LargeScreenContentFeedPane(
     }
     val isAppMuted = selectedAppPkg != null && state.mutedApps.any { it.packageName == selectedAppPkg }
     val feedBackdrop = rememberLiquidGlassBackdropState()
+    val headerBackdrop = rememberCombinedGlassBackdrop(LocalLiquidGlassBackdrop.current, feedBackdrop)
     val headerContent: @Composable () -> Unit = {
         Row(
             modifier = Modifier
@@ -3479,11 +3634,7 @@ private fun LargeScreenContentFeedPane(
             headerContent()
         }
 
-        if (state.view == NavView.BILLS && selectedAppKey == null) {
-            Box(modifier = Modifier.padding(top = if (tokens.isLiquidGlass) 66.dp else 0.dp)) {
-                BillSummaryCard(summary = state.billSummary)
-            }
-        }
+
 
         val isEmpty = if (state.view == NavView.THREADS && selectedAppKey == null) visibleThreads.isEmpty() else visibleItems.isEmpty()
         if (isEmpty) {
@@ -3521,7 +3672,7 @@ private fun LargeScreenContentFeedPane(
                 state.view == NavView.MEDIA -> Triple(
                     EchoCloudMood.CALM,
                     "还没有通知附图",
-                    "带图通知与截屏会自动收在这里"
+                    "带图通知和截屏会自动收在这里"
                 )
                 state.view == NavView.CLIPBOARD -> Triple(
                     EchoCloudMood.CALM,
@@ -3536,7 +3687,7 @@ private fun LargeScreenContentFeedPane(
                 else -> Triple(
                     EchoCloudMood.CALM,
                     "这里还空着",
-                    "有新通知进来时，Echo 会帮你收好"
+                    "新通知进来时，Echo 会自动收好"
                 )
             }
             Box(
@@ -3558,18 +3709,21 @@ private fun LargeScreenContentFeedPane(
             val groupedItems = remember(visibleItems) {
                 visibleItems.groupBy { resolveTimeGroupLabel(it.timestamp) }.entries.toList()
             }
-            val feedTopPad = if (tokens.isLiquidGlass) {
-                if (state.view == NavView.BILLS && selectedAppKey == null) 4.dp else 68.dp
-            } else {
-                2.dp
-            }
+            val feedTopPad = if (tokens.isLiquidGlass) 78.dp else 2.dp
             LazyColumn(
                 modifier = Modifier
                     .weight(1f)
-                    .verticalFadingEdge(topFade = if (tokens.isLiquidGlass) 26.dp else 0.dp),
+                    .verticalFadingEdge(topFade = if (tokens.isLiquidGlass) 28.dp else 0.dp),
                 verticalArrangement = Arrangement.spacedBy(0.dp),
                 contentPadding = PaddingValues(top = feedTopPad, bottom = navBottom + 24.dp)
             ) {
+                if (state.view == NavView.BILLS && selectedAppKey == null) {
+                    item(key = "bill_summary") {
+                        Box(modifier = Modifier.padding(bottom = 12.dp)) {
+                            BillSummaryCard(summary = state.billSummary)
+                        }
+                    }
+                }
                 if (state.view == NavView.THREADS && selectedAppKey == null) {
                     groupedThreads.forEachIndexed { groupIdx, (label, groupList) ->
                         item(key = "thread_hdr_$label") {
@@ -3641,8 +3795,11 @@ private fun LargeScreenContentFeedPane(
                 .echoLiquidGlass(
                     cornerRadius = 24.dp,
                     enabled = true,
-                    tintAlpha = 0.54f,
-                    backdropOverride = feedBackdrop
+                    tintAlpha = 0.20f,
+                    blurRadius = 6.dp,
+                    lensHeight = 16.dp,
+                    lensAmount = 34.dp,
+                    backdropOverride = headerBackdrop
                 )
         ) {
             headerContent()
@@ -3654,6 +3811,14 @@ private fun LargeScreenContentFeedPane(
 @Composable
 private fun BillSummaryCard(summary: BillSummary) {
     val tokens = LocalUxjlTokens.current
+    val todayExpenseText = "¥${BillExtractor.formatYuan(summary.todayExpenseCents)}"
+    val monthExpenseText = "¥${BillExtractor.formatYuan(summary.monthExpenseCents)}"
+    val maxLen = maxOf(todayExpenseText.length, monthExpenseText.length)
+    val amountFontSize = when {
+        maxLen >= 10 -> 16.5.sp
+        maxLen >= 8 -> 18.5.sp
+        else -> 21.sp
+    }
     Surface(
         color = tokens.bgSurface,
         shape = RoundedCornerShape(tokens.containerCorner),
@@ -3663,7 +3828,7 @@ private fun BillSummaryCard(summary: BillSummary) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 16.dp),
+                .padding(horizontal = 15.dp, vertical = 15.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(
@@ -3677,23 +3842,28 @@ private fun BillSummaryCard(summary: BillSummary) {
                     fontFamily = EchoUiZhFontFamily
                 )
                 Text(
-                    text = "¥${BillExtractor.formatYuan(summary.todayExpenseCents)}",
+                    text = todayExpenseText,
                     color = tokens.textPrimary,
-                    fontSize = 22.sp,
+                    fontSize = amountFontSize,
+                    letterSpacing = (-0.5).sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = EchoUiZhFontFamily,
-                    maxLines = 1
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = "收入 ¥${BillExtractor.formatYuan(summary.todayIncomeCents)}",
                     color = if (summary.todayIncomeCents > 0L) tokens.green else tokens.textMuted,
-                    fontSize = 12.sp,
-                    fontFamily = EchoUiZhFontFamily
+                    fontSize = 11.5.sp,
+                    fontFamily = EchoUiZhFontFamily,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             Box(
                 modifier = Modifier
-                    .padding(horizontal = 14.dp)
+                    .padding(horizontal = 10.dp)
                     .width(0.75.dp)
                     .height(48.dp)
                     .background(tokens.borderHairline)
@@ -3709,18 +3879,23 @@ private fun BillSummaryCard(summary: BillSummary) {
                     fontFamily = EchoUiZhFontFamily
                 )
                 Text(
-                    text = "¥${BillExtractor.formatYuan(summary.monthExpenseCents)}",
+                    text = monthExpenseText,
                     color = tokens.textPrimary,
-                    fontSize = 22.sp,
+                    fontSize = amountFontSize,
+                    letterSpacing = (-0.5).sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = EchoUiZhFontFamily,
-                    maxLines = 1
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = "收入 ¥${BillExtractor.formatYuan(summary.monthIncomeCents)}",
                     color = if (summary.monthIncomeCents > 0L) tokens.green else tokens.textMuted,
-                    fontSize = 12.sp,
-                    fontFamily = EchoUiZhFontFamily
+                    fontSize = 11.5.sp,
+                    fontFamily = EchoUiZhFontFamily,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }

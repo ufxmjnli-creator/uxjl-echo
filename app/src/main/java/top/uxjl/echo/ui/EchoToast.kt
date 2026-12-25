@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import top.uxjl.echo.ui.theme.EchoUiZhFontFamily
 import top.uxjl.echo.ui.theme.LocalUxjlTokens
+import top.uxjl.echo.ui.theme.echoLiquidGlass
 
 enum class EchoToastKind { INFO, SUCCESS, WARNING }
 
@@ -103,14 +104,29 @@ fun EchoToastHost(
                 EchoToastKind.WARNING -> if (tokens.isDark) tokens.amber else Color(0xFFFBBF24)
                 EchoToastKind.INFO -> if (tokens.isDark) tokens.accent else Color(0xFF93C5FD)
             }
-            val pillBg = if (tokens.isDark) Color(0xF5252C3C) else tokens.textPrimary
-            val pillText = if (tokens.isDark) tokens.textPrimary else tokens.bgSurface
+            val pillBg = when {
+                tokens.isLiquidGlass -> Color.Transparent
+                tokens.isDark -> Color(0xF5252C3C)
+                else -> tokens.textPrimary
+            }
+            val pillText = if (tokens.isDark || tokens.isLiquidGlass) tokens.textPrimary else tokens.bgSurface
+            val pillShape = if (tokens.isLiquidGlass) CircleShape else RoundedCornerShape(14.dp)
             Surface(
                 color = pillBg,
-                shape = RoundedCornerShape(14.dp),
+                shape = pillShape,
                 border = if (tokens.isDark) BorderStroke(0.75.dp, tokens.borderHairline) else null,
                 shadowElevation = 0.dp,
-                modifier = Modifier.widthIn(max = 320.dp)
+                modifier = Modifier
+                    .widthIn(max = 320.dp)
+                    .echoLiquidGlass(
+                        cornerRadius = 24.dp,
+                        enabled = tokens.isLiquidGlass,
+                        tintAlpha = 0.28f,
+                        blurRadius = 8.dp,
+                        lensHeight = 12.dp,
+                        lensAmount = 24.dp,
+                        shadowRadius = 10.dp
+                    )
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),

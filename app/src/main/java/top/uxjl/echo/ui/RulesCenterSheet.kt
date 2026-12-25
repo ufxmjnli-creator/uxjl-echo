@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -87,7 +88,11 @@ import top.uxjl.echo.ui.theme.EchoUiZhFontFamily
 import top.uxjl.echo.ui.theme.LocalUxjlTokens
 import top.uxjl.echo.ui.theme.verticalFadingEdge
 import top.uxjl.echo.ui.theme.echoGelPress
+import top.uxjl.echo.ui.theme.LocalLiquidGlassBackdrop
 import top.uxjl.echo.ui.theme.echoLiquidGlass
+import top.uxjl.echo.ui.theme.liquidGlassBackdropSource
+import top.uxjl.echo.ui.theme.rememberCombinedGlassBackdrop
+import top.uxjl.echo.ui.theme.rememberLiquidGlassBackdropState
 import top.uxjl.echo.util.EchoAppIcon
 import top.uxjl.echo.util.EchoIconCategory
 import top.uxjl.echo.util.LocalStressTestGenerator
@@ -233,52 +238,62 @@ fun RulesCenterSheet(
 
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
-    Column(
+    val settingsBackdrop = rememberLiquidGlassBackdropState()
+    val settingsHeaderBackdrop = rememberCombinedGlassBackdrop(LocalLiquidGlassBackdrop.current, settingsBackdrop)
+    val backInteraction = remember { MutableInteractionSource() }
+
+    Box(
         modifier = if (embedded) {
             Modifier
                 .fillMaxSize()
-                .padding(start = 4.dp, end = 16.dp, top = 12.dp)
+                .padding(start = 4.dp, end = 16.dp, top = if (tokens.isLiquidGlass) 8.dp else 12.dp)
         } else {
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 18.dp, vertical = 6.dp)
-        },
+        }
+    ) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (embedded) Modifier.fillMaxHeight() else Modifier)
+            .liquidGlassBackdropSource(settingsBackdrop, enabled = tokens.isLiquidGlass),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Clean top header with explicit back button + title
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Surface(
-                onClick = navigateBack,
-                color = if (tokens.isLiquidGlass) Color.Transparent else tokens.bgSurface,
-                shape = CircleShape,
-                border = if (tokens.isLiquidGlass) null else BorderStroke(0.75.dp, tokens.borderHairline),
-                modifier = Modifier.echoLiquidGlass(cornerRadius = 17.dp, enabled = tokens.isLiquidGlass)
+        if (!tokens.isLiquidGlass) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Box(
-                    modifier = Modifier.size(34.dp),
-                    contentAlignment = Alignment.Center
+                Surface(
+                    onClick = navigateBack,
+                    color = tokens.bgSurface,
+                    shape = CircleShape,
+                    border = BorderStroke(0.75.dp, tokens.borderHairline)
                 ) {
-                    Icon(
-                        imageVector = EchoIcons.ArrowLeft,
-                        contentDescription = "返回",
-                        tint = tokens.textPrimary,
-                        modifier = Modifier.size(18.dp)
-                    )
+                    Box(
+                        modifier = Modifier.size(34.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = EchoIcons.ArrowLeft,
+                            contentDescription = "返回",
+                            tint = tokens.textPrimary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
+                Text(
+                    text = headerTitle,
+                    color = tokens.textPrimary,
+                    fontSize = 18.sp,
+                    fontFamily = EchoUiZhFontFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
-            Text(
-                text = headerTitle,
-                color = tokens.textPrimary,
-                fontSize = 18.sp,
-                fontFamily = EchoUiZhFontFamily,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
         }
 
         val contentModifier = if (embedded) {
@@ -309,9 +324,18 @@ fun RulesCenterSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalFadingEdge(topFade = if (sectionScroll.canScrollBackward) 20.dp else 0.dp)
+                    .verticalFadingEdge(
+                        topFade = when {
+                            tokens.isLiquidGlass -> 26.dp
+                            sectionScroll.canScrollBackward -> 20.dp
+                            else -> 0.dp
+                        }
+                    )
                     .verticalScroll(sectionScroll)
-                    .padding(top = 2.dp, bottom = navBarBottom + 24.dp),
+                    .padding(
+                        top = if (tokens.isLiquidGlass) 66.dp else 2.dp,
+                        bottom = navBarBottom + 24.dp
+                    ),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 if (route.aboutDoc != null) {
@@ -631,7 +655,7 @@ fun RulesCenterSheet(
                                                     }
                                                 },
                                                 color = if (stressRunning) tokens.bgSubtle else tokens.textPrimary,
-                                                shape = RoundedCornerShape(12.dp),
+                                                shape = RoundedCornerShape(tokens.containerCorner),
                                                 modifier = Modifier.weight(1f)
                                             ) {
                                                 Text(
@@ -650,7 +674,7 @@ fun RulesCenterSheet(
                                     lastStressReport?.let { rep ->
                                         Surface(
                                             color = tokens.bgSubtle,
-                                            shape = RoundedCornerShape(12.dp),
+                                            shape = RoundedCornerShape(tokens.containerCorner),
                                             border = BorderStroke(0.5.dp, tokens.borderHairline),
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
@@ -695,7 +719,7 @@ fun RulesCenterSheet(
                                                 }
                                             },
                                             color = tokens.bgSubtle,
-                                            shape = RoundedCornerShape(12.dp),
+                                            shape = RoundedCornerShape(tokens.containerCorner),
                                             border = BorderStroke(0.75.dp, tokens.borderHairline),
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
@@ -790,7 +814,7 @@ fun RulesCenterSheet(
                         if (showAddForm) {
                             Surface(
                                 color = tokens.bgSurface,
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(tokens.containerCorner),
                                 border = BorderStroke(0.75.dp, tokens.borderHairline)
                             ) {
                                 Column(
@@ -870,7 +894,7 @@ fun RulesCenterSheet(
                         state.rules.forEach { rule ->
                             Surface(
                                 color = tokens.bgSurface,
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(tokens.containerCorner),
                                 border = BorderStroke(0.75.dp, tokens.borderHairline)
                             ) {
                                 Row(
@@ -1115,7 +1139,7 @@ fun RulesCenterSheet(
                         val f = state.flags
                         Surface(
                             color = tokens.bgSurface,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(tokens.containerCorner),
                             border = BorderStroke(0.75.dp, tokens.borderHairline)
                         ) {
                             Column(
@@ -1148,7 +1172,7 @@ fun RulesCenterSheet(
                                 AnimatedVisibility(visible = state.lanMirror.running) {
                                     Surface(
                                         color = tokens.bgSubtle,
-                                        shape = RoundedCornerShape(12.dp),
+                                        shape = RoundedCornerShape(tokens.containerCorner),
                                         border = BorderStroke(0.5.dp, tokens.borderHairline)
                                     ) {
                                         Column(
@@ -1190,7 +1214,7 @@ fun RulesCenterSheet(
 
                         Surface(
                             color = tokens.bgSurface,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(tokens.containerCorner),
                             border = BorderStroke(0.75.dp, tokens.borderHairline)
                         ) {
                             Column(
@@ -1315,7 +1339,7 @@ fun RulesCenterSheet(
                         if (f.enableOnlineRuleSync) {
                             Surface(
                                 color = tokens.bgSurface,
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(tokens.containerCorner),
                                 border = BorderStroke(0.75.dp, tokens.borderHairline)
                             ) {
                                 Column(
@@ -1369,7 +1393,7 @@ fun RulesCenterSheet(
                                 }
                                 Surface(
                                     color = tokens.bgSubtle,
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = RoundedCornerShape(tokens.containerCorner),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Row(
@@ -1580,6 +1604,55 @@ fun RulesCenterSheet(
             }
         }
     }
+    if (tokens.isLiquidGlass) {
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .echoLiquidGlass(
+                    cornerRadius = 22.dp,
+                    enabled = true,
+                    tintAlpha = 0.22f,
+                    blurRadius = 6.dp,
+                    lensHeight = 14.dp,
+                    lensAmount = 30.dp,
+                    backdropOverride = settingsHeaderBackdrop
+                )
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Surface(
+                onClick = navigateBack,
+                interactionSource = backInteraction,
+                color = Color.White.copy(alpha = 0.72f),
+                shape = CircleShape,
+                modifier = Modifier.echoGelPress(backInteraction)
+            ) {
+                Box(
+                    modifier = Modifier.size(32.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = EchoIcons.ArrowLeft,
+                        contentDescription = "返回",
+                        tint = tokens.textPrimary,
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
+            }
+            Text(
+                text = headerTitle,
+                color = tokens.textPrimary,
+                fontSize = 17.sp,
+                fontFamily = EchoUiZhFontFamily,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+    }
 }
 
 @Composable
@@ -1709,7 +1782,7 @@ internal fun AboutDocumentView(doc: AboutDoc, framed: Boolean = true) {
     if (framed) {
         Surface(
             color = tokens.bgSurface,
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(tokens.containerCorner),
             border = BorderStroke(0.75.dp, tokens.borderHairline)
         ) {
             bodyContent()
@@ -1920,7 +1993,7 @@ private fun FeatureToggleRow(
     val tokens = LocalUxjlTokens.current
     Surface(
         color = tokens.bgSurface,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(tokens.containerCorner),
         border = BorderStroke(0.75.dp, tokens.borderHairline)
     ) {
         Row(
@@ -1958,11 +2031,14 @@ private fun FeatureToggleRow(
 @Composable
 private fun SmallActionPill(label: String, bg: Color, fg: Color, onClick: () -> Unit) {
     val tokens = LocalUxjlTokens.current
+    val interaction = remember { MutableInteractionSource() }
     Surface(
         onClick = onClick,
+        interactionSource = interaction,
         color = bg,
         shape = CircleShape,
-        border = BorderStroke(0.5.dp, tokens.borderHairline)
+        border = BorderStroke(0.5.dp, tokens.borderHairline),
+        modifier = Modifier.echoGelPress(interaction)
     ) {
         Text(
             text = label,
@@ -1984,7 +2060,7 @@ private fun CompactInput(
     val tokens = LocalUxjlTokens.current
     Surface(
         color = tokens.bgSubtle,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(tokens.containerCorner),
         border = BorderStroke(0.5.dp, tokens.borderHairline)
     ) {
         Box(
@@ -2083,7 +2159,7 @@ private fun AppIconStoryList(
             Surface(
                 onClick = { onSelect(icon) },
                 color = tokens.bgSurface,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(tokens.containerCorner),
                 border = BorderStroke(
                     width = if (isSelected) 1.75.dp else 0.75.dp,
                     color = if (isSelected) tokens.textPrimary else tokens.borderHairline
@@ -2190,7 +2266,7 @@ private fun AppIconGrid(
                     Surface(
                         onClick = { onSelect(icon) },
                         color = tokens.bgSurface,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(tokens.containerCorner),
                         border = BorderStroke(
                             width = if (isSelected) 1.75.dp else 0.75.dp,
                             color = if (isSelected) tokens.textPrimary else tokens.borderHairline
@@ -2328,7 +2404,7 @@ internal fun WhatsNewDialog(
     ) {
         Surface(
             color = tokens.bgSurface,
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(tokens.containerCorner),
             border = BorderStroke(0.75.dp, tokens.borderHairline),
             modifier = Modifier
                 .fillMaxWidth(0.92f)
@@ -2391,11 +2467,15 @@ internal fun WhatsNewDialog(
                     }
                 }
 
+                val dismissInteraction = remember { MutableInteractionSource() }
                 Surface(
                     onClick = onDismiss,
+                    interactionSource = dismissInteraction,
                     color = tokens.textPrimary,
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    shape = if (tokens.isLiquidGlass) CircleShape else RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .echoGelPress(dismissInteraction)
                 ) {
                     Text(
                         text = "继续",

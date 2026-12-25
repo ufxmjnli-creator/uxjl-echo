@@ -159,10 +159,10 @@ val DarkUxjlTokens = UxjlTokens(
 // Echo 2024: iOS 27-calibrated restrained Liquid Glass (API 33+ only)
 // Concentric 22dp containers + full-capsule nav pills + luminous ambient blooms for live AGSL refraction.
 val LiquidGlassUxjlTokens = UxjlTokens(
-    bgCanvas = Color(0xFFEDF1F8),
-    bgSurface = Color(0xF5FFFFFF),
+    bgCanvas = Color(0xFFE6ECF7),
+    bgSurface = Color(0xFAFFFFFF),
     bgSurfaceSolid = Color(0xFFFAFBFE),
-    bgSubtle = Color(0xB8FFFFFF),
+    bgSubtle = Color(0xC8FFFFFF),
     borderHairline = Color(0x160F172A),
     borderSpecularTop = Color(0xE6FFFFFF),
     borderSpecularBottom = Color(0x1A0F172A),
@@ -176,9 +176,9 @@ val LiquidGlassUxjlTokens = UxjlTokens(
     greenSoft = Color(0x141B7A4A),
     amber = Color(0xFF9A6524),
     amberSoft = Color(0x149A6524),
-    bloomTopLeft = Color(0xFFC8DCFF),
-    bloomTopRight = Color(0xFFDFD3FA),
-    bloomLower = Color(0xFFCDE9F6),
+    bloomTopLeft = Color(0xFF9BC4FF),
+    bloomTopRight = Color(0xFFC8B2FA),
+    bloomLower = Color(0xFFA2E1F2),
     isDark = false,
     isLiquidGlass = true,
     theme = EchoUiTheme.ECHO_2024,
@@ -201,23 +201,30 @@ fun Modifier.arcAmbientCanvas(tokens: UxjlTokens): Modifier = this.drawWithCache
     val isGlass = tokens.isLiquidGlass
     val topLeftBrush = if (isGlass) {
         Brush.radialGradient(
-            colorStops = easedRadialStops(tokens.bloomTopLeft, 0.52f),
-            center = Offset(size.width * 0.14f, size.height * 0.10f),
-            radius = maxOf(size.width, size.height) * 0.65f
+            colorStops = easedRadialStops(tokens.bloomTopLeft, 0.62f),
+            center = Offset(size.width * 0.12f, size.height * 0.08f),
+            radius = maxOf(size.width, size.height) * 0.62f
         )
     } else null
     val topRightBrush = if (isGlass) {
         Brush.radialGradient(
-            colorStops = easedRadialStops(tokens.bloomTopRight, 0.44f),
-            center = Offset(size.width * 0.88f, size.height * 0.18f),
-            radius = maxOf(size.width, size.height) * 0.58f
+            colorStops = easedRadialStops(tokens.bloomTopRight, 0.54f),
+            center = Offset(size.width * 0.86f, size.height * 0.16f),
+            radius = maxOf(size.width, size.height) * 0.56f
         )
     } else null
     val lowerBrush = if (isGlass) {
         Brush.radialGradient(
-            colorStops = easedRadialStops(tokens.bloomLower, 0.36f),
-            center = Offset(size.width * 0.38f, size.height * 0.88f),
-            radius = maxOf(size.width, size.height) * 0.62f
+            colorStops = easedRadialStops(tokens.bloomLower, 0.48f),
+            center = Offset(size.width * 0.28f, size.height * 0.86f),
+            radius = maxOf(size.width, size.height) * 0.58f
+        )
+    } else null
+    val warmAccentBrush = if (isGlass) {
+        Brush.radialGradient(
+            colorStops = easedRadialStops(Color(0xFFFFD6C4), 0.34f),
+            center = Offset(size.width * 0.82f, size.height * 0.78f),
+            radius = maxOf(size.width, size.height) * 0.50f
         )
     } else null
 
@@ -226,6 +233,7 @@ fun Modifier.arcAmbientCanvas(tokens: UxjlTokens): Modifier = this.drawWithCache
         if (topLeftBrush != null) drawRect(brush = topLeftBrush)
         if (topRightBrush != null) drawRect(brush = topRightBrush)
         if (lowerBrush != null) drawRect(brush = lowerBrush)
+        if (warmAccentBrush != null) drawRect(brush = warmAccentBrush)
     }
 }
 
