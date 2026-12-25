@@ -107,7 +107,7 @@ enum class EchoAppIcon(
         aliasName = "top.uxjl.echo.Icon2020",
         label = "Echo 2019",
         subtitle = "新拟态",
-        story = "那会儿 Dribbble 上全是新拟态，试着给小白云压了层浮雕阴影。",
+        story = "试着给小白云压了层软浮雕阴影。",
         previewRes = R.drawable.ic_icon_preview_y2020,
         category = EchoIconCategory.ANNUAL
     ),
@@ -116,7 +116,7 @@ enum class EchoAppIcon(
         aliasName = "top.uxjl.echo.Icon2021",
         label = "Echo 2020",
         subtitle = "毛玻璃",
-        story = "macOS Big Sur 刚出来，跟风画了枚半透明磨砂玻璃。",
+        story = "跟着 macOS Big Sur 的风格，画了枚半透明磨砂玻璃。",
         previewRes = R.drawable.ic_icon_preview_y2021,
         category = EchoIconCategory.ANNUAL
     ),
@@ -152,7 +152,7 @@ enum class EchoAppIcon(
         aliasName = "top.uxjl.echo.Icon2025",
         label = "Echo 2024",
         subtitle = "空间玻璃",
-        story = "Vision Pro 发售那年，把整朵云做成了通透的玻璃材质。",
+        story = "参考 Vision Pro 的空间界面，把整朵云做成了通透的玻璃材质。",
         previewRes = R.drawable.ic_icon_preview_y2025,
         category = EchoIconCategory.ANNUAL
     ),
@@ -170,7 +170,7 @@ enum class EchoAppIcon(
         aliasName = "top.uxjl.echo.Icon2027",
         label = "Echo 2026",
         subtitle = "压印",
-        story = "棉纸肌理加一点凹陷压痕，摸不着但看着有纸感。",
+        story = "棉纸底纹配一点凹陷压痕。",
         previewRes = R.drawable.ic_icon_preview_y2027,
         category = EchoIconCategory.ANNUAL
     );

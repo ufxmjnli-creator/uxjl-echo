@@ -9,7 +9,7 @@ import top.uxjl.echo.data.RuleAction
 
 object PresetRules {
 
-    const val PRESET_RULES_VERSION = 2
+    const val PRESET_RULES_VERSION = 3
     private const val PREFS_NAME = "echo_preset_rules_meta"
     private const val KEY_VERSION = "preset_rules_version"
 
@@ -18,7 +18,7 @@ object PresetRules {
             name = "屏蔽营销与促销",
             enabled = true,
             packageFilter = "*",
-            pattern = """回[A-Za-z0-9]{1,2}退订|退订回[复]?[A-Za-z0-9]{1,2}|拒收请?回[复]?[A-Za-z0-9]{0,2}|限时抢购|限时秒杀|限时折扣|满\d+减\d+|优惠券|代金券|红包雨|立即领取|点击领取|专属福利|会员专享|会员签到|年中大促|年终大促|双11|双12|618狂欢|砍一刀|好友助力|抽奖赢|免费领|签到领|借款额度|预估额度|分期免息|免息\d+天|最高可借|授信额度|贷款额度|备用金额度|提额|广告推广|戳链接|(?i)(flash sale|limited[- ]time offer|\d+%\s*off|promo code|special offer|deal of the day|claim your reward|don't miss out|期間限定|セール開催|クーポン配布|キャンペーン実施)""",
+            pattern = """回复?[A-Za-z0-9]{1,2}退订|退订回[复]?[A-Za-z0-9]{1,2}|拒收请?回[复]?[A-Za-z0-9]{0,2}|限时抢购|限时秒杀|限时折扣|限时福利|会员积分|满\d+减\d+|优惠券|代金券|红包雨|立即领取|点击领取|专属福利|会员专享|会员签到|年中大促|年终大促|双11|双12|618狂欢|砍一刀|好友助力|抽奖赢|免费领|签到领|借款额度|预估额度|分期免息|免息\d+天|最高可借|授信额度|贷款额度|备用金额度|提额|广告推广|戳链接|(?i)(flash sale|limited[- ]time offer|\d+%\s*off|promo code|special offer|deal of the day|claim your reward|don't miss out|期間限定|セール開催|クーポン配布|キャンペーン実施)""",
             isRegex = true,
             action = RuleAction.DISMISS_ARCHIVE,
             cooldownSec = 0,

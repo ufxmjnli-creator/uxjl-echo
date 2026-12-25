@@ -233,8 +233,8 @@ fun MainScreen(
         runCatching {
             val pi = context.packageManager.getPackageInfo(context.packageName, 0)
             val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) pi.longVersionCode else @Suppress("DEPRECATION") pi.versionCode.toLong()
-            code to (pi.versionName ?: "26.12.12")
-        }.getOrDefault(261213L to "26.12.12")
+            code to (pi.versionName ?: "26.12.13")
+        }.getOrDefault(261214L to "26.12.13")
     }
     LaunchedEffect(hasListenerPermission, browseWithoutPermission) {
         val prefs = context.getSharedPreferences("echo_release_notes", Context.MODE_PRIVATE)
@@ -1124,7 +1124,7 @@ private fun NotificationDetailTopActions(
             Box(modifier = Modifier.size(34.dp), contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = EchoIcons.BellOff,
-                    contentDescription = if (isMuted) "恢复记录" else "屏蔽此应用",
+                    contentDescription = if (isMuted) "恢复记录" else "不再记录此应用",
                     tint = if (isMuted) tokens.amber else tokens.textSecondary,
                     modifier = Modifier.size(16.dp)
                 )
@@ -3103,16 +3103,16 @@ private fun LargeScreenAppDirectoryPane(
         ) {
             Surface(
                 onClick = onOpenRulesSheet,
-                color = if (settingsActive) tokens.bgSurface else Color.Transparent,
+                color = if (settingsActive) tokens.bgSubtle else Color.Transparent,
                 shape = CircleShape,
-                border = if (settingsActive) arcGlassBorder(tokens) else null,
+                border = null,
                 modifier = Modifier.size(40.dp)
             ) {
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                     Icon(
                         painter = painterResource(id = top.uxjl.echo.R.drawable.ic_ph_settings),
-                        contentDescription = "设置与控制中心",
-                        tint = if (settingsActive) tokens.accent else tokens.iconDefault,
+                        contentDescription = "设置",
+                        tint = if (settingsActive) tokens.textPrimary else tokens.iconDefault,
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -3263,10 +3263,10 @@ private fun SidebarAppItemRow(
     val tokens = LocalUxjlTokens.current
     Surface(
         onClick = onClick,
-        color = if (selected) tokens.bgSurface else Color.Transparent,
-        shape = RoundedCornerShape(13.dp),
-        border = if (selected) arcGlassBorder(tokens) else null,
-                modifier = Modifier.fillMaxWidth()
+        color = if (selected) tokens.bgSubtle else Color.Transparent,
+        shape = RoundedCornerShape(10.dp),
+        border = null,
+        modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
@@ -3280,16 +3280,17 @@ private fun SidebarAppItemRow(
                 text = entry.appName,
                 color = if (selected) tokens.textPrimary else tokens.textSecondary,
                 fontSize = 14.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
             Text(
                 text = if (entry.count > 99) "99+" else entry.count.toString(),
-                color = if (selected) tokens.accent else tokens.textMuted,
+                color = if (selected) tokens.textPrimary else tokens.textMuted,
                 fontSize = 12.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
             )
         }
     }
@@ -3400,7 +3401,7 @@ private fun LargeScreenContentFeedPane(
                     border = BorderStroke(0.5.dp, tokens.borderHairline)
                 ) {
                     Text(
-                        text = if (isAppMuted) "已屏蔽" else "屏蔽此应用",
+                        text = if (isAppMuted) "已忽略" else "不再记录此应用",
                         color = if (isAppMuted) tokens.amber else tokens.textSecondary,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,

@@ -255,5 +255,17 @@ class RuleEngineTest {
         assertTrue(result.shouldCancelFromShade)
         assertFalse(result.shouldDropFromArchive)
         assertEquals("屏蔽营销与促销", result.matchedRuleName)
+
+        val luckin = RuleEngine.evaluate(
+            rules = PresetRules.defaults(),
+            packageName = "com.android.mms",
+            category = AppCategory.OTHER,
+            title = "🎉【瑞幸咖啡】",
+            content = "🔥限时福利来啦🎁会员积分即将到期，打开 瑞幸咖啡 核对详情，回复TD退订。",
+            otpCode = null,
+            nowMs = timeOfDayMs(20, 58)
+        )
+        assertTrue(luckin.shouldCancelFromShade)
+        assertEquals("屏蔽营销与促销", luckin.matchedRuleName)
     }
 }

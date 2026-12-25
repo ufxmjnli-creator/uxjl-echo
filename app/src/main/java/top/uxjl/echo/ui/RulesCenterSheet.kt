@@ -442,8 +442,8 @@ fun RulesCenterSheet(
                     SettingsSection.ABOUT -> {
                         val versionName = remember {
                             runCatching {
-                                context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "26.12.12"
-                            }.getOrDefault("26.12.12")
+                                context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "26.12.13"
+                            }.getOrDefault("26.12.13")
                         }
                         val heroIcon = remember(state.flags.selectedIconKey, state.flags.enableHolidayAutoIcon) {
                             EchoIconManager.resolveTargetIcon(state.flags)
@@ -680,16 +680,17 @@ fun RulesCenterSheet(
 
                     SettingsSection.NOISE_RULES -> {
                         val f = state.flags
-                        FeatureToggleRow(
-                            title = "自动清理广告通知",
-                            subtitle = "命中下方规则时从通知栏划掉，Echo 内仍可查看",
-                            checked = f.enableActiveRules,
-                            onCheckedChange = { v -> onUpdateFlags { it.copy(enableActiveRules = v) } }
-                        )
                         SettingsGroupCard {
                             GroupedToggleRow(
+                                title = "自动清理广告通知",
+                                subtitle = "从通知栏划掉命中的通知",
+                                checked = f.enableActiveRules,
+                                onCheckedChange = { v -> onUpdateFlags { it.copy(enableActiveRules = v) } }
+                            )
+                            SettingsGroupDivider(startIndent = 14.dp)
+                            GroupedToggleRow(
                                 title = "放行验证码与账单",
-                                subtitle = "验证码、取件码、账单和安全提醒不被误拦",
+                                subtitle = "同时保护取件码与安全提醒",
                                 checked = f.enableSafetyGuard,
                                 onCheckedChange = { v -> onUpdateFlags { it.copy(enableSafetyGuard = v) } }
                             )
@@ -1055,7 +1056,6 @@ fun RulesCenterSheet(
 
                     SettingsSection.SYNC_EXTENSIONS -> {
                         val f = state.flags
-                        SettingsPageIntro("在局域网内查看通知，或通过 HTTPS 转发与订阅规则。")
                         Surface(
                             color = tokens.bgSurface,
                             shape = RoundedCornerShape(12.dp),
@@ -1074,7 +1074,7 @@ fun RulesCenterSheet(
                                 ) {
                                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         Text("局域网跨屏同步", color = tokens.textPrimary, fontSize = 14.sp, fontFamily = EchoUiZhFontFamily, fontWeight = FontWeight.SemiBold)
-                                        Text("在同一 Wi-Fi 下通过浏览器查看通知与剪贴板。所有数据仅在局域网内传输。", color = tokens.textMuted, fontSize = 11.5.sp, lineHeight = 16.sp)
+                                        Text("同一 Wi-Fi 下用浏览器查看通知与剪贴板", color = tokens.textMuted, fontSize = 11.5.sp, lineHeight = 16.sp)
                                     }
                                     Switch(
                                         checked = state.lanMirror.running,
@@ -1149,7 +1149,7 @@ fun RulesCenterSheet(
                                 ) {
                                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         Text("Webhook 转发", color = tokens.textPrimary, fontSize = 14.sp, fontFamily = EchoUiZhFontFamily, fontWeight = FontWeight.SemiBold)
-                                        Text("通过 HTTPS 将通知转发到你指定的服务。", color = tokens.textMuted, fontSize = 11.5.sp, lineHeight = 16.sp)
+                                        Text("将通知推送到指定 HTTPS 地址", color = tokens.textMuted, fontSize = 11.5.sp, lineHeight = 16.sp)
                                     }
                                     Switch(
                                         checked = f.enableWebhook,
@@ -1249,8 +1249,8 @@ fun RulesCenterSheet(
                         }
 
                         FeatureToggleRow(
-                            title = "在线同步规则与分类",
-                            subtitle = "从指定的 HTTPS 地址拉取规则和分类表",
+                            title = "订阅在线规则",
+                            subtitle = "从 HTTPS 地址拉取规则和分类表",
                             checked = f.enableOnlineRuleSync,
                             onCheckedChange = { v -> onUpdateFlags { it.copy(enableOnlineRuleSync = v) } }
                         )
@@ -1995,11 +1995,11 @@ private fun formatRuleSubtitle(rule: FilterRuleEntity): String {
             rule.name.contains("国际应用促销") ->
                 "自动收起外语应用的促销、折扣与推广通知。"
             rule.name.contains("快递取件") || rule.name.contains("取件与账单") ->
-                "收到取件码、快递签收或收付款动账时自动标星。"
+                "取件码、快递签收、动账"
             rule.name.contains("社交群聊") ->
-                "90 秒内同一社交应用连续推送多条消息时减少重复提醒。"
+                "90 秒内合并重复推送"
             rule.name.contains("应用更新") ->
-                "自动收起版本升级、内存清理与系统优化提醒。"
+                "版本升级、内存清理"
             else -> "${formatRuleActionLabel(rule.action)} · ${formatRuleScope(rule.packageFilter)}"
         }
     }

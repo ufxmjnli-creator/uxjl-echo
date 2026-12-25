@@ -607,23 +607,29 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private val smsServiceNoiseRegex = Regex(
+        """包裹|单号|派送|快递|驿站|快递柜|兔喜|丰巢|菜鸟|退订|验证码|动态密码|订单号|会员|积分|限时福利|服务通知|官方|客服"""
+    )
+
     private fun isEligibleForThread(item: NotificationEntity): Boolean {
         if (item.isClipboard || item.wasFiltered) return false
-        if (item.category == AppCategory.SOCIAL.code) return true
         val pkgLower = item.packageName.lowercase()
         val isSmsApp = pkgLower.contains("mms") ||
             pkgLower.contains("messaging") ||
             pkgLower.contains(".sms") ||
             item.appName == "信息" ||
             item.appName == "短信"
-        if (!isSmsApp) return false
-        if (item.otpCode != null || !item.pickupCode.isNullOrBlank() || item.billAmountCents != null) {
-            return false
+        if (isSmsApp) {
+            if (item.otpCode != null || !item.pickupCode.isNullOrBlank() || item.billAmountCents != null) {
+                return false
+            }
+            val titleTrim = item.title.trim()
+            val contentTrim = item.content.trim()
+            val combined = "$titleTrim $contentTrim"
+            if (combined.contains("【") && combined.contains("】")) return false
+            if (smsServiceNoiseRegex.containsMatchIn(combined)) return false
+            return titleTrim.isNotEmpty()
         }
-        val contentTrim = item.content.trim()
-        val titleTrim = item.title.trim()
-        if (contentTrim.contains("【") && contentTrim.contains("】")) return false
-        if (titleTrim.contains("服务通知") || titleTrim.contains("官方") || titleTrim.contains("客服")) return false
-        return titleTrim.isNotEmpty()
+        return item.category == AppCategory.SOCIAL.code
     }
 }
