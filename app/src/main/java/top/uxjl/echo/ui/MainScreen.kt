@@ -3573,7 +3573,7 @@ private fun LargeScreenAppDirectoryPane(
                 }
 
                 item(key = "__others_expanded_group__") {
-                    AnimatedVisibility(
+                    androidx.compose.animation.AnimatedVisibility(
                         visible = othersExpanded,
                         enter = expandVertically(EchoMotion.spatialDefault()) + fadeIn(EchoMotion.effectsFast()),
                         exit = shrinkVertically(EchoMotion.spatialExit()) + fadeOut(EchoMotion.effectsFast())
