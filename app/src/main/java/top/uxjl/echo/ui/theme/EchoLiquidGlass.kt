@@ -278,7 +278,7 @@ fun Modifier.echoLiquidGlass(
         innerShadow = null,
         layerBlock = if (interactionSource != null) {
             {
-                val s = 1f - 0.03f * pressProgress
+                val s = 1f + 0.045f * pressProgress
                 scaleX = s
                 scaleY = s
             }
@@ -423,7 +423,7 @@ fun Modifier.echoGelPress(
     if (!enabled || !tokens.isLiquidGlass) return@composed this
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.96f else 1f,
+        targetValue = if (pressed) 0.975f else 1f,
         animationSpec = EchoMotion.spatialFast(),
         label = "echo_gel_press"
     )

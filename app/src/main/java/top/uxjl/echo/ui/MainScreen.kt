@@ -41,7 +41,11 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.DisposableEffect
+import kotlin.math.sign
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.animation.shrinkVertically
@@ -226,26 +230,31 @@ fun MainScreen(
     // while strictly excluding all slab phones portrait (<= 444dp) and landscape (height <= 450dp).
 
     var activeDetailItem by remember { mutableStateOf<NotificationEntity?>(null) }
+    var returnToDetailAfterThread by remember { mutableStateOf<NotificationEntity?>(null) }
     var activeThreadKey by remember { mutableStateOf<String?>(null) }
     var selectedAppPkg by remember { mutableStateOf<String?>(null) }
     var previewImagePath by remember { mutableStateOf<String?>(null) }
     var showMutedSheet by remember { mutableStateOf(false) }
-    var showRulesSheet by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
+    var compactSearchOpen by remember { mutableStateOf(false) }
+    val feedListState = rememberLazyListState()
+    var lastCategoryKey by remember { mutableStateOf("${state.view.name}::") }
+    LaunchedEffect(state.view, selectedAppPkg) {
+        val nextKey = "${state.view.name}::${selectedAppPkg.orEmpty()}"
+        if (nextKey != lastCategoryKey) {
+            lastCategoryKey = nextKey
+            feedListState.scrollToItem(0)
+        }
+    }
     val drawerProgress = remember { Animatable(0f) }
     val drawerScope = rememberCoroutineScope()
-    val drawerSpring = remember {
-        spring<Float>(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMediumLow
-        )
-    }
+    val drawerSpring = remember { EchoMotion.spatialDefault<Float>() }
     fun openCompactDrawer() {
         drawerScope.launch { drawerProgress.animateTo(1f, drawerSpring) }
     }
     fun closeCompactDrawer() {
         drawerScope.launch { drawerProgress.animateTo(0f, drawerSpring) }
     }
-    var showSettingsPane by remember { mutableStateOf(false) }
     var rulePrefill by remember { mutableStateOf<RulePrefill?>(null) }
     var browseWithoutPermission by remember { mutableStateOf(false) }
     val echoToast = remember { EchoToastState() }
@@ -298,14 +307,39 @@ fun MainScreen(
         state.allItems.firstOrNull { it.id == cur.id } ?: cur
     }
     val selectedThread = activeThreadKey?.let { key -> state.threads.firstOrNull { it.key == key } }
+    var lastRenderedDetail by remember { mutableStateOf<NotificationEntity?>(null) }
+    if (syncedDetail != null) lastRenderedDetail = syncedDetail
+    var lastRenderedThread by remember { mutableStateOf<NotificationThread?>(null) }
+    if (selectedThread != null) lastRenderedThread = selectedThread
 
-    BackHandler(enabled = previewImagePath != null || drawerProgress.value > 0.01f || activeDetailItem != null || activeThreadKey != null || showRulesSheet) {
+    val closeThreadBack: () -> Unit = {
+        activeThreadKey = null
+        val prev = returnToDetailAfterThread
+        if (prev != null) {
+            activeDetailItem = prev
+            returnToDetailAfterThread = null
+        }
+    }
+
+    BackHandler(
+        enabled = previewImagePath != null ||
+            drawerProgress.value > 0.01f ||
+            activeThreadKey != null ||
+            activeDetailItem != null ||
+            showSettings ||
+            compactSearchOpen ||
+            state.query.isNotEmpty()
+    ) {
         when {
             previewImagePath != null -> previewImagePath = null
             drawerProgress.value > 0.01f -> closeCompactDrawer()
+            activeThreadKey != null -> closeThreadBack()
             activeDetailItem != null -> activeDetailItem = null
-            activeThreadKey != null -> activeThreadKey = null
-            showRulesSheet -> showRulesSheet = false
+            showSettings -> showSettings = false
+            compactSearchOpen || state.query.isNotEmpty() -> {
+                viewModel.updateQuery("")
+                compactSearchOpen = false
+            }
         }
     }
 
@@ -361,12 +395,13 @@ fun MainScreen(
                         state = state,
                         selectedAppKey = selectedAppPkg,
                         hasListenerPermission = hasListenerPermission,
-                        settingsActive = showSettingsPane,
+                        settingsActive = showSettings,
                         compactRows = compactSidebarRows,
                         allowWholeScroll = allowWholeSidebarScroll,
                         onSelectAppKey = { appKey ->
-                            showSettingsPane = false
+                            showSettings = false
                             activeDetailItem = null
+                            returnToDetailAfterThread = null
                             activeThreadKey = null
                             selectedAppPkg = appKey
                             if (appKey != null && state.view == NavView.CLIPBOARD) {
@@ -375,7 +410,12 @@ fun MainScreen(
                         },
                         onGrantPermission = { openNotificationListenerSettings(context) },
                         viewModel = viewModel,
-                        onOpenRulesSheet = { activeDetailItem = null; activeThreadKey = null; showSettingsPane = !showSettingsPane },
+                        onOpenRulesSheet = {
+                            activeDetailItem = null
+                            returnToDetailAfterThread = null
+                            activeThreadKey = null
+                            showSettings = !showSettings
+                        },
                         modifier = leftMod
                     )
 
@@ -391,7 +431,7 @@ fun MainScreen(
                         Modifier.weight(1f).fillMaxHeight()
                     }
                     val largePaneKey = when {
-                        showSettingsPane -> "settings"
+                        showSettings -> "settings"
                         !isTabletLandscape3Pane && syncedDetail != null -> "detail:${syncedDetail.id}"
                         selectedThread != null -> "thread:${selectedThread.key}"
                         else -> "feed"
@@ -444,11 +484,11 @@ fun MainScreen(
                                 prefillRule = rulePrefill,
                                 onClearPrefill = { rulePrefill = null },
                                 embedded = true,
-                                onBack = { showSettingsPane = false }
+                                onBack = { showSettings = false }
                             )
                         }
-                    } else if (paneKey.startsWith("detail:") && syncedDetail != null) {
-                        val detail = syncedDetail
+                    } else if (paneKey.startsWith("detail:") && (syncedDetail ?: lastRenderedDetail) != null) {
+                        val detail = syncedDetail ?: lastRenderedDetail!!
                         val rightMod = Modifier.fillMaxSize()
                         val isMuted = state.mutedApps.any { it.packageName == detail.packageName }
                         val dThreadKey = "${detail.packageName}::${detail.title.trim()}"
@@ -484,6 +524,7 @@ fun MainScreen(
                                 isMuted = isMuted,
                                 threadCount = dThreadCount,
                                 onOpenThread = {
+                                    returnToDetailAfterThread = detail
                                     activeDetailItem = null
                                     activeThreadKey = dThreadKey
                                 },
@@ -494,7 +535,7 @@ fun MainScreen(
                                         pattern = detail.title.take(18)
                                     )
                                     activeDetailItem = null
-                                    showSettingsPane = true
+                                    showSettings = true
                                 },
                                 onDismiss = { activeDetailItem = null },
                                 onDirectJump = { handleJump(detail) },
@@ -523,16 +564,17 @@ fun MainScreen(
                                 }
                             )
                         }
-                    } else if (paneKey.startsWith("thread:") && selectedThread != null) {
+                    } else if (paneKey.startsWith("thread:") && (selectedThread ?: lastRenderedThread) != null) {
+                        val thread = selectedThread ?: lastRenderedThread!!
                         val rightMod = Modifier.fillMaxSize()
                         InlineDrilldownPane(
                             title = "会话",
-                            onBack = { activeThreadKey = null },
+                            onBack = closeThreadBack,
                             modifier = rightMod
                         ) {
                             ThreadConversationSheet(
-                                thread = selectedThread,
-                                onDirectJump = { handleJump(selectedThread.latestItem) },
+                                thread = thread,
+                                onDirectJump = { handleJump(thread.latestItem) },
                                 onOpenImage = { path -> previewImagePath = path }
                             )
                         }
@@ -548,6 +590,7 @@ fun MainScreen(
                             hasListenerPermission = hasListenerPermission,
                             onGrantPermission = { openNotificationListenerSettings(context) },
                             viewModel = viewModel,
+                            listState = feedListState,
                             onOpenDetail = { activeDetailItem = it },
                             onOpenThread = { activeThreadKey = it.key },
                             onDirectJump = handleJump,
@@ -602,7 +645,7 @@ fun MainScreen(
                                                     packageFilter = paneDetail.packageName,
                                                     pattern = paneDetail.title.take(18)
                                                 )
-                                                showSettingsPane = true
+                                                showSettings = true
                                             },
                                             onDismiss = {},
                                             onDirectJump = { handleJump(paneDetail) },
@@ -642,7 +685,7 @@ fun MainScreen(
             }
             else -> {
                 val compactRouteKey = when {
-                    showRulesSheet -> "rules"
+                    showSettings -> "rules"
                     syncedDetail != null -> "detail:${syncedDetail.id}"
                     selectedThread != null -> "thread:${selectedThread.key}"
                     else -> "home"
@@ -701,11 +744,11 @@ fun MainScreen(
                             prefillRule = rulePrefill,
                             onClearPrefill = { rulePrefill = null },
                             embedded = true,
-                            onBack = { showRulesSheet = false }
+                            onBack = { showSettings = false }
                         )
                     }
-                    cRoute.startsWith("detail:") && syncedDetail != null -> {
-                        val detail = syncedDetail
+                    cRoute.startsWith("detail:") && (syncedDetail ?: lastRenderedDetail) != null -> {
+                        val detail = syncedDetail ?: lastRenderedDetail!!
                         val isMuted = state.mutedApps.any { it.packageName == detail.packageName }
                         val dThreadKey = "${detail.packageName}::${detail.title.trim()}"
                         val dThreadCount = state.threads.firstOrNull { it.key == dThreadKey }?.count ?: 0
@@ -740,6 +783,7 @@ fun MainScreen(
                                 isMuted = isMuted,
                                 threadCount = dThreadCount,
                                 onOpenThread = {
+                                    returnToDetailAfterThread = detail
                                     activeDetailItem = null
                                     activeThreadKey = dThreadKey
                                 },
@@ -750,7 +794,7 @@ fun MainScreen(
                                         pattern = detail.title.take(18)
                                     )
                                     activeDetailItem = null
-                                    showRulesSheet = true
+                                    showSettings = true
                                 },
                                 onDismiss = { activeDetailItem = null },
                                 onDirectJump = { handleJump(detail) },
@@ -780,21 +824,21 @@ fun MainScreen(
                             )
                         }
                     }
-                    cRoute.startsWith("thread:") && selectedThread != null -> {
+                    cRoute.startsWith("thread:") && (selectedThread ?: lastRenderedThread) != null -> {
+                        val thread = selectedThread ?: lastRenderedThread!!
                         InlineDrilldownPane(
                             title = "会话",
-                            onBack = { activeThreadKey = null },
+                            onBack = closeThreadBack,
                             modifier = Modifier.fillMaxSize()
                         ) {
                             ThreadConversationSheet(
-                                thread = selectedThread,
-                                onDirectJump = { handleJump(selectedThread.latestItem) },
+                                thread = thread,
+                                onDirectJump = { handleJump(thread.latestItem) },
                                 onOpenImage = { path -> previewImagePath = path }
                             )
                         }
                     }
                     else -> {
-                        var compactSearchOpen by remember { mutableStateOf(false) }
                         val drawerWidth = minOf(windowWidth * 0.82f, 296.dp)
                         val drawerWidthPx = with(LocalDensity.current) { drawerWidth.toPx().coerceAtLeast(1f) }
                         val progress = drawerProgress.value
@@ -842,7 +886,11 @@ fun MainScreen(
                             Column(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .offset { IntOffset((drawerProgress.value * drawerWidthPx).roundToInt(), 0) }
+                                    .graphicsLayer {
+                                        val s = 1f - 0.02f * drawerProgress.value
+                                        scaleX = s
+                                        scaleY = s
+                                    }
                             ) {
                                 Row(
                                     modifier = Modifier
@@ -871,7 +919,6 @@ fun MainScreen(
                                                 innerSheenAlpha = 0.10f,
                                                 interactionSource = sidebarBtnInteraction
                                             )
-                                            .echoGelPress(sidebarBtnInteraction)
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
                                             Icon(
@@ -934,7 +981,6 @@ fun MainScreen(
                                                 innerSheenAlpha = 0.10f,
                                                 interactionSource = searchBtnInteraction
                                             )
-                                            .echoGelPress(searchBtnInteraction)
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
                                             if (compactSearchOpen || state.query.isNotEmpty()) {
@@ -1027,6 +1073,7 @@ fun MainScreen(
                                     hasListenerPermission = hasListenerPermission,
                                     onGrantPermission = { openNotificationListenerSettings(context) },
                                     viewModel = viewModel,
+                                    listState = feedListState,
                                     onOpenDetail = { activeDetailItem = it },
                                     onOpenThread = { activeThreadKey = it.key },
                                     onDirectJump = handleJump,
@@ -1054,8 +1101,7 @@ fun MainScreen(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .offset { IntOffset((drawerProgress.value * drawerWidthPx).roundToInt(), 0) }
-                                        .background(Color.Black.copy(alpha = progress * if (tokens.isDark) 0.44f else 0.16f))
+                                        .background(Color.Black.copy(alpha = progress * if (tokens.isDark) 0.44f else 0.18f))
                                         .clickable(
                                             interactionSource = remember { MutableInteractionSource() },
                                             indication = null,
@@ -1087,11 +1133,13 @@ fun MainScreen(
                                         state = state,
                                         selectedAppKey = selectedAppPkg,
                                         hasListenerPermission = hasListenerPermission,
-                                        settingsActive = showRulesSheet,
+                                        settingsActive = showSettings,
                                         compactRows = compactSidebarRows,
                                         allowWholeScroll = allowWholeSidebarScroll,
                                         showSearchButton = false,
                                         onSelectAppKey = { appKey ->
+                                            showSettings = false
+                                            returnToDetailAfterThread = null
                                             selectedAppPkg = appKey
                                             if (appKey != null && state.view == NavView.CLIPBOARD) {
                                                 viewModel.selectView(NavView.ALL)
@@ -1105,7 +1153,8 @@ fun MainScreen(
                                         viewModel = viewModel,
                                         onOpenRulesSheet = {
                                             closeCompactDrawer()
-                                            showRulesSheet = true
+                                            returnToDetailAfterThread = null
+                                            showSettings = true
                                         },
                                         modifier = Modifier
                                             .fillMaxSize()
@@ -1279,7 +1328,6 @@ private fun InlineDrilldownPane(
                         innerSheenAlpha = 0.10f,
                         interactionSource = backInteraction
                     )
-                    .echoGelPress(backInteraction)
             ) {
                 Box(
                     modifier = Modifier.size(34.dp),
@@ -1526,31 +1574,35 @@ private fun FullscreenImageDialog(
                         }
                     )
                 }
-                .pointerInput(zoomAnim.value <= 1.02f) {
-                    if (zoomAnim.value <= 1.02f) {
-                        detectVerticalDragGestures(
-                            onDragEnd = {
-                                if (abs(dragDismissY.value) > 150f) {
-                                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                .pointerInput(Unit) {
+                    detectVerticalDragGestures(
+                        onDragEnd = {
+                            if (zoomAnim.value > 1.02f) return@detectVerticalDragGestures
+                            if (abs(dragDismissY.value) > 140f) {
+                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                val flyTarget = (if (dragDismissY.value >= 0f) 1f else -1f) * 900f
+                                scope.launch {
+                                    dragDismissY.animateTo(flyTarget, EchoMotion.spatialExit())
                                     onDismiss()
-                                } else {
-                                    scope.launch {
-                                        dragDismissY.animateTo(0f, EchoMotion.spatialDefault())
-                                    }
                                 }
-                            },
-                            onDragCancel = {
+                            } else {
                                 scope.launch {
                                     dragDismissY.animateTo(0f, EchoMotion.spatialDefault())
                                 }
-                            },
-                            onVerticalDrag = { _, dragAmount ->
-                                scope.launch {
-                                    dragDismissY.snapTo(dragDismissY.value + dragAmount)
-                                }
                             }
-                        )
-                    }
+                        },
+                        onDragCancel = {
+                            scope.launch {
+                                dragDismissY.animateTo(0f, EchoMotion.spatialDefault())
+                            }
+                        },
+                        onVerticalDrag = { _, dragAmount ->
+                            if (zoomAnim.value > 1.02f) return@detectVerticalDragGestures
+                            scope.launch {
+                                dragDismissY.snapTo(dragDismissY.value + dragAmount)
+                            }
+                        }
+                    )
                 }
                 .pointerInput(Unit) {
                     detectTransformGestures { _, pan, zoom, _ ->
@@ -1640,7 +1692,6 @@ private fun FullscreenImageDialog(
                             shadowAlpha = 0.08f,
                             interactionSource = saveInteraction
                         )
-                        .echoGelPress(saveInteraction)
                 ) {
                     Text(
                         text = "保存",
@@ -1669,7 +1720,6 @@ private fun FullscreenImageDialog(
                             shadowAlpha = 0.08f,
                             interactionSource = closeInteraction
                         )
-                        .echoGelPress(closeInteraction)
                 ) {
                     Box(
                         modifier = Modifier.size(36.dp),
@@ -2745,19 +2795,26 @@ private fun NotificationCard(
                     drawLine(borderCol, Offset(0f, size.height - strokePx / 2f), Offset(size.width, size.height - strokePx / 2f), strokePx)
                 }
             }
-            .combinedClickable(
-                onClick = {
-                    if (!item.isClipboard && tapToOpenApp) {
-                        onDirectJump()
-                    } else {
-                        onOpenDetail()
-                    }
-                },
-                onLongClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onOpenDetail()
-                }
-            )
+            .let { mod ->
+                val cardInteraction = remember { MutableInteractionSource() }
+                mod
+                    .echoGelPress(cardInteraction)
+                    .combinedClickable(
+                        interactionSource = cardInteraction,
+                        indication = null,
+                        onClick = {
+                            if (!item.isClipboard && tapToOpenApp) {
+                                onDirectJump()
+                            } else {
+                                onOpenDetail()
+                            }
+                        },
+                        onLongClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onOpenDetail()
+                        }
+                    )
+            }
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Column(
@@ -2797,14 +2854,20 @@ private fun NotificationCard(
                                 modifier = Modifier.weight(1f)
                             )
                             if (item.isStarred) {
-                                Icon(
-                                    imageVector = EchoIcons.StarFilled,
-                                    contentDescription = "已标星",
-                                    tint = tokens.amber,
+                                Box(
                                     modifier = Modifier
-                                        .size(14.dp)
-                                        .clickable(onClick = onToggleStar)
-                                )
+                                        .size(28.dp)
+                                        .clip(CircleShape)
+                                        .clickable(onClick = onToggleStar),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = EchoIcons.StarFilled,
+                                        contentDescription = "已标星",
+                                        tint = tokens.amber,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
                             }
                             Text(
                                 text = timeStr,
@@ -3470,26 +3533,39 @@ private fun LargeScreenAppDirectoryPane(
         val pillDeltaY = remember { Animatable(0f) }
         val pillDeltaH = remember { Animatable(0f) }
         val pillDeltaX = remember { Animatable(0f) }
-        var lastPillKey by remember { mutableStateOf<String?>(activeSidebarKey) }
-        var lastPillBounds by remember { mutableStateOf<Triple<Float, Float, Float>?>(null) }
+        var committedPillKey by remember { mutableStateOf<String?>(activeSidebarKey) }
+        var committedPillBounds by remember { mutableStateOf<Triple<Float, Float, Float>?>(null) }
 
         val activeBounds = activeSidebarKey?.let { itemBoundsMap[it] }
+        val pendingSwitch = activeSidebarKey != null &&
+            activeBounds != null &&
+            committedPillKey != null &&
+            committedPillKey != activeSidebarKey &&
+            committedPillBounds != null
+        val syncDeltaY = if (pendingSwitch) committedPillBounds!!.first - activeBounds!!.first else 0f
+        val syncDeltaH = if (pendingSwitch) committedPillBounds!!.second - activeBounds!!.second else 0f
+        val syncDeltaX = if (pendingSwitch) committedPillBounds!!.third - activeBounds!!.third else 0f
+
         LaunchedEffect(activeSidebarKey, activeBounds) {
             if (activeSidebarKey != null && activeBounds != null) {
-                val prevKey = lastPillKey
-                val prevBounds = lastPillBounds
+                val prevKey = committedPillKey
+                val prevBounds = committedPillBounds
                 if (prevKey != null && prevKey != activeSidebarKey && prevBounds != null) {
                     pillDeltaY.snapTo(prevBounds.first - activeBounds.first + pillDeltaY.value)
                     pillDeltaH.snapTo(prevBounds.second - activeBounds.second + pillDeltaH.value)
                     pillDeltaX.snapTo(prevBounds.third - activeBounds.third + pillDeltaX.value)
+                    committedPillKey = activeSidebarKey
+                    committedPillBounds = activeBounds
                     launch { pillDeltaY.animateTo(0f, EchoMotion.spatialBouncy()) }
                     launch { pillDeltaH.animateTo(0f, EchoMotion.spatialBouncy()) }
                     launch { pillDeltaX.animateTo(0f, EchoMotion.spatialBouncy()) }
+                } else {
+                    committedPillKey = activeSidebarKey
+                    committedPillBounds = activeBounds
                 }
-                lastPillKey = activeSidebarKey
-                lastPillBounds = activeBounds
             } else if (activeSidebarKey == null) {
-                lastPillKey = null
+                committedPillKey = null
+                committedPillBounds = null
             }
         }
         val pillAlpha by animateFloatAsState(
@@ -3507,10 +3583,11 @@ private fun LargeScreenAppDirectoryPane(
                 .onGloballyPositioned { listBoxCoords = it }
         ) {
             if (activeBounds != null && pillAlpha > 0.01f) {
-                val drawTop = activeBounds.first + pillDeltaY.value
-                val drawHeight = (activeBounds.second + pillDeltaH.value).coerceAtLeast(1f)
-                val drawStart = (activeBounds.third + pillDeltaX.value).coerceAtLeast(0f)
-                val flightStretch = (abs(pillDeltaY.value) / 360f).coerceIn(0f, 1f)
+                val totalDeltaY = pillDeltaY.value + syncDeltaY
+                val drawTop = activeBounds.first + totalDeltaY
+                val drawHeight = (activeBounds.second + pillDeltaH.value + syncDeltaH).coerceAtLeast(1f)
+                val drawStart = (activeBounds.third + pillDeltaX.value + syncDeltaX).coerceAtLeast(0f)
+                val flightStretch = (abs(totalDeltaY) / 360f).coerceIn(0f, 1f)
                 val heightDp = with(density) { drawHeight.toDp() }
                 val startDp = with(density) { drawStart.toDp() }
                 Surface(
@@ -3540,6 +3617,7 @@ private fun LargeScreenAppDirectoryPane(
             ) {
                 items(primaryViews, key = { it.nav.name }) { def ->
                     val itemKey = "nav:${def.nav.name}"
+                    DisposableEffect(itemKey) { onDispose { itemBoundsMap.remove(itemKey) } }
                     val isSelected = !settingsActive && selectedAppKey == null && state.view == def.nav
                     SidebarNavItemRow(
                         label = def.label,
@@ -3581,6 +3659,7 @@ private fun LargeScreenAppDirectoryPane(
                             val indentPx = with(density) { 12.dp.toPx() }
                             secondaryViews.forEach { def ->
                                 val itemKey = "nav:${def.nav.name}"
+                                DisposableEffect(itemKey) { onDispose { itemBoundsMap.remove(itemKey) } }
                                 val isSelected = !settingsActive && selectedAppKey == null && state.view == def.nav
                                 SidebarNavItemRow(
                                     label = def.label,
@@ -3621,6 +3700,7 @@ private fun LargeScreenAppDirectoryPane(
                     }
                     items(appEntries, key = { it.appKey }) { entry ->
                         val itemKey = "app:${entry.appKey}"
+                        DisposableEffect(itemKey) { onDispose { itemBoundsMap.remove(itemKey) } }
                         SidebarAppItemRow(
                             entry = entry,
                             selected = !settingsActive && selectedAppKey == entry.appKey,
@@ -3890,6 +3970,7 @@ private fun LargeScreenContentFeedPane(
     hasListenerPermission: Boolean,
     onGrantPermission: () -> Unit,
     viewModel: EchoViewModel,
+    listState: LazyListState = rememberLazyListState(),
     onOpenDetail: (NotificationEntity) -> Unit,
     onOpenThread: (NotificationThread) -> Unit,
     onDirectJump: (NotificationEntity) -> Unit,
@@ -4025,6 +4106,19 @@ private fun LargeScreenContentFeedPane(
 
 
 
+        val feedCategoryKey = "${state.view.name}::${selectedAppKey.orEmpty()}"
+        AnimatedContent(
+            targetState = feedCategoryKey,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            transitionSpec = {
+                (fadeIn(EchoMotion.effectsFast()) +
+                    slideInVertically(EchoMotion.spatialFast()) { it / 40 })
+                    .togetherWith(fadeOut(EchoMotion.effectsFast()))
+            },
+            label = "feed_category_crossfade"
+        ) { _ ->
         val isEmpty = if (state.view == NavView.THREADS && selectedAppKey == null) visibleThreads.isEmpty() else visibleItems.isEmpty()
         if (isEmpty) {
             val showListenerCta = !hasListenerPermission && state.query.isBlank() && state.view != NavView.CLIPBOARD
@@ -4086,9 +4180,7 @@ private fun LargeScreenContentFeedPane(
                 )
             }
             Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
+                modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
             ) {
                 Column(
@@ -4130,8 +4222,9 @@ private fun LargeScreenContentFeedPane(
             }
             val feedTopPad = if (tokens.isLiquidGlass) 88.dp else 2.dp
             LazyColumn(
+                state = listState,
                 modifier = Modifier
-                    .weight(1f)
+                    .fillMaxSize()
                     .verticalFadingEdge(topFade = if (tokens.isLiquidGlass) 28.dp else 0.dp),
                 verticalArrangement = Arrangement.spacedBy(0.dp),
                 contentPadding = PaddingValues(top = feedTopPad, bottom = navBottom + 24.dp)
@@ -4213,6 +4306,7 @@ private fun LargeScreenContentFeedPane(
                     }
                 }
             }
+        }
         }
     }
     if (tokens.isLiquidGlass) {

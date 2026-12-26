@@ -1,6 +1,8 @@
 package top.uxjl.echo.ui.theme
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.foundation.text.selection.TextSelectionColors
@@ -311,11 +313,29 @@ fun EchoTheme(
     theme: EchoUiTheme = if (isSystemInDarkTheme()) EchoUiTheme.ECHO_2022 else EchoUiTheme.ECHO_2019,
     content: @Composable () -> Unit
 ) {
-    val tokens = when (theme) {
+    val targetTokens = when (theme) {
         EchoUiTheme.ECHO_2019 -> LightUxjlTokens
         EchoUiTheme.ECHO_2022 -> DarkUxjlTokens
         EchoUiTheme.ECHO_2024 -> LiquidGlassUxjlTokens
     }
+    val animBgCanvas by animateColorAsState(targetTokens.bgCanvas, EchoMotion.effectsDefault(), label = "theme_bg_canvas")
+    val animBgSurface by animateColorAsState(targetTokens.bgSurface, EchoMotion.effectsDefault(), label = "theme_bg_surface")
+    val animBgSurfaceSolid by animateColorAsState(targetTokens.bgSurfaceSolid, EchoMotion.effectsDefault(), label = "theme_bg_surface_solid")
+    val animBgSubtle by animateColorAsState(targetTokens.bgSubtle, EchoMotion.effectsDefault(), label = "theme_bg_subtle")
+    val animBorder by animateColorAsState(targetTokens.borderHairline, EchoMotion.effectsDefault(), label = "theme_border")
+    val animTextPrimary by animateColorAsState(targetTokens.textPrimary, EchoMotion.effectsDefault(), label = "theme_text_primary")
+    val animTextSecondary by animateColorAsState(targetTokens.textSecondary, EchoMotion.effectsDefault(), label = "theme_text_secondary")
+    val animTextMuted by animateColorAsState(targetTokens.textMuted, EchoMotion.effectsDefault(), label = "theme_text_muted")
+    val tokens = targetTokens.copy(
+        bgCanvas = animBgCanvas,
+        bgSurface = animBgSurface,
+        bgSurfaceSolid = animBgSurfaceSolid,
+        bgSubtle = animBgSubtle,
+        borderHairline = animBorder,
+        textPrimary = animTextPrimary,
+        textSecondary = animTextSecondary,
+        textMuted = animTextMuted
+    )
     val darkTheme = tokens.isDark
     val colorScheme = if (darkTheme) {
         darkColorScheme(
