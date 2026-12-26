@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -418,33 +419,39 @@ fun RulesCenterSheet(
                         )
 
                         SettingsGroupCard {
-                            availableThemes.forEachIndexed { idx, theme ->
-                                val isSelected = effectiveTheme == theme
-                                EchoThemeOptionRow(
-                                    theme = theme,
-                                    selected = isSelected,
-                                    onClick = {
-                                        val disableFollowDark = f.followSystemDark && systemDark && theme != EchoUiTheme.ECHO_2022
-                                        onUpdateFlags {
-                                            it.copy(
-                                                uiThemeKey = theme.key,
-                                                followSystemDark = if (disableFollowDark) false else it.followSystemDark
-                                            )
-                                        }
-                                        if (disableFollowDark) {
-                                            echoToast.show("已切为 ${theme.label}，已关闭跟随系统深色")
-                                        }
-                                    }
-                                )
-                                if (idx < availableThemes.lastIndex) {
-                                    SettingsGroupDivider(startIndent = 78.dp)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 18.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                availableThemes.forEach { theme ->
+                                    val isSelected = effectiveTheme == theme
+                                    EchoThemeGalleryCard(
+                                        theme = theme,
+                                        selected = isSelected,
+                                        onClick = {
+                                            val disableFollowDark = f.followSystemDark && systemDark && theme != EchoUiTheme.ECHO_2022
+                                            onUpdateFlags {
+                                                it.copy(
+                                                    uiThemeKey = theme.key,
+                                                    followSystemDark = if (disableFollowDark) false else it.followSystemDark
+                                                )
+                                            }
+                                            if (disableFollowDark) {
+                                                echoToast.show("已切为 ${theme.label}，已关闭跟随系统深色")
+                                            }
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    )
                                 }
                             }
                         }
 
                         FeatureToggleRow(
-                            title = "夜间自动切换 Echo 2022",
-                            subtitle = "跟随系统深色模式",
+                            title = "夜间自动深色",
+                            subtitle = "跟随系统切换至 Echo 2022",
                             checked = f.followSystemDark,
                             onCheckedChange = { v -> onUpdateFlags { it.copy(followSystemDark = v) } }
                         )
@@ -2515,108 +2522,225 @@ internal fun WhatsNewDialog(
 
 
 @Composable
-private fun EchoThemeOptionRow(
+private fun EchoThemeGalleryCard(
     theme: EchoUiTheme,
     selected: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val tokens = LocalUxjlTokens.current
-    val rowInteraction = remember { MutableInteractionSource() }
-    val previewShape = RoundedCornerShape(10.dp)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .echoGelPress(rowInteraction)
-            .clickable(interactionSource = rowInteraction, indication = null, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    val cardInteraction = remember { MutableInteractionSource() }
+    val frameShape = RoundedCornerShape(15.dp)
+
+    val canvasBrush = when (theme) {
+        EchoUiTheme.ECHO_2019 -> Brush.verticalGradient(
+            listOf(Color(0xFFF6F6F4), Color(0xFFECECE8))
+        )
+        EchoUiTheme.ECHO_2022 -> Brush.verticalGradient(
+            listOf(Color(0xFF0A0B0E), Color(0xFF13161F))
+        )
+        EchoUiTheme.ECHO_2024 -> Brush.linearGradient(
+            listOf(Color(0xFFC5DCFF), Color(0xFFE0D3FB), Color(0xFFC3ECF7))
+        )
+    }
+    val headerFill = when (theme) {
+        EchoUiTheme.ECHO_2019 -> Color(0xFFFFFFFF)
+        EchoUiTheme.ECHO_2022 -> Color(0xFF1C212D)
+        EchoUiTheme.ECHO_2024 -> Color(0x9EFFFFFF)
+    }
+    val cardFill = when (theme) {
+        EchoUiTheme.ECHO_2019 -> Color(0xFFFFFFFF)
+        EchoUiTheme.ECHO_2022 -> Color(0xFF141821)
+        EchoUiTheme.ECHO_2024 -> Color(0xF5FFFFFF)
+    }
+    val primaryBar = when (theme) {
+        EchoUiTheme.ECHO_2019 -> Color(0xFF2B2B2B)
+        EchoUiTheme.ECHO_2022 -> Color(0xFFE6EAF2)
+        EchoUiTheme.ECHO_2024 -> Color(0xFF1D2433)
+    }
+    val mutedBar = when (theme) {
+        EchoUiTheme.ECHO_2019 -> Color(0xFFD2D2CE)
+        EchoUiTheme.ECHO_2022 -> Color(0xFF3A4254)
+        EchoUiTheme.ECHO_2024 -> Color(0xFFCFD6E4)
+    }
+    val accentDot = when (theme) {
+        EchoUiTheme.ECHO_2019 -> Color(0xFF525252)
+        EchoUiTheme.ECHO_2022 -> Color(0xFF60A5FA)
+        EchoUiTheme.ECHO_2024 -> Color(0xFF3B82F6)
+    }
+    val cardRadius = if (theme == EchoUiTheme.ECHO_2024) 8.dp else 6.dp
+
+    Column(
+        modifier = modifier
+            .echoGelPress(cardInteraction)
+            .clickable(interactionSource = cardInteraction, indication = null, onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(9.dp)
     ) {
-        // Compact 50x36 miniature live preview
         Box(
             modifier = Modifier
-                .size(width = 50.dp, height = 36.dp)
-                .clip(previewShape)
-                .background(
-                    when (theme) {
-                        EchoUiTheme.ECHO_2019 -> Brush.verticalGradient(
-                            listOf(Color(0xFFF6F6F4), Color(0xFFEEEEEC))
-                        )
-                        EchoUiTheme.ECHO_2022 -> Brush.verticalGradient(
-                            listOf(Color(0xFF0A0B0E), Color(0xFF151820))
-                        )
-                        EchoUiTheme.ECHO_2024 -> Brush.linearGradient(
-                            listOf(Color(0xFFD2E3FF), Color(0xFFE7DCFA), Color(0xFFD2EEF8))
-                        )
-                    }
-                )
+                .fillMaxWidth()
+                .aspectRatio(0.74f)
+                .clip(frameShape)
+                .background(canvasBrush)
                 .border(
-                    width = 0.75.dp,
-                    color = when (theme) {
-                        EchoUiTheme.ECHO_2019 -> Color(0x16000000)
-                        EchoUiTheme.ECHO_2022 -> Color(0x28FFFFFF)
-                        EchoUiTheme.ECHO_2024 -> Color(0xB8FFFFFF)
+                    width = if (selected) 2.dp else 0.75.dp,
+                    color = when {
+                        selected -> tokens.textPrimary
+                        theme == EchoUiTheme.ECHO_2022 -> Color(0x28FFFFFF)
+                        theme == EchoUiTheme.ECHO_2024 -> Color(0xCCFFFFFF)
+                        else -> Color(0x18000000)
                     },
-                    shape = previewShape
+                    shape = frameShape
                 )
-                .padding(5.dp)
+                .padding(7.dp)
         ) {
             Column(
-                verticalArrangement = Arrangement.spacedBy(3.dp),
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.62f)
-                        .height(8.dp)
-                        .clip(CircleShape)
-                        .background(
-                            when (theme) {
-                                EchoUiTheme.ECHO_2019 -> Color(0xFFFFFFFF)
-                                EchoUiTheme.ECHO_2022 -> Color(0xFF232834)
-                                EchoUiTheme.ECHO_2024 -> Color(0xCCFFFFFF)
-                            }
-                        )
-                )
+                // Miniature top floating header
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(
-                            when (theme) {
-                                EchoUiTheme.ECHO_2019 -> Color(0xFFFFFFFF)
-                                EchoUiTheme.ECHO_2022 -> Color(0xFF171B24)
-                                EchoUiTheme.ECHO_2024 -> Color(0xECFFFFFF)
+                        .height(14.dp)
+                        .clip(RoundedCornerShape(if (theme == EchoUiTheme.ECHO_2024) 7.dp else 5.dp))
+                        .background(headerFill)
+                        .then(
+                            if (theme == EchoUiTheme.ECHO_2024) {
+                                Modifier.border(0.75.dp, Color(0xE6FFFFFF), RoundedCornerShape(7.dp))
+                            } else if (theme == EchoUiTheme.ECHO_2022) {
+                                Modifier.border(0.5.dp, Color(0x24FFFFFF), RoundedCornerShape(5.dp))
+                            } else {
+                                Modifier.border(0.5.dp, Color(0x12000000), RoundedCornerShape(5.dp))
                             }
                         )
-                )
+                        .padding(horizontal = 5.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.45f)
+                            .height(3.5.dp)
+                            .clip(CircleShape)
+                            .background(primaryBar.copy(alpha = 0.78f))
+                    )
+                }
+
+                // Miniature notification card 1
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .clip(RoundedCornerShape(cardRadius))
+                        .background(cardFill)
+                        .then(
+                            if (theme == EchoUiTheme.ECHO_2022) {
+                                Modifier.border(0.5.dp, Color(0x1CFFFFFF), RoundedCornerShape(cardRadius))
+                            } else {
+                                Modifier.border(0.5.dp, Color(0x0E000000), RoundedCornerShape(cardRadius))
+                            }
+                        )
+                        .padding(horizontal = 6.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(accentDot)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.62f)
+                                .height(3.5.dp)
+                                .clip(CircleShape)
+                                .background(primaryBar.copy(alpha = 0.75f))
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.88f)
+                            .height(3.dp)
+                            .clip(CircleShape)
+                            .background(mutedBar)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.65f)
+                            .height(3.dp)
+                            .clip(CircleShape)
+                            .background(mutedBar.copy(alpha = 0.7f))
+                    )
+                }
+
+                // Miniature notification card 2
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(0.72f)
+                        .clip(RoundedCornerShape(cardRadius))
+                        .background(cardFill)
+                        .then(
+                            if (theme == EchoUiTheme.ECHO_2022) {
+                                Modifier.border(0.5.dp, Color(0x1CFFFFFF), RoundedCornerShape(cardRadius))
+                            } else {
+                                Modifier.border(0.5.dp, Color(0x0E000000), RoundedCornerShape(cardRadius))
+                            }
+                        )
+                        .padding(horizontal = 6.dp, vertical = 5.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.5.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.52f)
+                            .height(3.5.dp)
+                            .clip(CircleShape)
+                            .background(primaryBar.copy(alpha = 0.72f))
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.80f)
+                            .height(3.dp)
+                            .clip(CircleShape)
+                            .background(mutedBar)
+                    )
+                }
             }
         }
 
         Text(
             text = theme.label,
-            color = tokens.textPrimary,
-            fontSize = 15.sp,
+            color = if (selected) tokens.textPrimary else tokens.textSecondary,
+            fontSize = 13.sp,
             fontFamily = EchoUiZhFontFamily,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            maxLines = 1,
-            modifier = Modifier.weight(1f)
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines = 1
         )
 
-        if (selected) {
-            Box(
-                modifier = Modifier
-                    .size(20.dp)
-                    .clip(CircleShape)
-                    .background(tokens.textPrimary),
-                contentAlignment = Alignment.Center
-            ) {
+        Box(
+            modifier = Modifier
+                .size(19.dp)
+                .clip(CircleShape)
+                .then(
+                    if (selected) {
+                        Modifier.background(tokens.textPrimary)
+                    } else {
+                        Modifier.border(1.5.dp, tokens.textMuted.copy(alpha = 0.38f), CircleShape)
+                    }
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            if (selected) {
                 Icon(
                     imageVector = EchoIcons.Check,
                     contentDescription = "已选中",
                     tint = tokens.bgSurfaceSolid,
-                    modifier = Modifier.size(12.dp)
+                    modifier = Modifier.size(11.dp)
                 )
             }
         }
