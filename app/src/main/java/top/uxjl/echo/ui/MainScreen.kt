@@ -10,7 +10,17 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import android.provider.MediaStore
 import android.content.ContentValues
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import kotlin.math.abs
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -148,6 +158,8 @@ import top.uxjl.echo.ui.theme.EchoUiZhFontFamily
 import top.uxjl.echo.ui.theme.LocalUxjlTokens
 import top.uxjl.echo.ui.theme.arcAmbientCanvas
 import top.uxjl.echo.ui.theme.LocalLiquidGlassBackdrop
+import top.uxjl.echo.ui.theme.EchoGlassModalHost
+import top.uxjl.echo.ui.theme.EchoMotion
 import top.uxjl.echo.ui.theme.echoGelPress
 import top.uxjl.echo.ui.theme.echoLiquidGlass
 import top.uxjl.echo.ui.theme.liquidGlassBackdropSource
@@ -373,13 +385,39 @@ fun MainScreen(
                         Spacer(modifier = Modifier.width(if (isTabletLandscape3Pane) 16.dp else 20.dp))
                     }
 
-                    if (showSettingsPane) {
-                        val settingsMod = if (isFoldablePortrait) {
-                            Modifier.weight(0.50f).fillMaxHeight()
-                        } else {
-                            Modifier.weight(1f).fillMaxHeight()
-                        }
-                        Box(modifier = settingsMod) {
+                    val rightPaneHostMod = if (isFoldablePortrait) {
+                        Modifier.weight(0.50f).fillMaxHeight()
+                    } else {
+                        Modifier.weight(1f).fillMaxHeight()
+                    }
+                    val largePaneKey = when {
+                        showSettingsPane -> "settings"
+                        !isTabletLandscape3Pane && syncedDetail != null -> "detail:${syncedDetail.id}"
+                        selectedThread != null -> "thread:${selectedThread.key}"
+                        else -> "feed"
+                    }
+                    AnimatedContent(
+                        targetState = largePaneKey,
+                        modifier = rightPaneHostMod,
+                        transitionSpec = {
+                            val isDrillIn = targetState != "feed" && initialState == "feed"
+                            val isBackToFeed = targetState == "feed" && initialState != "feed"
+                            when {
+                                isDrillIn -> (slideInHorizontally(EchoMotion.spatialDefault()) { it / 16 } +
+                                    fadeIn(EchoMotion.effectsFast()))
+                                    .togetherWith(fadeOut(EchoMotion.effectsFast()))
+                                isBackToFeed -> (slideInHorizontally(EchoMotion.spatialDefault()) { -it / 20 } +
+                                    fadeIn(EchoMotion.effectsFast()))
+                                    .togetherWith(slideOutHorizontally(EchoMotion.spatialExit()) { it / 18 } +
+                                        fadeOut(EchoMotion.effectsFast()))
+                                else -> fadeIn(EchoMotion.effectsFast())
+                                    .togetherWith(fadeOut(EchoMotion.effectsFast()))
+                            }
+                        },
+                        label = "large_right_pane_transition"
+                    ) { paneKey ->
+                    if (paneKey == "settings") {
+                        Box(modifier = Modifier.fillMaxSize()) {
                             RulesCenterSheet(
                                 state = state,
                                 onUpdateFlags = viewModel::updateFeatureFlags,
@@ -409,9 +447,9 @@ fun MainScreen(
                                 onBack = { showSettingsPane = false }
                             )
                         }
-                    } else if (!isTabletLandscape3Pane && syncedDetail != null) {
+                    } else if (paneKey.startsWith("detail:") && syncedDetail != null) {
                         val detail = syncedDetail
-                        val rightMod = if (isFoldablePortrait) Modifier.weight(0.50f).fillMaxHeight() else Modifier.weight(1f).fillMaxHeight()
+                        val rightMod = Modifier.fillMaxSize()
                         val isMuted = state.mutedApps.any { it.packageName == detail.packageName }
                         val dThreadKey = "${detail.packageName}::${detail.title.trim()}"
                         val dThreadCount = state.threads.firstOrNull { it.key == dThreadKey }?.count ?: 0
@@ -485,8 +523,8 @@ fun MainScreen(
                                 }
                             )
                         }
-                    } else if (selectedThread != null) {
-                        val rightMod = if (isFoldablePortrait) Modifier.weight(0.50f).fillMaxHeight() else Modifier.weight(1f).fillMaxHeight()
+                    } else if (paneKey.startsWith("thread:") && selectedThread != null) {
+                        val rightMod = Modifier.fillMaxSize()
                         InlineDrilldownPane(
                             title = "会话",
                             onBack = { activeThreadKey = null },
@@ -499,8 +537,8 @@ fun MainScreen(
                             )
                         }
                     } else {
+                        Row(modifier = Modifier.fillMaxSize()) {
                         val feedMod = when {
-                            isFoldablePortrait -> Modifier.weight(0.50f).fillMaxHeight()
                             isTabletLandscape3Pane -> Modifier.width(380.dp).fillMaxHeight()
                             else -> Modifier.weight(1f).fillMaxHeight()
                         }
@@ -597,12 +635,46 @@ fun MainScreen(
                             }
                         }
                     }
+                        }
+                    }
                     }
                 }
             }
             else -> {
+                val compactRouteKey = when {
+                    showRulesSheet -> "rules"
+                    syncedDetail != null -> "detail:${syncedDetail.id}"
+                    selectedThread != null -> "thread:${selectedThread.key}"
+                    else -> "home"
+                }
+                AnimatedContent(
+                    targetState = compactRouteKey,
+                    modifier = Modifier.fillMaxSize(),
+                    transitionSpec = {
+                        val targetDepth = if (targetState == "home") 0 else 1
+                        val initialDepth = if (initialState == "home") 0 else 1
+                        if (targetDepth > initialDepth) {
+                            (slideInHorizontally(EchoMotion.spatialDefault()) { it / 6 } +
+                                fadeIn(EchoMotion.effectsFast()))
+                                .togetherWith(
+                                    slideOutHorizontally(EchoMotion.spatialExit()) { -it / 10 } +
+                                        fadeOut(EchoMotion.effectsFast())
+                                )
+                        } else if (targetDepth < initialDepth) {
+                            (slideInHorizontally(EchoMotion.spatialDefault()) { -it / 8 } +
+                                fadeIn(EchoMotion.effectsFast()))
+                                .togetherWith(
+                                    slideOutHorizontally(EchoMotion.spatialExit()) { it / 6 } +
+                                        fadeOut(EchoMotion.effectsFast())
+                                )
+                        } else {
+                            fadeIn(EchoMotion.effectsFast()).togetherWith(fadeOut(EchoMotion.effectsFast()))
+                        }
+                    },
+                    label = "compact_route_transition"
+                ) { cRoute ->
                 when {
-                    showRulesSheet -> {
+                    cRoute == "rules" -> {
                         RulesCenterSheet(
                             state = state,
                             onUpdateFlags = viewModel::updateFeatureFlags,
@@ -632,7 +704,7 @@ fun MainScreen(
                             onBack = { showRulesSheet = false }
                         )
                     }
-                    syncedDetail != null -> {
+                    cRoute.startsWith("detail:") && syncedDetail != null -> {
                         val detail = syncedDetail
                         val isMuted = state.mutedApps.any { it.packageName == detail.packageName }
                         val dThreadKey = "${detail.packageName}::${detail.title.trim()}"
@@ -708,7 +780,7 @@ fun MainScreen(
                             )
                         }
                     }
-                    selectedThread != null -> {
+                    cRoute.startsWith("thread:") && selectedThread != null -> {
                         InlineDrilldownPane(
                             title = "会话",
                             onBack = { activeThreadKey = null },
@@ -885,7 +957,11 @@ fun MainScreen(
 
                                 }
 
-                                AnimatedVisibility(visible = compactSearchOpen || state.query.isNotEmpty()) {
+                                AnimatedVisibility(
+                                    visible = compactSearchOpen || state.query.isNotEmpty(),
+                                    enter = expandVertically(EchoMotion.spatialDefault()) + fadeIn(EchoMotion.effectsFast()),
+                                    exit = shrinkVertically(EchoMotion.spatialExit()) + fadeOut(EchoMotion.effectsFast())
+                                ) {
                                     Surface(
                                         color = if (tokens.isLiquidGlass) Color.Transparent else tokens.bgSurface,
                                         shape = if (tokens.isLiquidGlass) CircleShape else RoundedCornerShape(14.dp),
@@ -1040,6 +1116,7 @@ fun MainScreen(
                         }
                     }
                 }
+                }
             }
         }
 
@@ -1060,115 +1137,103 @@ fun MainScreen(
             modifier = Modifier.align(Alignment.BottomCenter)
         )
 
-        if (showUpgradeWhatsNew && (hasListenerPermission || browseWithoutPermission)) {
-            val activeIcon = remember(state.flags.selectedIconKey, state.flags.enableHolidayAutoIcon) {
-                EchoIconManager.resolveTargetIcon(state.flags)
+        val activeIcon = remember(state.flags.selectedIconKey, state.flags.enableHolidayAutoIcon) {
+            EchoIconManager.resolveTargetIcon(state.flags)
+        }
+        WhatsNewDialog(
+            visible = showUpgradeWhatsNew && (hasListenerPermission || browseWithoutPermission),
+            versionName = currentAppVersion.second,
+            iconRes = activeIcon.previewRes,
+            onDismiss = {
+                showUpgradeWhatsNew = false
+                context.getSharedPreferences("echo_release_notes", Context.MODE_PRIVATE)
+                    .edit()
+                    .putLong("last_seen_version_code", currentAppVersion.first)
+                    .apply()
             }
-            WhatsNewDialog(
-                versionName = currentAppVersion.second,
-                iconRes = activeIcon.previewRes,
-                onDismiss = {
-                    showUpgradeWhatsNew = false
-                    context.getSharedPreferences("echo_release_notes", Context.MODE_PRIVATE)
-                        .edit()
-                        .putLong("last_seen_version_code", currentAppVersion.first)
-                        .apply()
+        )
+    }
+
+    val useGlassSheet = tokens.isLiquidGlass &&
+        android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
+        LocalLiquidGlassBackdrop.current != null
+    if (useGlassSheet) {
+        EchoGlassModalHost(
+            visible = showMutedSheet,
+            onDismiss = { showMutedSheet = false },
+            alignment = Alignment.BottomCenter,
+            fromBottom = true
+        ) {
+            Surface(
+                color = Color.Transparent,
+                shape = RoundedCornerShape(28.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 520.dp)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .clickable(
+                        indication = null,
+                        interactionSource = remember { MutableInteractionSource() },
+                        onClick = {}
+                    )
+                    .echoLiquidGlass(
+                        cornerRadius = 28.dp,
+                        enabled = true,
+                        tintAlpha = 0.28f,
+                        blurRadius = 10.dp,
+                        lensHeight = 20.dp,
+                        lensAmount = 42.dp,
+                        chromaticAberration = true,
+                        shadowRadius = 24.dp,
+                        shadowAlpha = 0.16f,
+                        shadowOffsetY = 8.dp,
+                        innerSheenAlpha = 0.16f
+                    )
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .padding(top = 10.dp, bottom = 4.dp)
+                            .size(width = 36.dp, height = 4.dp)
+                            .clip(CircleShape)
+                            .background(tokens.textMuted.copy(alpha = 0.35f))
+                    )
+                    MutedAppsSheet(
+                        mutedApps = state.mutedApps,
+                        applyNavPadding = false,
+                        onUnmute = { app ->
+                            viewModel.unmuteApp(app.packageName)
+                        }
+                    )
+                }
+            }
+        }
+    } else if (showMutedSheet) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showMutedSheet = false },
+            sheetState = sheetState,
+            containerColor = tokens.bgSurfaceSolid,
+            contentColor = tokens.textPrimary,
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+        ) {
+            MutedAppsSheet(
+                mutedApps = state.mutedApps,
+                onUnmute = { app ->
+                    viewModel.unmuteApp(app.packageName)
                 }
             )
         }
     }
 
-    if (showMutedSheet) {
-        val useGlassSheet = tokens.isLiquidGlass &&
-            android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
-            LocalLiquidGlassBackdrop.current != null
-        if (useGlassSheet) {
-            BackHandler(onBack = { showMutedSheet = false })
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.16f))
-                    .clickable(
-                        indication = null,
-                        interactionSource = remember { MutableInteractionSource() },
-                        onClick = { showMutedSheet = false }
-                    ),
-                contentAlignment = Alignment.BottomCenter
-            ) {
-                Surface(
-                    color = Color.Transparent,
-                    shape = RoundedCornerShape(28.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 520.dp)
-                        .navigationBarsPadding()
-                        .padding(horizontal = 12.dp, vertical = 10.dp)
-                        .clickable(
-                            indication = null,
-                            interactionSource = remember { MutableInteractionSource() },
-                            onClick = {}
-                        )
-                        .echoLiquidGlass(
-                            cornerRadius = 28.dp,
-                            enabled = true,
-                            tintAlpha = 0.28f,
-                            blurRadius = 10.dp,
-                            lensHeight = 20.dp,
-                            lensAmount = 42.dp,
-                            chromaticAberration = true,
-                            shadowRadius = 24.dp,
-                            shadowAlpha = 0.16f,
-                            shadowOffsetY = 8.dp,
-                            innerSheenAlpha = 0.16f
-                        )
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .padding(top = 10.dp, bottom = 4.dp)
-                                .size(width = 36.dp, height = 4.dp)
-                                .clip(CircleShape)
-                                .background(tokens.textMuted.copy(alpha = 0.35f))
-                        )
-                        MutedAppsSheet(
-                            mutedApps = state.mutedApps,
-                            applyNavPadding = false,
-                            onUnmute = { app ->
-                                viewModel.unmuteApp(app.packageName)
-                            }
-                        )
-                    }
-                }
-            }
-        } else {
-            val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-            ModalBottomSheet(
-                onDismissRequest = { showMutedSheet = false },
-                sheetState = sheetState,
-                containerColor = tokens.bgSurfaceSolid,
-                contentColor = tokens.textPrimary,
-                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-            ) {
-                MutedAppsSheet(
-                    mutedApps = state.mutedApps,
-                    onUnmute = { app ->
-                        viewModel.unmuteApp(app.packageName)
-                    }
-                )
-            }
-        }
-    }
-
-    val imgPath = previewImagePath
-    if (imgPath != null) {
-        FullscreenImageDialog(
-            relativePath = imgPath,
-            onDismiss = { previewImagePath = null }
-        )
-    }
+    FullscreenImageDialog(
+        relativePath = previewImagePath,
+        onDismiss = { previewImagePath = null }
+    )
     }
     }
 }
@@ -1395,7 +1460,7 @@ private fun NotificationDetailTopActions(
 
 @Composable
 private fun FullscreenImageDialog(
-    relativePath: String,
+    relativePath: String?,
     onDismiss: () -> Unit
 ) {
     val tokens = LocalUxjlTokens.current
@@ -1403,23 +1468,40 @@ private fun FullscreenImageDialog(
     val view = LocalView.current
     val echoToast = LocalEchoToast.current
     val scope = rememberCoroutineScope()
-    val bitmap by produceState<ImageBitmap?>(initialValue = null, relativePath) {
-        value = withContext(Dispatchers.IO) {
-            val file = NotificationMediaStore.resolveFile(context, relativePath) ?: return@withContext null
+    var lastPath by remember { mutableStateOf<String?>(null) }
+    if (relativePath != null) {
+        lastPath = relativePath
+    }
+    val activePath = relativePath ?: lastPath
+    val bitmap by produceState<ImageBitmap?>(initialValue = null, activePath) {
+        value = if (activePath == null) null else withContext(Dispatchers.IO) {
+            val file = NotificationMediaStore.resolveFile(context, activePath) ?: return@withContext null
             NotificationMediaStore.decodeSampledBitmap(file, maxEdge = 1800)?.asImageBitmap()
         }
     }
 
-    var scale by remember { mutableFloatStateOf(1f) }
+    val zoomAnim = remember { Animatable(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
-    var dragDismissY by remember { mutableFloatStateOf(0f) }
+    val dragDismissY = remember { Animatable(0f) }
+
+    LaunchedEffect(relativePath) {
+        if (relativePath != null) {
+            zoomAnim.snapTo(1f)
+            offset = Offset.Zero
+            dragDismissY.snapTo(0f)
+        }
+    }
 
     val useGlassViewer = tokens.isLiquidGlass &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
         LocalLiquidGlassBackdrop.current != null
 
     val viewerContent: @Composable () -> Unit = {
-        val dragAlpha = (1f - (kotlin.math.abs(dragDismissY) / 900f)).coerceIn(0.35f, 1f)
+        val currentPath = activePath
+        val dampedY = EchoMotion.rubberBand(dragDismissY.value, 900f, coeff = 0.65f)
+        val dragProgress = (abs(dragDismissY.value) / 520f).coerceIn(0f, 1f)
+        val dragScale = 1f - 0.18f * dragProgress
+        val dragAlpha = (1f - 0.72f * dragProgress).coerceIn(0.25f, 1f)
         val backdropColor = when {
             useGlassViewer -> Color(0xECEEF2F8).copy(alpha = 0.92f * dragAlpha)
             else -> tokens.bgCanvas.copy(alpha = 0.96f * dragAlpha)
@@ -1434,31 +1516,52 @@ private fun FullscreenImageDialog(
                 .fillMaxSize()
                 .background(backdropColor)
                 .pointerInput(Unit) {
-                    detectTransformGestures { _, pan, zoom, _ ->
-                        val nextScale = (scale * zoom).coerceIn(1f, 4f)
-                        scale = nextScale
-                        offset = if (nextScale > 1f) offset + pan else Offset.Zero
-                    }
+                    detectTapGestures(
+                        onDoubleTap = {
+                            scope.launch {
+                                val target = if (zoomAnim.value > 1.25f) 1f else 2.2f
+                                if (target == 1f) offset = Offset.Zero
+                                zoomAnim.animateTo(target, EchoMotion.spatialDefault())
+                            }
+                        }
+                    )
                 }
-                .pointerInput(scale) {
-                    if (scale <= 1.02f) {
+                .pointerInput(zoomAnim.value <= 1.02f) {
+                    if (zoomAnim.value <= 1.02f) {
                         detectVerticalDragGestures(
                             onDragEnd = {
-                                if (kotlin.math.abs(dragDismissY) > 160f) {
+                                if (abs(dragDismissY.value) > 150f) {
+                                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                     onDismiss()
                                 } else {
-                                    dragDismissY = 0f
+                                    scope.launch {
+                                        dragDismissY.animateTo(0f, EchoMotion.spatialDefault())
+                                    }
                                 }
                             },
-                            onDragCancel = { dragDismissY = 0f },
+                            onDragCancel = {
+                                scope.launch {
+                                    dragDismissY.animateTo(0f, EchoMotion.spatialDefault())
+                                }
+                            },
                             onVerticalDrag = { _, dragAmount ->
-                                dragDismissY += dragAmount
+                                scope.launch {
+                                    dragDismissY.snapTo(dragDismissY.value + dragAmount)
+                                }
                             }
                         )
                     }
                 }
+                .pointerInput(Unit) {
+                    detectTransformGestures { _, pan, zoom, _ ->
+                        val nextScale = (zoomAnim.value * zoom).coerceIn(1f, 4f)
+                        scope.launch { zoomAnim.snapTo(nextScale) }
+                        offset = if (nextScale > 1.01f) offset + pan else Offset.Zero
+                    }
+                }
         ) {
             if (bitmap != null) {
+                val effectiveScale = zoomAnim.value * dragScale
                 Image(
                     bitmap = bitmap!!,
                     contentDescription = "通知大图预览",
@@ -1467,10 +1570,10 @@ private fun FullscreenImageDialog(
                         .fillMaxSize()
                         .padding(horizontal = 12.dp, vertical = 28.dp)
                         .graphicsLayer(
-                            scaleX = scale,
-                            scaleY = scale,
+                            scaleX = effectiveScale,
+                            scaleY = effectiveScale,
                             translationX = offset.x,
-                            translationY = offset.y + dragDismissY
+                            translationY = offset.y + dampedY
                         )
                         .clip(RoundedCornerShape(16.dp))
                 )
@@ -1487,7 +1590,8 @@ private fun FullscreenImageDialog(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                    .graphicsLayer { alpha = dragAlpha },
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -1497,7 +1601,8 @@ private fun FullscreenImageDialog(
                         scope.launch {
                             val ok = withContext(Dispatchers.IO) {
                                 runCatching {
-                                    val srcFile = NotificationMediaStore.resolveFile(context, relativePath) ?: return@runCatching false
+                                    val path = currentPath ?: return@runCatching false
+                                    val srcFile = NotificationMediaStore.resolveFile(context, path) ?: return@runCatching false
                                     val values = ContentValues().apply {
                                         put(MediaStore.Images.Media.DISPLAY_NAME, "Echo_${System.currentTimeMillis()}.jpg")
                                         put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
@@ -1583,9 +1688,16 @@ private fun FullscreenImageDialog(
     }
 
     if (useGlassViewer) {
-        BackHandler(onBack = onDismiss)
-        viewerContent()
-    } else {
+        BackHandler(enabled = relativePath != null, onBack = onDismiss)
+        AnimatedVisibility(
+            visible = relativePath != null,
+            enter = fadeIn(EchoMotion.effectsDefault()) + scaleIn(EchoMotion.spatialDefault(), initialScale = 0.92f),
+            exit = fadeOut(EchoMotion.effectsFast()) + scaleOut(EchoMotion.spatialExit(), targetScale = 0.94f),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            viewerContent()
+        }
+    } else if (relativePath != null) {
         Dialog(
             onDismissRequest = onDismiss,
             properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -2424,8 +2536,8 @@ private fun PermissionOnboardingScreen(
 
                 AnimatedVisibility(
                     visible = showRestrictedTip,
-                    enter = expandVertically(tween(220, easing = FastOutSlowInEasing)) + fadeIn(tween(180)),
-                    exit = shrinkVertically(tween(180, easing = FastOutSlowInEasing)) + fadeOut(tween(140))
+                    enter = expandVertically(EchoMotion.spatialDefault()) + fadeIn(EchoMotion.effectsFast()),
+                    exit = shrinkVertically(EchoMotion.spatialExit()) + fadeOut(EchoMotion.effectsFast())
                 ) {
                     Surface(
                         color = tokens.bgSurface,
@@ -3203,12 +3315,12 @@ private fun LargeScreenAppDirectoryPane(
     val sidebarListState = rememberLazyListState()
     val topFade by animateDpAsState(
         targetValue = if (sidebarListState.canScrollBackward) 28.dp else 0.dp,
-        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+        animationSpec = EchoMotion.effectsFast(),
         label = "sidebar_top_fade"
     )
     val bottomFade by animateDpAsState(
         targetValue = if (sidebarListState.canScrollForward) 28.dp else 0.dp,
-        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+        animationSpec = EchoMotion.effectsFast(),
         label = "sidebar_bottom_fade"
     )
 
@@ -3346,87 +3458,187 @@ private fun LargeScreenAppDirectoryPane(
             }
         }
 
-        // 2. Unified Smooth Scrollable Sidebar with non-linear DstIn fading edges
-        LazyColumn(
-            state = sidebarListState,
+        // 2. Unified Smooth Scrollable Sidebar with zero-scroll-lag spring sliding active pill
+        val activeSidebarKey: String? = when {
+            settingsActive -> null
+            selectedAppKey != null -> "app:$selectedAppKey"
+            else -> "nav:${state.view.name}"
+        }
+        val density = LocalDensity.current
+        var listBoxCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+        val itemBoundsMap = remember { mutableStateMapOf<String, Triple<Float, Float, Float>>() }
+        val pillDeltaY = remember { Animatable(0f) }
+        val pillDeltaH = remember { Animatable(0f) }
+        val pillDeltaX = remember { Animatable(0f) }
+        var lastPillKey by remember { mutableStateOf<String?>(activeSidebarKey) }
+        var lastPillBounds by remember { mutableStateOf<Triple<Float, Float, Float>?>(null) }
+
+        val activeBounds = activeSidebarKey?.let { itemBoundsMap[it] }
+        LaunchedEffect(activeSidebarKey, activeBounds) {
+            if (activeSidebarKey != null && activeBounds != null) {
+                val prevKey = lastPillKey
+                val prevBounds = lastPillBounds
+                if (prevKey != null && prevKey != activeSidebarKey && prevBounds != null) {
+                    pillDeltaY.snapTo(prevBounds.first - activeBounds.first + pillDeltaY.value)
+                    pillDeltaH.snapTo(prevBounds.second - activeBounds.second + pillDeltaH.value)
+                    pillDeltaX.snapTo(prevBounds.third - activeBounds.third + pillDeltaX.value)
+                    launch { pillDeltaY.animateTo(0f, EchoMotion.spatialBouncy()) }
+                    launch { pillDeltaH.animateTo(0f, EchoMotion.spatialBouncy()) }
+                    launch { pillDeltaX.animateTo(0f, EchoMotion.spatialBouncy()) }
+                }
+                lastPillKey = activeSidebarKey
+                lastPillBounds = activeBounds
+            } else if (activeSidebarKey == null) {
+                lastPillKey = null
+            }
+        }
+        val pillAlpha by animateFloatAsState(
+            targetValue = if (activeSidebarKey != null && activeBounds != null) 1f else 0f,
+            animationSpec = EchoMotion.effectsFast(),
+            label = "sidebar_sliding_pill_alpha"
+        )
+        val useSlidingPill = activeBounds != null
+
+        Box(
             modifier = Modifier
                 .weight(1f)
-                .verticalFadingEdge(topFade = topFade, bottomFade = bottomFade),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
-            contentPadding = PaddingValues(top = 2.dp, bottom = 56.dp)
+                .fillMaxWidth()
+                .clipToBounds()
+                .onGloballyPositioned { listBoxCoords = it }
         ) {
-            items(primaryViews, key = { it.nav.name }) { def ->
-                val isSelected = !settingsActive && selectedAppKey == null && state.view == def.nav
-                SidebarNavItemRow(
-                    label = def.label,
-                    iconRes = def.iconRes,
-                    accentColor = def.badgeColor,
-                    count = def.count,
-                    selected = isSelected,
-                    verticalPad = rowVerticalPad,
-                    onClick = {
-                        onSelectAppKey(null)
-                        viewModel.selectView(def.nav)
-                    }
-                )
+            if (activeBounds != null && pillAlpha > 0.01f) {
+                val drawTop = activeBounds.first + pillDeltaY.value
+                val drawHeight = (activeBounds.second + pillDeltaH.value).coerceAtLeast(1f)
+                val drawStart = (activeBounds.third + pillDeltaX.value).coerceAtLeast(0f)
+                val flightStretch = (abs(pillDeltaY.value) / 360f).coerceIn(0f, 1f)
+                val heightDp = with(density) { drawHeight.toDp() }
+                val startDp = with(density) { drawStart.toDp() }
+                Surface(
+                    color = if (tokens.isLiquidGlass) Color.White.copy(alpha = 0.86f) else tokens.bgSubtle,
+                    shape = RoundedCornerShape(tokens.navPillCorner),
+                    border = if (tokens.isLiquidGlass) BorderStroke(0.75.dp, Color.White) else null,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = startDp)
+                        .height(heightDp)
+                        .graphicsLayer {
+                            translationY = drawTop
+                            alpha = pillAlpha
+                            scaleY = 1f + 0.10f * flightStretch
+                            scaleX = 1f - 0.03f * flightStretch
+                        }
+                ) {}
             }
 
-            item(key = "__others_toggle__") {
-                SidebarOthersToggleRow(
-                    expanded = othersExpanded,
-                    hasActiveChild = isSecondaryActive && !othersExpanded,
-                    verticalPad = rowVerticalPad,
-                    onClick = { othersExpanded = !othersExpanded }
-                )
-            }
+            LazyColumn(
+                state = sidebarListState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalFadingEdge(topFade = topFade, bottomFade = bottomFade),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+                contentPadding = PaddingValues(top = 2.dp, bottom = 56.dp)
+            ) {
+                items(primaryViews, key = { it.nav.name }) { def ->
+                    val itemKey = "nav:${def.nav.name}"
+                    val isSelected = !settingsActive && selectedAppKey == null && state.view == def.nav
+                    SidebarNavItemRow(
+                        label = def.label,
+                        iconRes = def.iconRes,
+                        accentColor = def.badgeColor,
+                        count = def.count,
+                        selected = isSelected,
+                        drawOwnSelectionPill = !useSlidingPill,
+                        verticalPad = rowVerticalPad,
+                        modifier = Modifier.onGloballyPositioned { coords ->
+                            val parent = listBoxCoords ?: return@onGloballyPositioned
+                            if (parent.isAttached && coords.isAttached) {
+                                val pos = parent.localPositionOf(coords, Offset.Zero)
+                                itemBoundsMap[itemKey] = Triple(pos.y, coords.size.height.toFloat(), 0f)
+                            }
+                        },
+                        onClick = {
+                            onSelectAppKey(null)
+                            viewModel.selectView(def.nav)
+                        }
+                    )
+                }
 
-            item(key = "__others_expanded_group__") {
-                AnimatedVisibility(
-                    visible = othersExpanded,
-                    enter = expandVertically(tween(240, easing = FastOutSlowInEasing)) + fadeIn(tween(200)),
-                    exit = shrinkVertically(tween(200, easing = FastOutSlowInEasing)) + fadeOut(tween(150))
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                item(key = "__others_toggle__") {
+                    SidebarOthersToggleRow(
+                        expanded = othersExpanded,
+                        hasActiveChild = isSecondaryActive && !othersExpanded,
+                        verticalPad = rowVerticalPad,
+                        onClick = { othersExpanded = !othersExpanded }
+                    )
+                }
+
+                item(key = "__others_expanded_group__") {
+                    AnimatedVisibility(
+                        visible = othersExpanded,
+                        enter = expandVertically(EchoMotion.spatialDefault()) + fadeIn(EchoMotion.effectsFast()),
+                        exit = shrinkVertically(EchoMotion.spatialExit()) + fadeOut(EchoMotion.effectsFast())
                     ) {
-                        secondaryViews.forEach { def ->
-                            val isSelected = !settingsActive && selectedAppKey == null && state.view == def.nav
-                            SidebarNavItemRow(
-                                label = def.label,
-                                iconRes = def.iconRes,
-                                accentColor = def.badgeColor,
-                                count = def.count,
-                                selected = isSelected,
-                                verticalPad = rowVerticalPad,
-                                indented = true,
-                                onClick = {
-                                    onSelectAppKey(null)
-                                    viewModel.selectView(def.nav)
-                                }
-                            )
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            val indentPx = with(density) { 12.dp.toPx() }
+                            secondaryViews.forEach { def ->
+                                val itemKey = "nav:${def.nav.name}"
+                                val isSelected = !settingsActive && selectedAppKey == null && state.view == def.nav
+                                SidebarNavItemRow(
+                                    label = def.label,
+                                    iconRes = def.iconRes,
+                                    accentColor = def.badgeColor,
+                                    count = def.count,
+                                    selected = isSelected,
+                                    drawOwnSelectionPill = !useSlidingPill,
+                                    verticalPad = rowVerticalPad,
+                                    indented = true,
+                                    modifier = Modifier.onGloballyPositioned { coords ->
+                                        val parent = listBoxCoords ?: return@onGloballyPositioned
+                                        if (parent.isAttached && coords.isAttached) {
+                                            val pos = parent.localPositionOf(coords, Offset.Zero)
+                                            itemBoundsMap[itemKey] = Triple(pos.y, coords.size.height.toFloat(), indentPx)
+                                        }
+                                    },
+                                    onClick = {
+                                        onSelectAppKey(null)
+                                        viewModel.selectView(def.nav)
+                                    }
+                                )
+                            }
                         }
                     }
                 }
-            }
 
-            if (appEntries.isNotEmpty()) {
-                item(key = "__apps_header__") {
-                    Text(
-                        text = "应用",
-                        color = tokens.textMuted,
-                        fontSize = 12.sp,
-                        fontFamily = EchoUiZhFontFamily,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(start = 10.dp, top = 14.dp, bottom = 4.dp)
-                    )
-                }
-                items(appEntries, key = { it.appKey }) { entry ->
-                    SidebarAppItemRow(
-                        entry = entry,
-                        selected = !settingsActive && selectedAppKey == entry.appKey,
-                        onClick = { onSelectAppKey(entry.appKey) }
-                    )
+                if (appEntries.isNotEmpty()) {
+                    item(key = "__apps_header__") {
+                        Text(
+                            text = "应用",
+                            color = tokens.textMuted,
+                            fontSize = 12.sp,
+                            fontFamily = EchoUiZhFontFamily,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.padding(start = 10.dp, top = 14.dp, bottom = 4.dp)
+                        )
+                    }
+                    items(appEntries, key = { it.appKey }) { entry ->
+                        val itemKey = "app:${entry.appKey}"
+                        SidebarAppItemRow(
+                            entry = entry,
+                            selected = !settingsActive && selectedAppKey == entry.appKey,
+                            drawOwnSelectionPill = !useSlidingPill,
+                            modifier = Modifier.onGloballyPositioned { coords ->
+                                val parent = listBoxCoords ?: return@onGloballyPositioned
+                                if (parent.isAttached && coords.isAttached) {
+                                    val pos = parent.localPositionOf(coords, Offset.Zero)
+                                    itemBoundsMap[itemKey] = Triple(pos.y, coords.size.height.toFloat(), 0f)
+                                }
+                            },
+                            onClick = { onSelectAppKey(entry.appKey) }
+                        )
+                    }
                 }
             }
         }
@@ -3477,34 +3689,34 @@ private fun SidebarNavItemRow(
     selected: Boolean,
     verticalPad: androidx.compose.ui.unit.Dp,
     indented: Boolean = false,
+    drawOwnSelectionPill: Boolean = true,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     val tokens = LocalUxjlTokens.current
     val iconTint by animateColorAsState(
         targetValue = if (selected) tokens.textPrimary else tokens.textSecondary,
-        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+        animationSpec = EchoMotion.effectsFast(),
         label = "sidebar_icon_tint"
     )
     val iconScale by animateFloatAsState(
-        targetValue = if (selected) 1.05f else 1.0f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
+        targetValue = if (selected) 1.06f else 1.0f,
+        animationSpec = EchoMotion.spatialBouncy(),
         label = "sidebar_icon_scale"
     )
     val rowInteraction = remember { MutableInteractionSource() }
+    val showPill = selected && drawOwnSelectionPill
     Surface(
         onClick = onClick,
         interactionSource = rowInteraction,
         color = when {
-            !selected -> Color.Transparent
+            !showPill -> Color.Transparent
             tokens.isLiquidGlass -> Color.White.copy(alpha = 0.86f)
             else -> tokens.bgSubtle
         },
         shape = RoundedCornerShape(tokens.navPillCorner),
-        border = if (selected && tokens.isLiquidGlass) BorderStroke(0.75.dp, Color.White) else null,
-        modifier = Modifier
+        border = if (showPill && tokens.isLiquidGlass) BorderStroke(0.75.dp, Color.White) else null,
+        modifier = modifier
             .fillMaxWidth()
             .padding(start = if (indented) 12.dp else 0.dp)
             .echoGelPress(rowInteraction)
@@ -3559,12 +3771,12 @@ private fun SidebarOthersToggleRow(
     val tokens = LocalUxjlTokens.current
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 90f else 0f,
-        animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+        animationSpec = EchoMotion.spatialFast(),
         label = "others_chevron_rotation"
     )
     val iconTint by animateColorAsState(
         targetValue = if (hasActiveChild || expanded) tokens.textPrimary else tokens.textSecondary,
-        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+        animationSpec = EchoMotion.effectsFast(),
         label = "others_icon_tint"
     )
     Surface(
@@ -3612,21 +3824,24 @@ private fun SidebarOthersToggleRow(
 private fun SidebarAppItemRow(
     entry: AppDirectoryEntry,
     selected: Boolean,
+    drawOwnSelectionPill: Boolean = true,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     val tokens = LocalUxjlTokens.current
     val rowInteraction = remember { MutableInteractionSource() }
+    val showPill = selected && drawOwnSelectionPill
     Surface(
         onClick = onClick,
         interactionSource = rowInteraction,
         color = when {
-            !selected -> Color.Transparent
+            !showPill -> Color.Transparent
             tokens.isLiquidGlass -> Color.White.copy(alpha = 0.86f)
             else -> tokens.bgSubtle
         },
         shape = RoundedCornerShape(tokens.navPillCorner),
-        border = if (selected && tokens.isLiquidGlass) BorderStroke(0.75.dp, Color.White) else null,
-        modifier = Modifier
+        border = if (showPill && tokens.isLiquidGlass) BorderStroke(0.75.dp, Color.White) else null,
+        modifier = modifier
             .fillMaxWidth()
             .echoGelPress(rowInteraction)
     ) {
@@ -3928,13 +4143,21 @@ private fun LargeScreenContentFeedPane(
                             )
                         }
                         itemsIndexed(groupList, key = { _, thread -> thread.key }) { idx, thread ->
-                            ThreadSummaryCard(
-                                thread = thread,
-                                isSelected = false,
-                                isFirstInGroup = idx == 0,
-                                isLastInGroup = idx == groupList.lastIndex,
-                                onClick = { onOpenThread(thread) }
-                            )
+                            Box(
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = EchoMotion.effectsFast(),
+                                    placementSpec = EchoMotion.spatialDefault(),
+                                    fadeOutSpec = EchoMotion.effectsFast()
+                                )
+                            ) {
+                                ThreadSummaryCard(
+                                    thread = thread,
+                                    isSelected = false,
+                                    isFirstInGroup = idx == 0,
+                                    isLastInGroup = idx == groupList.lastIndex,
+                                    onClick = { onOpenThread(thread) }
+                                )
+                            }
                         }
                     }
                 } else {
@@ -3954,20 +4177,28 @@ private fun LargeScreenContentFeedPane(
                             )
                         }
                         itemsIndexed(groupList, key = { _, item -> item.id }) { idx, item ->
-                            NotificationCard(
-                                item = item,
-                                tapToOpenApp = state.flags.tapCardToOpenApp,
-                                isSelected = false,
-                                isParallelMode = false,
-                                isFirstInGroup = idx == 0,
-                                isLastInGroup = idx == groupList.lastIndex,
-                                onOpenDetail = { onOpenDetail(item) },
-                                onDirectJump = { onDirectJump(item) },
-                                onOpenImage = { path -> onOpenImage(path) },
-                                onToggleStar = { viewModel.toggleStar(item) },
-                                onTogglePickedUp = { viewModel.togglePickedUp(item) },
-                                onDelete = { viewModel.deleteItem(item) }
-                            )
+                            Box(
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = EchoMotion.effectsFast(),
+                                    placementSpec = EchoMotion.spatialDefault(),
+                                    fadeOutSpec = EchoMotion.effectsFast()
+                                )
+                            ) {
+                                NotificationCard(
+                                    item = item,
+                                    tapToOpenApp = state.flags.tapCardToOpenApp,
+                                    isSelected = false,
+                                    isParallelMode = false,
+                                    isFirstInGroup = idx == 0,
+                                    isLastInGroup = idx == groupList.lastIndex,
+                                    onOpenDetail = { onOpenDetail(item) },
+                                    onDirectJump = { onDirectJump(item) },
+                                    onOpenImage = { path -> onOpenImage(path) },
+                                    onToggleStar = { viewModel.toggleStar(item) },
+                                    onTogglePickedUp = { viewModel.togglePickedUp(item) },
+                                    onDelete = { viewModel.deleteItem(item) }
+                                )
+                            }
                         }
                     }
                 }

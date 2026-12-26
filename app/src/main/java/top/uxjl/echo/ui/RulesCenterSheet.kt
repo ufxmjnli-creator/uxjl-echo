@@ -94,7 +94,9 @@ import top.uxjl.echo.ui.theme.verticalFadingEdge
 import top.uxjl.echo.ui.theme.echoGelPress
 import top.uxjl.echo.ui.theme.LocalLiquidGlassBackdrop
 import com.kyant.backdrop.Backdrop
+import top.uxjl.echo.ui.theme.EchoGlassModalHost
 import top.uxjl.echo.ui.theme.EchoLiquidSwitch
+import top.uxjl.echo.ui.theme.EchoMotion
 import top.uxjl.echo.ui.theme.echoLiquidGlass
 import top.uxjl.echo.ui.theme.liquidGlassBackdropSource
 import top.uxjl.echo.ui.theme.rememberCombinedGlassBackdrop
@@ -318,11 +320,11 @@ fun RulesCenterSheet(
             modifier = contentModifier,
             transitionSpec = {
                 if (targetState.depth > initialState.depth) {
-                    (slideInHorizontally(tween(180)) { it / 6 } + fadeIn(tween(180)))
-                        .togetherWith(slideOutHorizontally(tween(160)) { -it / 8 } + fadeOut(tween(140)))
+                    (slideInHorizontally(EchoMotion.spatialDefault()) { it / 6 } + fadeIn(EchoMotion.effectsFast()))
+                        .togetherWith(slideOutHorizontally(EchoMotion.spatialExit()) { -it / 8 } + fadeOut(EchoMotion.effectsFast()))
                 } else {
-                    (slideInHorizontally(tween(180)) { -it / 6 } + fadeIn(tween(180)))
-                        .togetherWith(slideOutHorizontally(tween(160)) { it / 8 } + fadeOut(tween(140)))
+                    (slideInHorizontally(EchoMotion.spatialDefault()) { -it / 6 } + fadeIn(EchoMotion.effectsFast()))
+                        .togetherWith(slideOutHorizontally(EchoMotion.spatialExit()) { it / 8 } + fadeOut(EchoMotion.effectsFast()))
                 }
             },
             label = "settingsDrilldown"
@@ -1525,10 +1527,10 @@ fun RulesCenterSheet(
         }
     }
 
-    if (showImportBox) {
-        val useGlassImport = tokens.isLiquidGlass &&
-            android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
-            settingsHeaderBackdrop != null
+    val useGlassImport = tokens.isLiquidGlass &&
+        android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
+        settingsHeaderBackdrop != null
+    if (showImportBox || useGlassImport) {
         val importCardBody: @Composable () -> Unit = {
             Column(
                 modifier = Modifier
@@ -1573,18 +1575,12 @@ fun RulesCenterSheet(
             }
         }
         if (useGlassImport) {
-            BackHandler(onBack = { showImportBox = false })
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .imePadding()
-                    .background(Color.Black.copy(alpha = 0.16f))
-                    .clickable(
-                        indication = null,
-                        interactionSource = remember { MutableInteractionSource() },
-                        onClick = { showImportBox = false }
-                    ),
-                contentAlignment = Alignment.Center
+            EchoGlassModalHost(
+                visible = showImportBox,
+                onDismiss = { showImportBox = false },
+                alignment = Alignment.Center,
+                fromBottom = false,
+                modifier = Modifier.imePadding()
             ) {
                 Surface(
                     color = Color.Transparent,
@@ -1614,7 +1610,7 @@ fun RulesCenterSheet(
                     importCardBody()
                 }
             }
-        } else {
+        } else if (showImportBox) {
             Dialog(
                 onDismissRequest = { showImportBox = false },
                 properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -1683,8 +1679,13 @@ fun RulesCenterSheet(
             )
         }
     }
-    whatsNewPayload?.let { (ver, icon) ->
+    var lastWhatsNewPayload by remember { mutableStateOf<Pair<String, Int>?>(null) }
+    if (whatsNewPayload != null) {
+        lastWhatsNewPayload = whatsNewPayload
+    }
+    lastWhatsNewPayload?.let { (ver, icon) ->
         WhatsNewDialog(
+            visible = whatsNewPayload != null,
             versionName = ver,
             iconRes = icon,
             backdropOverride = settingsHeaderBackdrop,
@@ -2393,6 +2394,7 @@ private fun DataActionRow(
 internal fun WhatsNewDialog(
     versionName: String,
     @DrawableRes iconRes: Int,
+    visible: Boolean = true,
     backdropOverride: Backdrop? = null,
     onDismiss: () -> Unit
 ) {
@@ -2513,17 +2515,11 @@ internal fun WhatsNewDialog(
     }
 
     if (useGlassModal) {
-        BackHandler(onBack = onDismiss)
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.16f))
-                .clickable(
-                    indication = null,
-                    interactionSource = remember { MutableInteractionSource() },
-                    onClick = onDismiss
-                ),
-            contentAlignment = Alignment.Center
+        EchoGlassModalHost(
+            visible = visible,
+            onDismiss = onDismiss,
+            alignment = Alignment.Center,
+            fromBottom = false
         ) {
             Surface(
                 color = Color.Transparent,
@@ -2554,7 +2550,7 @@ internal fun WhatsNewDialog(
                 cardContent()
             }
         }
-    } else {
+    } else if (visible) {
         Dialog(
             onDismissRequest = onDismiss,
             properties = DialogProperties(usePlatformDefaultWidth = false)

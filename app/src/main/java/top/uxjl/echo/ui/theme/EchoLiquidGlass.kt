@@ -1,14 +1,27 @@
 package top.uxjl.echo.ui.theme
 
 import android.os.Build
-import android.provider.Settings
 import android.view.HapticFeedbackConstants
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -27,7 +40,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
@@ -46,19 +58,131 @@ import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.sign
 
-val LocalLiquidGlassBackdrop = compositionLocalOf<Backdrop?> { null }
+/**
+ * Unified physics-based motion tokens grounded in:
+ * 1. Apple SwiftUI `spring(duration:bounce:)` exact conversion:
+ *    stiffness k = (2π / duration)², dampingRatio ζ = 1 - bounce (for bounce >= 0)
+ * 2. Material 3 Expressive Spatial vs. Effects spring split:
+ *    - Spatial springs (position, size, scale, shape): allow subtle physical overshoot
+ *    - Effects springs (opacity, color, blur): critically damped (ζ = 1.0, zero overshoot)
+ */
+object EchoMotion {
+    fun <T> appleSpring(
+        durationSec: Float,
+        bounce: Float = 0f,
+        visibilityThreshold: T? = null
+    ): SpringSpec<T> {
+        val omega = (2.0 * PI / durationSec.coerceAtLeast(0.08f)).toFloat()
+        val stiffness = omega * omega
+        val dampingRatio = if (bounce >= 0f) {
+            (1f - bounce).coerceIn(0.25f, 1.0f)
+        } else {
+            (1f / (1f + bounce).coerceAtLeast(0.25f)).coerceAtLeast(1.0f)
+        }
+        return spring(
+            dampingRatio = dampingRatio,
+            stiffness = stiffness,
+            visibilityThreshold = visibilityThreshold
+        )
+    }
 
-@Composable
-internal fun rememberReducedMotion(): Boolean {
-    val context = LocalContext.current
-    return remember(context) {
-        runCatching {
-            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
-        }.getOrDefault(false)
+    /** Fast spatial micro-interactions: buttons, pills, toast, chevron, press bounce. */
+    fun <T> spatialFast(visibilityThreshold: T? = null): SpringSpec<T> =
+        appleSpring(durationSec = 0.28f, bounce = 0.16f, visibilityThreshold = visibilityThreshold)
+
+    /** Primary spatial transitions: modals, sheets, page drill-in, list item placement. */
+    fun <T> spatialDefault(visibilityThreshold: T? = null): SpringSpec<T> =
+        appleSpring(durationSec = 0.36f, bounce = 0.12f, visibilityThreshold = visibilityThreshold)
+
+    /** Lively liquid droplet glide: sidebar active pill & icon settle. */
+    fun <T> spatialBouncy(visibilityThreshold: T? = null): SpringSpec<T> =
+        appleSpring(durationSec = 0.34f, bounce = 0.22f, visibilityThreshold = visibilityThreshold)
+
+    /** Apple HIG rule: exits resolve faster than entries with zero overshoot. */
+    fun <T> spatialExit(visibilityThreshold: T? = null): SpringSpec<T> =
+        appleSpring(durationSec = 0.22f, bounce = 0.0f, visibilityThreshold = visibilityThreshold)
+
+    /** Fast critically-damped effects spring for opacity & color (zero overshoot). */
+    fun <T> effectsFast(visibilityThreshold: T? = null): SpringSpec<T> =
+        spring(dampingRatio = 1.0f, stiffness = 700f, visibilityThreshold = visibilityThreshold)
+
+    /** Smooth critically-damped effects spring for scrim & surface fades (zero overshoot). */
+    fun <T> effectsDefault(visibilityThreshold: T? = null): SpringSpec<T> =
+        spring(dampingRatio = 1.0f, stiffness = 420f, visibilityThreshold = visibilityThreshold)
+
+    /** Apple iOS rubber-band damping formula: b = (1 - 1 / (x * c / d + 1)) * d */
+    fun rubberBand(offset: Float, dimension: Float, coeff: Float = 0.55f): Float {
+        if (dimension <= 0f || offset == 0f) return 0f
+        val absOffset = abs(offset)
+        val damped = (1f - 1f / (absOffset * coeff / dimension + 1f)) * dimension
+        return damped * sign(offset)
     }
 }
+
+/**
+ * In-window Liquid Glass modal overlay with Apple-style spring entrance & faster critically-damped exit.
+ */
+@Composable
+fun EchoGlassModalHost(
+    visible: Boolean,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    alignment: Alignment = Alignment.Center,
+    fromBottom: Boolean = false,
+    scrimAlpha: Float = 0.16f,
+    content: @Composable () -> Unit
+) {
+    BackHandler(enabled = visible, onBack = onDismiss)
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(animationSpec = EchoMotion.effectsDefault()),
+        exit = fadeOut(animationSpec = EchoMotion.effectsFast()),
+        modifier = modifier.fillMaxSize()
+    ) {
+        val cardEnter: EnterTransition = if (fromBottom) {
+            slideInVertically(animationSpec = EchoMotion.spatialDefault()) { it / 3 } +
+                scaleIn(animationSpec = EchoMotion.spatialDefault(), initialScale = 0.94f) +
+                fadeIn(animationSpec = EchoMotion.effectsFast())
+        } else {
+            scaleIn(animationSpec = EchoMotion.spatialDefault(), initialScale = 0.90f) +
+                fadeIn(animationSpec = EchoMotion.effectsFast())
+        }
+        val cardExit: ExitTransition = if (fromBottom) {
+            slideOutVertically(animationSpec = EchoMotion.spatialExit()) { it / 4 } +
+                scaleOut(animationSpec = EchoMotion.spatialExit(), targetScale = 0.96f) +
+                fadeOut(animationSpec = EchoMotion.effectsFast())
+        } else {
+            scaleOut(animationSpec = EchoMotion.spatialExit(), targetScale = 0.94f) +
+                fadeOut(animationSpec = EchoMotion.effectsFast())
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = scrimAlpha))
+                .clickable(
+                    indication = null,
+                    interactionSource = remember { MutableInteractionSource() },
+                    onClick = onDismiss
+                ),
+            contentAlignment = alignment
+        ) {
+            Box(
+                modifier = Modifier.animateEnterExit(
+                    enter = cardEnter,
+                    exit = cardExit
+                )
+            ) {
+                content()
+            }
+        }
+    }
+}
+
+val LocalLiquidGlassBackdrop = compositionLocalOf<Backdrop?> { null }
 
 @Composable
 fun rememberLiquidGlassBackdropState(): LayerBackdrop = rememberLayerBackdrop()
@@ -117,15 +241,14 @@ fun Modifier.echoLiquidGlass(
         return@composed this
     }
 
-    val reducedMotion = rememberReducedMotion()
-    val pressed = if (interactionSource != null && !reducedMotion) {
+    val pressed = if (interactionSource != null) {
         interactionSource.collectIsPressedAsState().value
     } else {
         false
     }
     val pressProgress by animateFloatAsState(
         targetValue = if (pressed) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.6f, stiffness = 520f),
+        animationSpec = EchoMotion.spatialFast(),
         label = "echo_glass_press_glow"
     )
 
@@ -198,19 +321,18 @@ fun EchoLiquidSwitch(
     }
 
     val view = LocalView.current
-    val reducedMotion = rememberReducedMotion()
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val targetFraction = if (checked) 1f else 0f
     val fraction by animateFloatAsState(
         targetValue = targetFraction,
-        animationSpec = spring(dampingRatio = 0.68f, stiffness = 460f),
+        animationSpec = EchoMotion.appleSpring(durationSec = 0.29f, bounce = 0.22f),
         label = "echo_liquid_switch_pos"
     )
     val isInFlight = abs(fraction - targetFraction) > 0.04f
     val glassMorph by animateFloatAsState(
-        targetValue = if (!reducedMotion && (pressed || isInFlight)) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.62f, stiffness = 520f),
+        targetValue = if (pressed || isInFlight) 1f else 0f,
+        animationSpec = EchoMotion.spatialFast(),
         label = "echo_liquid_switch_morph"
     )
 
@@ -298,12 +420,11 @@ fun Modifier.echoGelPress(
     enabled: Boolean = true
 ): Modifier = composed {
     val tokens = LocalUxjlTokens.current
-    val reducedMotion = rememberReducedMotion()
-    if (!enabled || !tokens.isLiquidGlass || reducedMotion) return@composed this
+    if (!enabled || !tokens.isLiquidGlass) return@composed this
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed) 0.96f else 1f,
-        animationSpec = spring(dampingRatio = 0.55f, stiffness = 480f),
+        animationSpec = EchoMotion.spatialFast(),
         label = "echo_gel_press"
     )
     this.graphicsLayer {

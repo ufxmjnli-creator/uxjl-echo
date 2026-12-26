@@ -1,11 +1,10 @@
 package top.uxjl.echo.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
@@ -36,6 +35,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import top.uxjl.echo.ui.theme.EchoMotion
 import top.uxjl.echo.ui.theme.EchoUiZhFontFamily
 import top.uxjl.echo.ui.theme.LocalUxjlTokens
 import top.uxjl.echo.ui.theme.echoLiquidGlass
@@ -92,11 +92,12 @@ fun EchoToastHost(
     ) {
         AnimatedVisibility(
             visible = active != null,
-            enter = slideInVertically(tween(200, easing = FastOutSlowInEasing)) { it / 2 } +
-                fadeIn(tween(180)) +
-                scaleIn(tween(200, easing = FastOutSlowInEasing), initialScale = 0.96f),
-            exit = slideOutVertically(tween(160, easing = FastOutSlowInEasing)) { it / 2 } +
-                fadeOut(tween(150))
+            enter = slideInVertically(EchoMotion.spatialFast()) { it / 2 } +
+                scaleIn(EchoMotion.spatialFast(), initialScale = 0.92f) +
+                fadeIn(EchoMotion.effectsFast()),
+            exit = slideOutVertically(EchoMotion.spatialExit()) { it / 2 } +
+                scaleOut(EchoMotion.spatialExit(), targetScale = 0.95f) +
+                fadeOut(EchoMotion.effectsFast())
         ) {
             val msg = active ?: lastMessage ?: return@AnimatedVisibility
             val dotColor = when (msg.kind) {
