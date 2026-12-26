@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.view.HapticFeedbackConstants
 import android.net.Uri
 import android.provider.Settings
 import android.widget.Toast
@@ -40,6 +41,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -71,6 +73,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -1523,58 +1526,108 @@ fun RulesCenterSheet(
     }
 
     if (showImportBox) {
-        Dialog(
-            onDismissRequest = { showImportBox = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false)
-        ) {
-            Surface(
-                color = tokens.bgSurface,
-                shape = RoundedCornerShape(22.dp),
-                border = BorderStroke(0.75.dp, tokens.borderHairline),
+        val useGlassImport = tokens.isLiquidGlass &&
+            android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
+            settingsHeaderBackdrop != null
+        val importCardBody: @Composable () -> Unit = {
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth(0.92f)
-                    .widthIn(max = 440.dp)
+                    .fillMaxWidth()
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                Text(
+                    text = "导入规则",
+                    color = tokens.textPrimary,
+                    fontSize = 16.5.sp,
+                    fontFamily = EchoUiZhFontFamily,
+                    fontWeight = FontWeight.SemiBold
+                )
+                CompactInput(
+                    value = draftImportJson,
+                    onValueChange = { draftImportJson = it },
+                    placeholder = "粘贴 JSON 格式的规则文本",
+                    singleLine = false
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "导入规则",
-                        color = tokens.textPrimary,
-                        fontSize = 16.5.sp,
-                        fontFamily = EchoUiZhFontFamily,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    CompactInput(
-                        value = draftImportJson,
-                        onValueChange = { draftImportJson = it },
-                        placeholder = "粘贴 JSON 格式的规则文本",
-                        singleLine = false
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        SmallActionPill("取消", tokens.bgSubtle, tokens.textSecondary) {
-                            showImportBox = false
-                        }
-                        Spacer(modifier = Modifier.size(8.dp))
-                        SmallActionPill("确认导入", tokens.textPrimary, tokens.bgSurface) {
-                            onImportJson(draftImportJson) { count, err ->
-                                if (err != null) {
-                                    echoToast.show(err, EchoToastKind.WARNING)
-                                } else {
-                                    echoToast.show("已导入 $count 条规则", EchoToastKind.SUCCESS)
-                                    draftImportJson = ""
-                                    showImportBox = false
-                                }
+                    SmallActionPill("取消", tokens.bgSubtle, tokens.textSecondary) {
+                        showImportBox = false
+                    }
+                    Spacer(modifier = Modifier.size(8.dp))
+                    SmallActionPill("确认导入", tokens.textPrimary, tokens.bgSurface) {
+                        onImportJson(draftImportJson) { count, err ->
+                            if (err != null) {
+                                echoToast.show(err, EchoToastKind.WARNING)
+                            } else {
+                                echoToast.show("已导入 $count 条规则", EchoToastKind.SUCCESS)
+                                draftImportJson = ""
+                                showImportBox = false
                             }
                         }
                     }
+                }
+            }
+        }
+        if (useGlassImport) {
+            BackHandler(onBack = { showImportBox = false })
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .imePadding()
+                    .background(Color.Black.copy(alpha = 0.16f))
+                    .clickable(
+                        indication = null,
+                        interactionSource = remember { MutableInteractionSource() },
+                        onClick = { showImportBox = false }
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Surface(
+                    color = Color.Transparent,
+                    shape = RoundedCornerShape(26.dp),
+                    modifier = Modifier
+                        .fillMaxWidth(0.92f)
+                        .widthIn(max = 440.dp)
+                        .clickable(
+                            indication = null,
+                            interactionSource = remember { MutableInteractionSource() },
+                            onClick = {}
+                        )
+                        .echoLiquidGlass(
+                            cornerRadius = 26.dp,
+                            enabled = true,
+                            tintAlpha = 0.34f,
+                            blurRadius = 10.dp,
+                            lensHeight = 18.dp,
+                            lensAmount = 38.dp,
+                            chromaticAberration = true,
+                            shadowRadius = 20.dp,
+                            shadowAlpha = 0.12f,
+                            shadowOffsetY = 8.dp,
+                            backdropOverride = settingsHeaderBackdrop
+                        )
+                ) {
+                    importCardBody()
+                }
+            }
+        } else {
+            Dialog(
+                onDismissRequest = { showImportBox = false },
+                properties = DialogProperties(usePlatformDefaultWidth = false)
+            ) {
+                Surface(
+                    color = tokens.bgSurface,
+                    shape = RoundedCornerShape(tokens.containerCorner),
+                    border = BorderStroke(0.75.dp, tokens.borderHairline),
+                    modifier = Modifier
+                        .fillMaxWidth(0.92f)
+                        .widthIn(max = 440.dp)
+                ) {
+                    importCardBody()
                 }
             }
         }
@@ -2529,6 +2582,7 @@ private fun EchoThemeGalleryCard(
     modifier: Modifier = Modifier
 ) {
     val tokens = LocalUxjlTokens.current
+    val view = LocalView.current
     val cardInteraction = remember { MutableInteractionSource() }
     val frameShape = RoundedCornerShape(15.dp)
 
@@ -2573,7 +2627,10 @@ private fun EchoThemeGalleryCard(
     Column(
         modifier = modifier
             .echoGelPress(cardInteraction)
-            .clickable(interactionSource = cardInteraction, indication = null, onClick = onClick),
+            .clickable(interactionSource = cardInteraction, indication = null) {
+                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                onClick()
+            },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(9.dp)
     ) {

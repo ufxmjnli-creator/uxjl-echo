@@ -1,6 +1,8 @@
 package top.uxjl.echo.ui.theme
 
 import android.os.Build
+import android.provider.Settings
+import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.interaction.InteractionSource
@@ -25,7 +27,9 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
@@ -45,6 +49,16 @@ import com.kyant.backdrop.shadow.Shadow
 import kotlin.math.abs
 
 val LocalLiquidGlassBackdrop = compositionLocalOf<Backdrop?> { null }
+
+@Composable
+internal fun rememberReducedMotion(): Boolean {
+    val context = LocalContext.current
+    return remember(context) {
+        runCatching {
+            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+        }.getOrDefault(false)
+    }
+}
 
 @Composable
 fun rememberLiquidGlassBackdropState(): LayerBackdrop = rememberLayerBackdrop()
@@ -103,7 +117,8 @@ fun Modifier.echoLiquidGlass(
         return@composed this
     }
 
-    val pressed = if (interactionSource != null) {
+    val reducedMotion = rememberReducedMotion()
+    val pressed = if (interactionSource != null && !reducedMotion) {
         interactionSource.collectIsPressedAsState().value
     } else {
         false
@@ -182,6 +197,8 @@ fun EchoLiquidSwitch(
         return
     }
 
+    val view = LocalView.current
+    val reducedMotion = rememberReducedMotion()
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val targetFraction = if (checked) 1f else 0f
@@ -192,7 +209,7 @@ fun EchoLiquidSwitch(
     )
     val isInFlight = abs(fraction - targetFraction) > 0.04f
     val glassMorph by animateFloatAsState(
-        targetValue = if (pressed || isInFlight) 1f else 0f,
+        targetValue = if (!reducedMotion && (pressed || isInFlight)) 1f else 0f,
         animationSpec = spring(dampingRatio = 0.62f, stiffness = 520f),
         label = "echo_liquid_switch_morph"
     )
@@ -212,7 +229,10 @@ fun EchoLiquidSwitch(
                 interactionSource = interactionSource,
                 indication = null,
                 role = Role.Switch,
-                onValueChange = onCheckedChange
+                onValueChange = { next ->
+                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    onCheckedChange(next)
+                }
             ),
         contentAlignment = Alignment.CenterStart
     ) {
@@ -278,7 +298,8 @@ fun Modifier.echoGelPress(
     enabled: Boolean = true
 ): Modifier = composed {
     val tokens = LocalUxjlTokens.current
-    if (!enabled || !tokens.isLiquidGlass) return@composed this
+    val reducedMotion = rememberReducedMotion()
+    if (!enabled || !tokens.isLiquidGlass || reducedMotion) return@composed this
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed) 0.96f else 1f,

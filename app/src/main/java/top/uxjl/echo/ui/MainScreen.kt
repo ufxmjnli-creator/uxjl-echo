@@ -17,6 +17,7 @@ import androidx.compose.animation.core.Spring
 import kotlin.math.roundToInt
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.material3.HorizontalDivider
@@ -40,6 +41,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.view.HapticFeedbackConstants
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
@@ -68,6 +70,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.tappableElement
 import androidx.compose.foundation.layout.asPaddingValues
@@ -1395,7 +1398,9 @@ private fun FullscreenImageDialog(
     relativePath: String,
     onDismiss: () -> Unit
 ) {
+    val tokens = LocalUxjlTokens.current
     val context = LocalContext.current
+    val view = LocalView.current
     val echoToast = LocalEchoToast.current
     val scope = rememberCoroutineScope()
     val bitmap by produceState<ImageBitmap?>(initialValue = null, relativePath) {
@@ -1409,14 +1414,25 @@ private fun FullscreenImageDialog(
     var offset by remember { mutableStateOf(Offset.Zero) }
     var dragDismissY by remember { mutableFloatStateOf(0f) }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
+    val useGlassViewer = tokens.isLiquidGlass &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        LocalLiquidGlassBackdrop.current != null
+
+    val viewerContent: @Composable () -> Unit = {
+        val dragAlpha = (1f - (kotlin.math.abs(dragDismissY) / 900f)).coerceIn(0.35f, 1f)
+        val backdropColor = when {
+            useGlassViewer -> Color(0xECEEF2F8).copy(alpha = 0.92f * dragAlpha)
+            else -> tokens.bgCanvas.copy(alpha = 0.96f * dragAlpha)
+        }
+        val controlFg = tokens.textPrimary
+        val controlBg = if (useGlassViewer) Color.Transparent else tokens.bgSurface
+        val saveInteraction = remember { MutableInteractionSource() }
+        val closeInteraction = remember { MutableInteractionSource() }
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = (1f - (kotlin.math.abs(dragDismissY) / 900f)).coerceIn(0.45f, 1f)))
+                .background(backdropColor)
                 .pointerInput(Unit) {
                     detectTransformGestures { _, pan, zoom, _ ->
                         val nextScale = (scale * zoom).coerceIn(1f, 4f)
@@ -1449,18 +1465,19 @@ private fun FullscreenImageDialog(
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 8.dp, vertical = 24.dp)
+                        .padding(horizontal = 12.dp, vertical = 28.dp)
                         .graphicsLayer(
                             scaleX = scale,
                             scaleY = scale,
                             translationX = offset.x,
                             translationY = offset.y + dragDismissY
                         )
+                        .clip(RoundedCornerShape(16.dp))
                 )
             } else {
                 Text(
                     text = "图片加载中…",
-                    color = Color.White.copy(alpha = 0.72f),
+                    color = tokens.textMuted,
                     fontSize = 14.sp,
                     modifier = Modifier.align(Alignment.Center)
                 )
@@ -1476,6 +1493,7 @@ private fun FullscreenImageDialog(
             ) {
                 Surface(
                     onClick = {
+                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                         scope.launch {
                             val ok = withContext(Dispatchers.IO) {
                                 runCatching {
@@ -1501,22 +1519,52 @@ private fun FullscreenImageDialog(
                             }
                         }
                     },
-                    color = Color.White.copy(alpha = 0.16f),
-                    shape = CircleShape
+                    interactionSource = saveInteraction,
+                    color = controlBg,
+                    shape = CircleShape,
+                    border = if (useGlassViewer) null else BorderStroke(0.75.dp, tokens.borderHairline),
+                    modifier = Modifier
+                        .echoLiquidGlass(
+                            cornerRadius = 20.dp,
+                            enabled = useGlassViewer,
+                            tintAlpha = 0.34f,
+                            blurRadius = 6.dp,
+                            lensHeight = 10.dp,
+                            lensAmount = 20.dp,
+                            shadowRadius = 10.dp,
+                            shadowAlpha = 0.08f,
+                            interactionSource = saveInteraction
+                        )
+                        .echoGelPress(saveInteraction)
                 ) {
                     Text(
                         text = "保存",
-                        color = Color.White,
+                        color = controlFg,
                         fontSize = 13.sp,
                         fontFamily = EchoUiZhFontFamily,
                         fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                        modifier = Modifier.padding(horizontal = 15.dp, vertical = 8.dp)
                     )
                 }
                 Surface(
                     onClick = onDismiss,
-                    color = Color.White.copy(alpha = 0.16f),
-                    shape = CircleShape
+                    interactionSource = closeInteraction,
+                    color = controlBg,
+                    shape = CircleShape,
+                    border = if (useGlassViewer) null else BorderStroke(0.75.dp, tokens.borderHairline),
+                    modifier = Modifier
+                        .echoLiquidGlass(
+                            cornerRadius = 18.dp,
+                            enabled = useGlassViewer,
+                            tintAlpha = 0.34f,
+                            blurRadius = 6.dp,
+                            lensHeight = 10.dp,
+                            lensAmount = 20.dp,
+                            shadowRadius = 10.dp,
+                            shadowAlpha = 0.08f,
+                            interactionSource = closeInteraction
+                        )
+                        .echoGelPress(closeInteraction)
                 ) {
                     Box(
                         modifier = Modifier.size(36.dp),
@@ -1525,12 +1573,24 @@ private fun FullscreenImageDialog(
                         Icon(
                             imageVector = EchoIcons.Close,
                             contentDescription = "关闭预览",
-                            tint = Color.White,
+                            tint = controlFg,
                             modifier = Modifier.size(18.dp)
                         )
                     }
                 }
             }
+        }
+    }
+
+    if (useGlassViewer) {
+        BackHandler(onBack = onDismiss)
+        viewerContent()
+    } else {
+        Dialog(
+            onDismissRequest = onDismiss,
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            viewerContent()
         }
     }
 }
@@ -2070,6 +2130,7 @@ private fun NotificationDetailSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
+                .imePadding()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
