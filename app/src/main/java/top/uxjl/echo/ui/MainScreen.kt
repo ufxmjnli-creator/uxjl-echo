@@ -504,6 +504,8 @@ fun MainScreen(
                         LargeScreenContentFeedPane(
                             state = state,
                             selectedAppKey = selectedAppPkg,
+                            hasListenerPermission = hasListenerPermission,
+                            onGrantPermission = { openNotificationListenerSettings(context) },
                             viewModel = viewModel,
                             onOpenDetail = { activeDetailItem = it },
                             onOpenThread = { activeThreadKey = it.key },
@@ -770,7 +772,7 @@ fun MainScreen(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(start = 10.dp, end = 12.dp, top = 8.dp, bottom = 6.dp),
+                                        .padding(start = 10.dp, end = 12.dp, top = 8.dp, bottom = if (tokens.isLiquidGlass) 2.dp else 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
@@ -943,6 +945,8 @@ fun MainScreen(
                                 LargeScreenContentFeedPane(
                                     state = state,
                                     selectedAppKey = selectedAppPkg,
+                                    hasListenerPermission = hasListenerPermission,
+                                    onGrantPermission = { openNotificationListenerSettings(context) },
                                     viewModel = viewModel,
                                     onOpenDetail = { activeDetailItem = it },
                                     onOpenThread = { activeThreadKey = it.key },
@@ -959,7 +963,8 @@ fun MainScreen(
                                     },
                                     startPadding = 16.dp,
                                     endPadding = 16.dp,
-                                    topPadding = 4.dp,
+                                    topPadding = 2.dp,
+                                    compactTopInset = true,
                                     modifier = Modifier
                                         .weight(1f)
                                         .fillMaxWidth()
@@ -1127,6 +1132,7 @@ fun MainScreen(
                         )
                         MutedAppsSheet(
                             mutedApps = state.mutedApps,
+                            applyNavPadding = false,
                             onUnmute = { app ->
                                 viewModel.unmuteApp(app.packageName)
                             }
@@ -1177,7 +1183,7 @@ private fun InlineDrilldownPane(
     val backInteraction = remember { MutableInteractionSource() }
     Column(
         modifier = modifier
-            .padding(top = 10.dp)
+            .padding(top = if (tokens.isLiquidGlass) 8.dp else 10.dp)
     ) {
         Row(
             modifier = Modifier
@@ -1261,8 +1267,10 @@ private fun InlineDrilldownPane(
                 Modifier
                     .weight(1f)
                     .fillMaxWidth()
+                    .padding(top = 6.dp)
                     .verticalFadingEdge(topFade = if (tokens.isLiquidGlass) 14.dp else 0.dp)
                     .verticalScroll(rememberScrollState())
+                    .padding(top = if (tokens.isLiquidGlass) 10.dp else 2.dp)
             } else {
                 Modifier
                     .weight(1f)
@@ -1568,15 +1576,16 @@ private fun NotificationThumbnail(
 @Composable
 private fun MutedAppsSheet(
     mutedApps: List<MutedAppEntity>,
+    applyNavPadding: Boolean = true,
     onUnmute: (MutedAppEntity) -> Unit
 ) {
     val tokens = LocalUxjlTokens.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .navigationBarsPadding()
+            .then(if (applyNavPadding) Modifier.navigationBarsPadding() else Modifier)
             .padding(horizontal = 20.dp, vertical = 8.dp)
-            .padding(bottom = 18.dp),
+            .padding(bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
@@ -3284,7 +3293,7 @@ private fun LargeScreenAppDirectoryPane(
                 .weight(1f)
                 .verticalFadingEdge(topFade = topFade, bottomFade = bottomFade),
             verticalArrangement = Arrangement.spacedBy(3.dp),
-            contentPadding = PaddingValues(top = 2.dp, bottom = 14.dp)
+            contentPadding = PaddingValues(top = 2.dp, bottom = 56.dp)
         ) {
             items(primaryViews, key = { it.nav.name }) { def ->
                 val isSelected = !settingsActive && selectedAppKey == null && state.view == def.nav
@@ -3593,6 +3602,8 @@ private fun SidebarAppItemRow(
 private fun LargeScreenContentFeedPane(
     state: UiState,
     selectedAppKey: String?,
+    hasListenerPermission: Boolean,
+    onGrantPermission: () -> Unit,
     viewModel: EchoViewModel,
     onOpenDetail: (NotificationEntity) -> Unit,
     onOpenThread: (NotificationThread) -> Unit,
@@ -3602,6 +3613,7 @@ private fun LargeScreenContentFeedPane(
     startPadding: Dp = 4.dp,
     endPadding: Dp = 16.dp,
     topPadding: Dp = 12.dp,
+    compactTopInset: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val tokens = LocalUxjlTokens.current
@@ -3710,7 +3722,11 @@ private fun LargeScreenContentFeedPane(
 
     Box(
         modifier = modifier
-            .padding(start = startPadding, end = endPadding, top = if (tokens.isLiquidGlass) 8.dp else topPadding)
+            .padding(
+                start = startPadding,
+                end = endPadding,
+                top = if (tokens.isLiquidGlass) (if (compactTopInset) 2.dp else 8.dp) else topPadding
+            )
     ) {
     Column(
         modifier = Modifier
@@ -3726,7 +3742,13 @@ private fun LargeScreenContentFeedPane(
 
         val isEmpty = if (state.view == NavView.THREADS && selectedAppKey == null) visibleThreads.isEmpty() else visibleItems.isEmpty()
         if (isEmpty) {
+            val showListenerCta = !hasListenerPermission && state.query.isBlank() && state.view != NavView.CLIPBOARD
             val (emptyMood, emptyTitle, emptySubtitle) = when {
+                showListenerCta -> Triple(
+                    EchoCloudMood.CALM,
+                    "还未开启通知监听",
+                    "开启后，新通知进来时 Echo 会自动帮你收好"
+                )
                 state.query.isNotBlank() -> Triple(
                     EchoCloudMood.CURIOUS,
                     "没翻到相关记录",
@@ -3784,11 +3806,35 @@ private fun LargeScreenContentFeedPane(
                     .fillMaxWidth(),
                 contentAlignment = Alignment.Center
             ) {
-                EchoCloudEmptyState(
-                    title = emptyTitle,
-                    subtitle = emptySubtitle,
-                    mood = emptyMood
-                )
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    EchoCloudEmptyState(
+                        title = emptyTitle,
+                        subtitle = emptySubtitle,
+                        mood = emptyMood
+                    )
+                    if (showListenerCta) {
+                        val grantInteraction = remember { MutableInteractionSource() }
+                        Surface(
+                            onClick = onGrantPermission,
+                            interactionSource = grantInteraction,
+                            color = tokens.textPrimary,
+                            shape = if (tokens.isLiquidGlass) CircleShape else RoundedCornerShape(10.dp),
+                            modifier = Modifier.echoGelPress(grantInteraction)
+                        ) {
+                            Text(
+                                text = "去开启监听",
+                                color = tokens.bgSurface,
+                                fontSize = 13.5.sp,
+                                fontFamily = EchoUiZhFontFamily,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
+                            )
+                        }
+                    }
+                }
             }
         } else {
             val groupedThreads = remember(visibleThreads) {
@@ -3797,7 +3843,7 @@ private fun LargeScreenContentFeedPane(
             val groupedItems = remember(visibleItems) {
                 visibleItems.groupBy { resolveTimeGroupLabel(it.timestamp) }.entries.toList()
             }
-            val feedTopPad = if (tokens.isLiquidGlass) 78.dp else 2.dp
+            val feedTopPad = if (tokens.isLiquidGlass) 88.dp else 2.dp
             LazyColumn(
                 modifier = Modifier
                     .weight(1f)
@@ -3805,13 +3851,6 @@ private fun LargeScreenContentFeedPane(
                 verticalArrangement = Arrangement.spacedBy(0.dp),
                 contentPadding = PaddingValues(top = feedTopPad, bottom = navBottom + 24.dp)
             ) {
-                if (state.view == NavView.BILLS && selectedAppKey == null) {
-                    item(key = "bill_summary") {
-                        Box(modifier = Modifier.padding(bottom = 12.dp)) {
-                            BillSummaryCard(summary = state.billSummary)
-                        }
-                    }
-                }
                 if (state.view == NavView.THREADS && selectedAppKey == null) {
                     groupedThreads.forEachIndexed { groupIdx, (label, groupList) ->
                         item(key = "thread_hdr_$label") {
@@ -3900,99 +3939,6 @@ private fun LargeScreenContentFeedPane(
     }
 }
 
-@Composable
-private fun BillSummaryCard(summary: BillSummary) {
-    val tokens = LocalUxjlTokens.current
-    val todayExpenseText = "¥${BillExtractor.formatYuan(summary.todayExpenseCents)}"
-    val monthExpenseText = "¥${BillExtractor.formatYuan(summary.monthExpenseCents)}"
-    val maxLen = maxOf(todayExpenseText.length, monthExpenseText.length)
-    val amountFontSize = when {
-        maxLen >= 10 -> 16.5.sp
-        maxLen >= 8 -> 18.5.sp
-        else -> 21.sp
-    }
-    Surface(
-        color = tokens.bgSurface,
-        shape = RoundedCornerShape(tokens.containerCorner),
-        border = BorderStroke(0.75.dp, tokens.borderHairline),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 15.dp, vertical = 15.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text(
-                    text = "今日支出",
-                    color = tokens.textMuted,
-                    fontSize = 12.sp,
-                    fontFamily = EchoUiZhFontFamily
-                )
-                Text(
-                    text = todayExpenseText,
-                    color = tokens.textPrimary,
-                    fontSize = amountFontSize,
-                    letterSpacing = (-0.5).sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = EchoUiZhFontFamily,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = "收入 ¥${BillExtractor.formatYuan(summary.todayIncomeCents)}",
-                    color = if (summary.todayIncomeCents > 0L) tokens.green else tokens.textMuted,
-                    fontSize = 11.5.sp,
-                    fontFamily = EchoUiZhFontFamily,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .padding(horizontal = 10.dp)
-                    .width(0.75.dp)
-                    .height(48.dp)
-                    .background(tokens.borderHairline)
-            )
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text(
-                    text = "本月支出",
-                    color = tokens.textMuted,
-                    fontSize = 12.sp,
-                    fontFamily = EchoUiZhFontFamily
-                )
-                Text(
-                    text = monthExpenseText,
-                    color = tokens.textPrimary,
-                    fontSize = amountFontSize,
-                    letterSpacing = (-0.5).sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = EchoUiZhFontFamily,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = "收入 ¥${BillExtractor.formatYuan(summary.monthIncomeCents)}",
-                    color = if (summary.monthIncomeCents > 0L) tokens.green else tokens.textMuted,
-                    fontSize = 11.5.sp,
-                    fontFamily = EchoUiZhFontFamily,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-    }
-}
 
 private fun formatCardTimestamp(timestamp: Long): String {
     val nowCal = java.util.Calendar.getInstance()

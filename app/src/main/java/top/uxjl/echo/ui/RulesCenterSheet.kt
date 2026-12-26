@@ -336,7 +336,7 @@ fun RulesCenterSheet(
                     )
                     .verticalScroll(sectionScroll)
                     .padding(
-                        top = if (tokens.isLiquidGlass) 66.dp else 2.dp,
+                        top = if (tokens.isLiquidGlass) 76.dp else 2.dp,
                         bottom = navBarBottom + 24.dp
                     ),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -898,7 +898,7 @@ fun RulesCenterSheet(
                                         .fillMaxWidth()
                                         .padding(horizontal = 14.dp, vertical = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp)
                                 ) {
                                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                         Text(
@@ -1207,7 +1207,7 @@ fun RulesCenterSheet(
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -1930,7 +1930,7 @@ private fun GroupedToggleRow(
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = if (subtitle == null) 9.dp else 11.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
@@ -1974,7 +1974,7 @@ private fun FeatureToggleRow(
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
