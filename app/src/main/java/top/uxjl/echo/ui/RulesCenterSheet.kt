@@ -249,7 +249,7 @@ fun RulesCenterSheet(
         modifier = if (embedded) {
             Modifier
                 .fillMaxSize()
-                .padding(start = 4.dp, end = 16.dp, top = if (tokens.isLiquidGlass) 8.dp else 12.dp)
+                .padding(start = 4.dp, end = 14.dp, top = 12.dp)
         } else {
             Modifier
                 .fillMaxWidth()
@@ -1580,14 +1580,13 @@ fun RulesCenterSheet(
                 .echoLiquidGlass(
                     cornerRadius = 22.dp,
                     enabled = true,
-                    tintAlpha = 0.22f,
+                    tintAlpha = 0.28f,
                     blurRadius = 8.dp,
                     lensHeight = 16.dp,
-                    lensAmount = 36.dp,
-                    shadowRadius = 16.dp,
-                    shadowAlpha = 0.12f,
-                    shadowOffsetY = 6.dp,
-                    innerSheenAlpha = 0.12f,
+                    lensAmount = 34.dp,
+                    shadowRadius = 14.dp,
+                    shadowAlpha = 0.06f,
+                    shadowOffsetY = 4.dp,
                     backdropOverride = settingsHeaderBackdrop
                 )
                 .padding(horizontal = 10.dp, vertical = 8.dp),

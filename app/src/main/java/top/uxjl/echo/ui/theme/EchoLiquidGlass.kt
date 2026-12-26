@@ -91,7 +91,7 @@ fun Modifier.echoLiquidGlass(
     lensAmount: Dp = 32.dp,
     chromaticAberration: Boolean = false,
     shadowRadius: Dp = 12.dp,
-    shadowAlpha: Float = 0.08f,
+    shadowAlpha: Float = 0.06f,
     shadowOffsetY: Dp = 4.dp,
     innerSheenAlpha: Float = 0f,
     interactionSource: InteractionSource? = null,
@@ -137,14 +137,7 @@ fun Modifier.echoLiquidGlass(
                 color = Color.Black.copy(alpha = shadowAlpha)
             )
         },
-        innerShadow = if (innerSheenAlpha > 0f || pressProgress > 0.01f) {
-            {
-                InnerShadow(
-                    radius = 4.dp,
-                    alpha = (innerSheenAlpha + 0.16f * pressProgress).coerceIn(0f, 0.5f)
-                )
-            }
-        } else null,
+        innerShadow = null,
         layerBlock = if (interactionSource != null) {
             {
                 val s = 1f - 0.03f * pressProgress

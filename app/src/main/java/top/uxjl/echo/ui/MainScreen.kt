@@ -1183,7 +1183,7 @@ private fun InlineDrilldownPane(
     val backInteraction = remember { MutableInteractionSource() }
     Column(
         modifier = modifier
-            .padding(top = if (tokens.isLiquidGlass) 8.dp else 10.dp)
+            .padding(top = 12.dp)
     ) {
         Row(
             modifier = Modifier
@@ -3154,18 +3154,17 @@ private fun LargeScreenAppDirectoryPane(
     Column(
         modifier = if (tokens.isLiquidGlass) {
             modifier
-                .padding(start = 12.dp, end = 2.dp, top = 8.dp, bottom = navBottom + 10.dp)
+                .padding(start = 14.dp, end = 2.dp, top = 12.dp, bottom = navBottom + 12.dp)
                 .echoLiquidGlass(
                     cornerRadius = 26.dp,
                     enabled = true,
-                    tintAlpha = 0.24f,
+                    tintAlpha = 0.30f,
                     blurRadius = 10.dp,
-                    lensHeight = 20.dp,
-                    lensAmount = 40.dp,
-                    shadowRadius = 22.dp,
-                    shadowAlpha = 0.14f,
-                    shadowOffsetY = 8.dp,
-                    innerSheenAlpha = 0.14f
+                    lensHeight = 18.dp,
+                    lensAmount = 36.dp,
+                    shadowRadius = 16.dp,
+                    shadowAlpha = 0.06f,
+                    shadowOffsetY = 5.dp
                 )
                 .padding(horizontal = 10.dp, vertical = 10.dp)
         } else {
@@ -3177,7 +3176,7 @@ private fun LargeScreenAppDirectoryPane(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 4.dp, bottom = 10.dp),
+                .padding(start = 11.dp, end = 2.dp, top = 2.dp, bottom = 10.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -3196,7 +3195,7 @@ private fun LargeScreenAppDirectoryPane(
                 if (!hasListenerPermission) {
                     Surface(
                         onClick = { onGrantPermission() },
-                        color = tokens.amberSoft,
+                        color = if (tokens.isLiquidGlass) Color.White.copy(alpha = 0.78f) else tokens.amberSoft,
                         shape = CircleShape
                     ) {
                         Text(
@@ -3611,7 +3610,7 @@ private fun LargeScreenContentFeedPane(
     onOpenImage: (String) -> Unit,
     onToggleMuteApp: (pkg: String, appName: String, currentlyMuted: Boolean) -> Unit,
     startPadding: Dp = 4.dp,
-    endPadding: Dp = 16.dp,
+    endPadding: Dp = 14.dp,
     topPadding: Dp = 12.dp,
     compactTopInset: Boolean = false,
     modifier: Modifier = Modifier
@@ -3725,7 +3724,7 @@ private fun LargeScreenContentFeedPane(
             .padding(
                 start = startPadding,
                 end = endPadding,
-                top = if (tokens.isLiquidGlass) (if (compactTopInset) 2.dp else 8.dp) else topPadding
+                top = if (tokens.isLiquidGlass) (if (compactTopInset) 2.dp else 12.dp) else topPadding
             )
     ) {
     Column(
@@ -3747,7 +3746,7 @@ private fun LargeScreenContentFeedPane(
                 showListenerCta -> Triple(
                     EchoCloudMood.CALM,
                     "还未开启通知监听",
-                    "开启后，新通知进来时 Echo 会自动帮你收好"
+                    "开启后，新通知会自动收在这里"
                 )
                 state.query.isNotBlank() -> Triple(
                     EchoCloudMood.CURIOUS,
@@ -3922,14 +3921,13 @@ private fun LargeScreenContentFeedPane(
                 .echoLiquidGlass(
                     cornerRadius = 24.dp,
                     enabled = true,
-                    tintAlpha = 0.20f,
+                    tintAlpha = 0.28f,
                     blurRadius = 8.dp,
-                    lensHeight = 18.dp,
-                    lensAmount = 38.dp,
-                    shadowRadius = 18.dp,
-                    shadowAlpha = 0.13f,
-                    shadowOffsetY = 6.dp,
-                    innerSheenAlpha = 0.12f,
+                    lensHeight = 16.dp,
+                    lensAmount = 34.dp,
+                    shadowRadius = 14.dp,
+                    shadowAlpha = 0.06f,
+                    shadowOffsetY = 4.dp,
                     backdropOverride = headerBackdrop
                 )
         ) {
