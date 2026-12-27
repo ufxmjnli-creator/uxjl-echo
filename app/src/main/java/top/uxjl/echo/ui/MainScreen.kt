@@ -873,6 +873,8 @@ fun MainScreen(
                         val drawerWidth = minOf(windowWidth * 0.82f, 296.dp)
                         val drawerWidthPx = with(LocalDensity.current) { drawerWidth.toPx().coerceAtLeast(1f) }
                         val progress = drawerProgress.value
+                        val compactContentBackdrop = rememberLiquidGlassBackdropState()
+                        val compactDrawerBackdrop = rememberCombinedGlassBackdrop(LocalLiquidGlassBackdrop.current, compactContentBackdrop)
 
                         Box(
                             modifier = Modifier
@@ -917,11 +919,18 @@ fun MainScreen(
                             Column(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .graphicsLayer {
-                                        val s = 1f - 0.02f * drawerProgress.value
-                                        scaleX = s
-                                        scaleY = s
-                                    }
+                                    .liquidGlassBackdropSource(compactContentBackdrop, enabled = tokens.isLiquidGlass)
+                                    .then(
+                                        if (tokens.isLiquidGlass) {
+                                            Modifier.graphicsLayer {
+                                                val s = 1f - 0.02f * drawerProgress.value
+                                                scaleX = s
+                                                scaleY = s
+                                            }
+                                        } else {
+                                            Modifier.offset { IntOffset((drawerProgress.value * drawerWidthPx).roundToInt(), 0) }
+                                        }
+                                    )
                             ) {
                                 Row(
                                     modifier = Modifier
@@ -1152,7 +1161,15 @@ fun MainScreen(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .background(Color.Black.copy(alpha = progress * if (tokens.isDark) 0.44f else 0.18f))
+                                        .then(
+                                            if (tokens.isLiquidGlass) Modifier
+                                            else Modifier.offset { IntOffset((drawerProgress.value * drawerWidthPx).roundToInt(), 0) }
+                                        )
+                                        .background(Color.Black.copy(alpha = progress * when {
+                                            tokens.isLiquidGlass -> 0.14f
+                                            tokens.isDark -> 0.44f
+                                            else -> 0.22f
+                                        }))
                                         .clickable(
                                             interactionSource = remember { MutableInteractionSource() },
                                             indication = null,
@@ -1180,6 +1197,7 @@ fun MainScreen(
                                             }
                                         )
                                 ) {
+                                    CompositionLocalProvider(LocalLiquidGlassBackdrop provides compactDrawerBackdrop) {
                                     LargeScreenAppDirectoryPane(
                                         state = state,
                                         selectedAppKey = selectedAppPkg,
@@ -1188,6 +1206,7 @@ fun MainScreen(
                                         compactRows = compactSidebarRows,
                                         allowWholeScroll = allowWholeSidebarScroll,
                                         showSearchButton = false,
+                                        isOverlayDrawer = true,
                                         onRetapActive = {
                                             closeCompactDrawer()
                                             scrollCurrentFeedToTop()
@@ -1215,6 +1234,7 @@ fun MainScreen(
                                             .fillMaxSize()
                                             .padding(end = 8.dp)
                                     )
+                                    }
                                 }
                             }
                         }
@@ -2829,9 +2849,17 @@ private fun NotificationCard(
         bottomStart = if (isLastInGroup) tokens.containerCorner else 0.dp,
         bottomEnd = if (isLastInGroup) tokens.containerCorner else 0.dp
     )
-    val surfaceBg = if (isSelected) tokens.bgSubtle else tokens.bgSurface
+    val surfaceBg = when {
+        isSelected -> tokens.bgSubtle
+        tokens.isLiquidGlass -> Color.White.copy(alpha = 0.84f)
+        else -> tokens.bgSurface
+    }
     val borderCol = tokens.borderHairline
-    val topHighlight = if (tokens.isDark) tokens.borderSpecularTop else tokens.borderHairline
+    val topHighlight = when {
+        tokens.isDark -> tokens.borderSpecularTop
+        tokens.isLiquidGlass -> Color.White.copy(alpha = 0.94f)
+        else -> tokens.borderHairline
+    }
 
     Surface(
         color = surfaceBg,
@@ -3137,9 +3165,17 @@ private fun ThreadSummaryCard(
         bottomStart = if (isLastInGroup) tokens.containerCorner else 0.dp,
         bottomEnd = if (isLastInGroup) tokens.containerCorner else 0.dp
     )
-    val surfaceBg = if (isSelected) tokens.bgSubtle else tokens.bgSurface
+    val surfaceBg = when {
+        isSelected -> tokens.bgSubtle
+        tokens.isLiquidGlass -> Color.White.copy(alpha = 0.84f)
+        else -> tokens.bgSurface
+    }
     val borderCol = tokens.borderHairline
-    val topHighlight = if (tokens.isDark) tokens.borderSpecularTop else tokens.borderHairline
+    val topHighlight = when {
+        tokens.isDark -> tokens.borderSpecularTop
+        tokens.isLiquidGlass -> Color.White.copy(alpha = 0.94f)
+        else -> tokens.borderHairline
+    }
 
     Surface(
         onClick = onClick,
@@ -3371,6 +3407,7 @@ private fun LargeScreenAppDirectoryPane(
     compactRows: Boolean,
     allowWholeScroll: Boolean,
     showSearchButton: Boolean = true,
+    isOverlayDrawer: Boolean = false,
     searchExpanded: Boolean = false,
     onSearchExpandedChange: (Boolean) -> Unit = {},
     onRetapActive: () -> Unit = {},
@@ -3452,12 +3489,12 @@ private fun LargeScreenAppDirectoryPane(
                 .echoLiquidGlass(
                     cornerRadius = 26.dp,
                     enabled = true,
-                    tintAlpha = 0.30f,
-                    blurRadius = 10.dp,
+                    tintAlpha = if (isOverlayDrawer) 0.50f else 0.30f,
+                    blurRadius = if (isOverlayDrawer) 18.dp else 10.dp,
                     lensHeight = 18.dp,
                     lensAmount = 36.dp,
-                    shadowRadius = 16.dp,
-                    shadowAlpha = 0.06f,
+                    shadowRadius = if (isOverlayDrawer) 20.dp else 16.dp,
+                    shadowAlpha = if (isOverlayDrawer) 0.09f else 0.06f,
                     shadowOffsetY = 5.dp
                 )
                 .padding(horizontal = 10.dp, vertical = 10.dp)
