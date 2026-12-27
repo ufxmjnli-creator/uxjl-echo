@@ -300,10 +300,11 @@ fun Modifier.echoLiquidGlassLens(
     cornerRadius: Dp,
     morph: Float,
     scaleXBoost: Float = 0.045f,
-    scaleYBoost: Float = 0.14f,
+    scaleYBoost: Float = 0.13f,
+    extraScaleX: Float = 0f,
     extraScaleY: Float = 0f,
     lensHeight: Dp = 14.dp,
-    lensAmount: Dp = 28.dp
+    lensAmount: Dp = 30.dp
 ): Modifier = composed {
     val tokens = LocalUxjlTokens.current
     if (!tokens.isLiquidGlass || backdrop == null || morph <= 0.01f || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
@@ -314,33 +315,28 @@ fun Modifier.echoLiquidGlassLens(
         shape = { RoundedCornerShape(cornerRadius) },
         effects = {
             vibrancy()
-            blur((0.8.dp.toPx()).coerceAtLeast(0.1f))
+            blur((0.6.dp.toPx()).coerceAtLeast(0.1f))
             lens(
                 refractionHeight = lensHeight.toPx() * morph,
                 refractionAmount = lensAmount.toPx() * morph,
                 chromaticAberration = true
             )
         },
-        highlight = { Highlight.Default.copy(alpha = (0.94f * morph).coerceIn(0f, 1f)) },
+        highlight = { Highlight.Default.copy(alpha = (0.96f * morph).coerceIn(0f, 1f)) },
         shadow = {
             Shadow(
-                radius = 14.dp,
-                offset = DpOffset(0.dp, 4.dp),
-                color = Color.Black.copy(alpha = 0.10f * morph)
+                radius = 12.dp,
+                offset = DpOffset(0.dp, 3.dp),
+                color = Color.Black.copy(alpha = 0.06f * morph)
             )
         },
-        innerShadow = {
-            InnerShadow(
-                radius = 4.dp * morph,
-                alpha = 0.35f * morph
-            )
-        },
+        innerShadow = null,
         layerBlock = {
-            scaleX = 1f + scaleXBoost * morph
-            scaleY = 1f + scaleYBoost * morph + extraScaleY
+            scaleX = (1f + scaleXBoost * morph + extraScaleX).coerceAtLeast(0.85f)
+            scaleY = (1f + scaleYBoost * morph + extraScaleY).coerceAtLeast(0.85f)
         },
         onDrawSurface = {
-            drawRect(Color.White.copy(alpha = 0.14f * morph))
+            drawRect(Color.White.copy(alpha = 0.24f * morph))
         }
     )
 }
