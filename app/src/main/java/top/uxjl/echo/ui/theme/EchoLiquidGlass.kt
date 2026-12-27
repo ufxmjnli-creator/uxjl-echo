@@ -182,6 +182,13 @@ fun EchoGlassModalHost(
     }
 }
 
+data class SpatialGlassTuning(
+    val frost: Float = 0.50f,
+    val refraction: Float = 0.60f
+)
+
+val LocalSpatialGlassTuning = compositionLocalOf { SpatialGlassTuning() }
+
 val LocalLiquidGlassBackdrop = compositionLocalOf<Backdrop?> { null }
 
 @Composable
@@ -236,10 +243,14 @@ fun Modifier.echoLiquidGlass(
     backdropOverride: Backdrop? = null
 ): Modifier = composed {
     val tokens = LocalUxjlTokens.current
+    val tuning = LocalSpatialGlassTuning.current
     val backdrop = backdropOverride ?: LocalLiquidGlassBackdrop.current
     if (!enabled || !tokens.isLiquidGlass || backdrop == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
         return@composed this
     }
+
+    val frostScale = 0.45f + 1.10f * tuning.frost.coerceIn(0f, 1f)
+    val refractScale = 0.25f + 1.25f * tuning.refraction.coerceIn(0f, 1f)
 
     val pressed = if (interactionSource != null) {
         interactionSource.collectIsPressedAsState().value
@@ -258,9 +269,9 @@ fun Modifier.echoLiquidGlass(
         effects = {
             vibrancy()
             if (blurRadius > 0.dp) {
-                blur(blurRadius.toPx())
+                blur((blurRadius.toPx() * frostScale).coerceAtLeast(0.5f))
             }
-            val boost = 1f + 0.14f * pressProgress
+            val boost = (1f + 0.14f * pressProgress) * refractScale
             lens(
                 refractionHeight = lensHeight.toPx() * boost,
                 refractionAmount = lensAmount.toPx() * boost,
@@ -284,7 +295,7 @@ fun Modifier.echoLiquidGlass(
             }
         } else null,
         onDrawSurface = {
-            val effectiveTint = (tintAlpha + 0.14f * pressProgress).coerceIn(0.05f, 0.72f)
+            val effectiveTint = (tintAlpha * frostScale + 0.14f * pressProgress).coerceIn(0.08f, 0.78f)
             drawRect(Color.White.copy(alpha = effectiveTint))
         }
     )
@@ -299,44 +310,47 @@ fun Modifier.echoLiquidGlassLens(
     backdrop: Backdrop?,
     cornerRadius: Dp,
     morph: Float,
-    scaleXBoost: Float = 0.045f,
-    scaleYBoost: Float = 0.13f,
+    scaleXBoost: Float = 0.07f,
+    scaleYBoost: Float = 0.18f,
     extraScaleX: Float = 0f,
     extraScaleY: Float = 0f,
-    lensHeight: Dp = 14.dp,
-    lensAmount: Dp = 30.dp
+    lensHeight: Dp = 6.5.dp,
+    lensAmount: Dp = 18.dp
 ): Modifier = composed {
     val tokens = LocalUxjlTokens.current
+    val tuning = LocalSpatialGlassTuning.current
     if (!tokens.isLiquidGlass || backdrop == null || morph <= 0.01f || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
         return@composed this
     }
+    val refractScale = 0.45f + 0.95f * tuning.refraction.coerceIn(0f, 1f)
     this.drawBackdrop(
         backdrop = backdrop,
         shape = { RoundedCornerShape(cornerRadius) },
         effects = {
             vibrancy()
-            blur((0.6.dp.toPx()).coerceAtLeast(0.1f))
+            // Zero blur inside active text lens so Chinese glyphs stay 100% razor-sharp;
+            // optical refraction stays confined to the narrow curved perimeter bevel.
             lens(
-                refractionHeight = lensHeight.toPx() * morph,
-                refractionAmount = lensAmount.toPx() * morph,
+                refractionHeight = lensHeight.toPx() * morph * refractScale,
+                refractionAmount = lensAmount.toPx() * morph * refractScale,
                 chromaticAberration = true
             )
         },
-        highlight = { Highlight.Default.copy(alpha = (0.96f * morph).coerceIn(0f, 1f)) },
+        highlight = { Highlight.Default.copy(alpha = (0.98f * morph).coerceIn(0f, 1f)) },
         shadow = {
             Shadow(
                 radius = 12.dp,
                 offset = DpOffset(0.dp, 3.dp),
-                color = Color.Black.copy(alpha = 0.06f * morph)
+                color = Color.Black.copy(alpha = 0.05f * morph)
             )
         },
         innerShadow = null,
         layerBlock = {
-            scaleX = (1f + scaleXBoost * morph + extraScaleX).coerceAtLeast(0.85f)
-            scaleY = (1f + scaleYBoost * morph + extraScaleY).coerceAtLeast(0.85f)
+            scaleX = (1f + scaleXBoost * morph + extraScaleX).coerceAtLeast(0.82f)
+            scaleY = (1f + scaleYBoost * morph + extraScaleY).coerceAtLeast(0.82f)
         },
         onDrawSurface = {
-            drawRect(Color.White.copy(alpha = 0.24f * morph))
+            drawRect(Color.White.copy(alpha = 0.08f * morph))
         }
     )
 }

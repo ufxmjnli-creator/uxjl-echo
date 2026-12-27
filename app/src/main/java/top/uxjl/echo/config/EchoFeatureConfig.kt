@@ -71,7 +71,9 @@ data class EchoFeatureFlags(
     val selectedIconKey: String = "default",
     val enableHolidayAutoIcon: Boolean = true,
     val uiThemeKey: String = EchoUiTheme.ECHO_2019.key,
-    val followSystemDark: Boolean = true
+    val followSystemDark: Boolean = true,
+    val glassFrost: Float = 0.50f,
+    val glassRefraction: Float = 0.60f
 )
 
 object EchoFeatureConfig {
@@ -104,6 +106,8 @@ object EchoFeatureConfig {
     private const val KEY_HOLIDAY_AUTO_ICON = "enable_holiday_auto_icon"
     private const val KEY_UI_THEME = "ui_theme_key"
     private const val KEY_FOLLOW_SYSTEM_DARK = "follow_system_dark"
+    private const val KEY_GLASS_FROST = "glass_frost"
+    private const val KEY_GLASS_REFRACTION = "glass_refraction" 
 
     private val _flags = MutableStateFlow(EchoFeatureFlags())
     val flags: StateFlow<EchoFeatureFlags> = _flags.asStateFlow()
@@ -144,7 +148,9 @@ object EchoFeatureConfig {
                 selectedIconKey = prefs.getString(KEY_SELECTED_ICON, "default") ?: "default",
                 enableHolidayAutoIcon = prefs.getBoolean(KEY_HOLIDAY_AUTO_ICON, true),
                 uiThemeKey = prefs.getString(KEY_UI_THEME, EchoUiTheme.ECHO_2019.key) ?: EchoUiTheme.ECHO_2019.key,
-                followSystemDark = prefs.getBoolean(KEY_FOLLOW_SYSTEM_DARK, true)
+                followSystemDark = prefs.getBoolean(KEY_FOLLOW_SYSTEM_DARK, true),
+                glassFrost = prefs.getFloat(KEY_GLASS_FROST, 0.50f).coerceIn(0f, 1f),
+                glassRefraction = prefs.getFloat(KEY_GLASS_REFRACTION, 0.60f).coerceIn(0f, 1f)
             )
             initialized = true
         }
@@ -188,6 +194,8 @@ object EchoFeatureConfig {
             .putBoolean(KEY_HOLIDAY_AUTO_ICON, next.enableHolidayAutoIcon)
             .putString(KEY_UI_THEME, next.uiThemeKey)
             .putBoolean(KEY_FOLLOW_SYSTEM_DARK, next.followSystemDark)
+            .putFloat(KEY_GLASS_FROST, next.glassFrost.coerceIn(0f, 1f))
+            .putFloat(KEY_GLASS_REFRACTION, next.glassRefraction.coerceIn(0f, 1f))
             .apply()
     }
 }

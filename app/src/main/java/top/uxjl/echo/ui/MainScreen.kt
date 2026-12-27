@@ -54,6 +54,7 @@ import androidx.compose.runtime.DisposableEffect
 import kotlin.math.sign
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.animation.shrinkVertically
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -168,6 +169,8 @@ import top.uxjl.echo.ui.theme.EchoUiZhFontFamily
 import top.uxjl.echo.ui.theme.LocalUxjlTokens
 import top.uxjl.echo.ui.theme.arcAmbientCanvas
 import top.uxjl.echo.ui.theme.LocalLiquidGlassBackdrop
+import top.uxjl.echo.ui.theme.LocalSpatialGlassTuning
+import top.uxjl.echo.ui.theme.SpatialGlassTuning
 import top.uxjl.echo.ui.theme.EchoGlassModalHost
 import top.uxjl.echo.ui.theme.EchoMotion
 import top.uxjl.echo.ui.theme.echoGelPress
@@ -373,7 +376,11 @@ fun MainScreen(
     val glassBackdropState = rememberLiquidGlassBackdropState()
     CompositionLocalProvider(
         LocalEchoToast provides echoToast,
-        LocalLiquidGlassBackdrop provides glassBackdropState
+        LocalLiquidGlassBackdrop provides glassBackdropState,
+        LocalSpatialGlassTuning provides SpatialGlassTuning(
+            frost = state.flags.glassFrost,
+            refraction = state.flags.glassRefraction
+        )
     ) {
     Box(modifier = Modifier.fillMaxSize()) {
         Box(
@@ -627,6 +634,7 @@ fun MainScreen(
                             listStateForKey = ::feedListStateFor,
                             onScrollToTop = ::scrollCurrentFeedToTop,
                             onDeleteItem = deleteWithUndo,
+                            activeContextItemId = contextMenuItem?.id,
                             onLongPressItem = { contextMenuItem = it },
                             onOpenDetail = { activeDetailItem = it },
                             onOpenThread = { activeThreadKey = it.key },
@@ -1139,6 +1147,7 @@ fun MainScreen(
                                     listStateForKey = ::feedListStateFor,
                                     onScrollToTop = ::scrollCurrentFeedToTop,
                                     onDeleteItem = deleteWithUndo,
+                                    activeContextItemId = contextMenuItem?.id,
                                     onLongPressItem = { contextMenuItem = it },
                                     onOpenDetail = { activeDetailItem = it },
                                     onOpenThread = { activeThreadKey = it.key },
@@ -2919,6 +2928,8 @@ private fun PermissionBanner(onGrant: () -> Unit) {
     }
 }
 
+private enum class LiquidCardFocusState { NONE, FOCUSED, ABOVE_FOCUSED, BELOW_FOCUSED }
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun NotificationCard(
@@ -2934,7 +2945,9 @@ private fun NotificationCard(
     onToggleStar: () -> Unit,
     onTogglePickedUp: () -> Unit,
     onDelete: () -> Unit,
-    onLongPress: () -> Unit = onOpenDetail
+    onLongPress: () -> Unit = onOpenDetail,
+    liquidFocusState: LiquidCardFocusState = LiquidCardFocusState.NONE,
+    onLiquidPressChange: (Boolean) -> Unit = {}
 ) {
     val tokens = LocalUxjlTokens.current
     val context = LocalContext.current
@@ -2954,14 +2967,59 @@ private fun NotificationCard(
         formatCardTimestamp(item.timestamp)
     }
 
+    val isLiquidFocused = tokens.isLiquidGlass && liquidFocusState == LiquidCardFocusState.FOCUSED
+    val isAboveFocused = tokens.isLiquidGlass && liquidFocusState == LiquidCardFocusState.ABOVE_FOCUSED
+    val isBelowFocused = tokens.isLiquidGlass && liquidFocusState == LiquidCardFocusState.BELOW_FOCUSED
+    val splitSpec = EchoMotion.appleSpring<Dp>(durationSec = 0.34f, bounce = 0.32f)
+    val topCorner by animateDpAsState(
+        targetValue = if (isFirstInGroup || isLiquidFocused || isBelowFocused) tokens.containerCorner else 0.dp,
+        animationSpec = splitSpec,
+        label = "card_top_corner"
+    )
+    val bottomCorner by animateDpAsState(
+        targetValue = if (isLastInGroup || isLiquidFocused || isAboveFocused) tokens.containerCorner else 0.dp,
+        animationSpec = splitSpec,
+        label = "card_bottom_corner"
+    )
+    val topGap by animateDpAsState(
+        targetValue = if (isLiquidFocused && !isFirstInGroup) 8.dp else 0.dp,
+        animationSpec = splitSpec,
+        label = "card_top_gap"
+    )
+    val bottomGap by animateDpAsState(
+        targetValue = if (isLiquidFocused && !isLastInGroup) 8.dp else 0.dp,
+        animationSpec = splitSpec,
+        label = "card_bottom_gap"
+    )
+    val liquidScale by animateFloatAsState(
+        targetValue = if (isLiquidFocused) 1.024f else 1f,
+        animationSpec = EchoMotion.appleSpring(durationSec = 0.30f, bounce = 0.36f),
+        label = "card_liquid_scale"
+    )
+    val liquidRepelY by animateDpAsState(
+        targetValue = when {
+            isAboveFocused -> (-3).dp
+            isBelowFocused -> 3.dp
+            else -> 0.dp
+        },
+        animationSpec = splitSpec,
+        label = "card_liquid_repel"
+    )
+    val liquidElevation by animateDpAsState(
+        targetValue = if (isLiquidFocused) 10.dp else 0.dp,
+        animationSpec = EchoMotion.effectsFast(),
+        label = "card_liquid_elev"
+    )
+
     val rowShape = RoundedCornerShape(
-        topStart = if (isFirstInGroup) tokens.containerCorner else 0.dp,
-        topEnd = if (isFirstInGroup) tokens.containerCorner else 0.dp,
-        bottomStart = if (isLastInGroup) tokens.containerCorner else 0.dp,
-        bottomEnd = if (isLastInGroup) tokens.containerCorner else 0.dp
+        topStart = topCorner,
+        topEnd = topCorner,
+        bottomStart = bottomCorner,
+        bottomEnd = bottomCorner
     )
     val surfaceBg = when {
         isSelected -> tokens.bgSubtle
+        isLiquidFocused -> Color.White.copy(alpha = 0.96f)
         tokens.isLiquidGlass -> Color.White.copy(alpha = 0.84f)
         else -> tokens.bgSurface
     }
@@ -2971,44 +3029,57 @@ private fun NotificationCard(
         tokens.isLiquidGlass -> Color.White.copy(alpha = 0.94f)
         else -> tokens.borderHairline
     }
+    val cardInteraction = remember { MutableInteractionSource() }
+    val isCardPressed by cardInteraction.collectIsPressedAsState()
+    LaunchedEffect(isCardPressed, tokens.isLiquidGlass) {
+        if (tokens.isLiquidGlass && isCardPressed) {
+            delay(85L)
+            onLiquidPressChange(true)
+        } else {
+            onLiquidPressChange(false)
+        }
+    }
 
     Surface(
         color = surfaceBg,
         shape = rowShape,
+        shadowElevation = liquidElevation,
         modifier = Modifier
             .fillMaxWidth()
+            .padding(top = topGap, bottom = bottomGap)
+            .graphicsLayer {
+                scaleX = liquidScale
+                scaleY = liquidScale
+                translationY = liquidRepelY.toPx()
+            }
             .clip(rowShape)
             .drawBehind {
                 val strokePx = 0.75.dp.toPx()
                 drawLine(borderCol, Offset(0f, 0f), Offset(0f, size.height), strokePx)
                 drawLine(borderCol, Offset(size.width - strokePx / 2f, 0f), Offset(size.width - strokePx / 2f, size.height), strokePx)
-                if (isFirstInGroup) {
+                if (isFirstInGroup || isLiquidFocused || isBelowFocused) {
                     drawLine(topHighlight, Offset(0f, strokePx / 2f), Offset(size.width, strokePx / 2f), strokePx)
                 }
-                if (isLastInGroup) {
+                if (isLastInGroup || isLiquidFocused || isAboveFocused) {
                     drawLine(borderCol, Offset(0f, size.height - strokePx / 2f), Offset(size.width, size.height - strokePx / 2f), strokePx)
                 }
             }
-            .let { mod ->
-                val cardInteraction = remember { MutableInteractionSource() }
-                mod
-                    .echoGelPress(cardInteraction)
-                    .combinedClickable(
-                        interactionSource = cardInteraction,
-                        indication = null,
-                        onClick = {
-                            if (!item.isClipboard && tapToOpenApp) {
-                                onDirectJump()
-                            } else {
-                                onOpenDetail()
-                            }
-                        },
-                        onLongClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onLongPress()
-                        }
-                    )
-            }
+            .then(if (tokens.isLiquidGlass) Modifier else Modifier.echoGelPress(cardInteraction))
+            .combinedClickable(
+                interactionSource = cardInteraction,
+                indication = null,
+                onClick = {
+                    if (!item.isClipboard && tapToOpenApp) {
+                        onDirectJump()
+                    } else {
+                        onOpenDetail()
+                    }
+                },
+                onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onLongPress()
+                }
+            )
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Column(
@@ -3241,7 +3312,7 @@ private fun NotificationCard(
                 }
             }
 
-            if (!isLastInGroup) {
+            if (!isLastInGroup && !isLiquidFocused && !isAboveFocused) {
                 HorizontalDivider(
                     thickness = 0.5.dp,
                     color = tokens.borderHairline,
@@ -3814,12 +3885,12 @@ private fun LargeScreenAppDirectoryPane(
 
         val lensMorph by animateFloatAsState(
             targetValue = if (isLensPressed || isDraggingLens) 1f else 0f,
-            animationSpec = EchoMotion.spatialFast(),
+            animationSpec = EchoMotion.appleSpring(durationSec = 0.28f, bounce = 0.38f),
             label = "sidebar_lens_morph"
         )
         val smoothGelStretch by animateFloatAsState(
             targetValue = if (isDraggingLens) dragVelStretch else 0f,
-            animationSpec = EchoMotion.appleSpring(durationSec = 0.24f, bounce = 0.28f),
+            animationSpec = EchoMotion.appleSpring(durationSec = 0.22f, bounce = 0.40f),
             label = "sidebar_lens_gel_stretch"
         )
         val smoothDragStart by animateFloatAsState(
@@ -3895,9 +3966,16 @@ private fun LargeScreenAppDirectoryPane(
         val restingHeight = if (activeBounds != null) (activeBounds.second + pillDeltaH.value + syncDeltaH).coerceAtLeast(1f) else 1f
         val restingStart = if (activeBounds != null) (activeBounds.third + pillDeltaX.value + syncDeltaX).coerceAtLeast(0f) else 0f
         val drawTop = if (isDraggingLens) dragLensTop else restingTop
+        val smoothLensTop by animateFloatAsState(
+            targetValue = drawTop,
+            animationSpec = EchoMotion.appleSpring(durationSec = 0.19f, bounce = 0.42f),
+            label = "sidebar_lens_lag_top"
+        )
+        val lagStretch = if (isDraggingLens) (abs(drawTop - smoothLensTop) / 26f).coerceIn(0f, 1f) else 0f
+        val totalLiquidStretch = maxOf(lagStretch, smoothGelStretch)
         val drawHeight = if (isDraggingLens) smoothDragHeight.coerceAtLeast(1f) else restingHeight
         val drawStart = if (isDraggingLens) smoothDragStart.coerceAtLeast(0f) else restingStart
-        val flightStretch = if (isDraggingLens) dragVelStretch else (abs(totalDeltaY) / 360f).coerceIn(0f, 1f)
+        val flightStretch = if (isDraggingLens) totalLiquidStretch else (abs(totalDeltaY) / 360f).coerceIn(0f, 1f)
 
         Box(
             modifier = Modifier
@@ -4157,24 +4235,25 @@ private fun LargeScreenAppDirectoryPane(
                 }
             }
 
-            // Layer 3 (interactive press/drag): Refracting Apple Liquid Glass lens floating OVER items
+            // Layer 3 (interactive press/drag): Razor-sharp refracting Apple Liquid Glass lens with spring-lag deformation
             if (tokens.isLiquidGlass && activeBounds != null && lensMorph > 0.01f && pillAlpha > 0.01f) {
                 val heightDp = with(density) { drawHeight.toDp() }
                 val startDp = with(density) { drawStart.toDp() }
+                val renderLensY = if (isDraggingLens) smoothLensTop else drawTop
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(start = startDp)
                         .height(heightDp)
                         .graphicsLayer {
-                            translationY = drawTop
+                            translationY = renderLensY
                         }
                         .echoLiquidGlassLens(
                             backdrop = lensCombinedBackdrop,
                             cornerRadius = tokens.navPillCorner,
                             morph = lensMorph,
-                            extraScaleX = -0.07f * smoothGelStretch,
-                            extraScaleY = 0.22f * smoothGelStretch
+                            extraScaleX = -0.10f * totalLiquidStretch,
+                            extraScaleY = 0.34f * totalLiquidStretch
                         )
                 )
             }
@@ -4434,6 +4513,7 @@ private fun LargeScreenContentFeedPane(
     listStateForKey: (String) -> LazyListState,
     onScrollToTop: () -> Unit = {},
     onDeleteItem: (NotificationEntity) -> Unit = { viewModel.deleteItem(it) },
+    activeContextItemId: Long? = null,
     onOpenDetail: (NotificationEntity) -> Unit,
     onLongPressItem: (NotificationEntity) -> Unit = onOpenDetail,
     onOpenThread: (NotificationThread) -> Unit,
@@ -4698,6 +4778,8 @@ private fun LargeScreenContentFeedPane(
             }
             val feedTopPad = if (tokens.isLiquidGlass) 88.dp else 2.dp
             val categoryListState = listStateForKey(targetCategoryKey)
+            var pressedCardId by remember { mutableStateOf<Long?>(null) }
+            val focusedCardId = activeContextItemId ?: pressedCardId
             LazyColumn(
                 state = categoryListState,
                 modifier = Modifier
@@ -4764,6 +4846,13 @@ private fun LargeScreenContentFeedPane(
                                     fadeOutSpec = EchoMotion.effectsFast()
                                 )
                             ) {
+                                val cardFocusState = when {
+                                    !tokens.isLiquidGlass || focusedCardId == null -> LiquidCardFocusState.NONE
+                                    item.id == focusedCardId -> LiquidCardFocusState.FOCUSED
+                                    idx + 1 < groupList.size && groupList[idx + 1].id == focusedCardId -> LiquidCardFocusState.ABOVE_FOCUSED
+                                    idx - 1 >= 0 && groupList[idx - 1].id == focusedCardId -> LiquidCardFocusState.BELOW_FOCUSED
+                                    else -> LiquidCardFocusState.NONE
+                                }
                                 NotificationCard(
                                     item = item,
                                     tapToOpenApp = state.flags.tapCardToOpenApp,
@@ -4777,7 +4866,15 @@ private fun LargeScreenContentFeedPane(
                                     onToggleStar = { viewModel.toggleStar(item) },
                                     onTogglePickedUp = { viewModel.togglePickedUp(item) },
                                     onDelete = { onDeleteItem(item) },
-                                    onLongPress = { onLongPressItem(item) }
+                                    onLongPress = { onLongPressItem(item) },
+                                    liquidFocusState = cardFocusState,
+                                    onLiquidPressChange = { pressed ->
+                                        if (pressed) {
+                                            pressedCardId = item.id
+                                        } else if (pressedCardId == item.id) {
+                                            pressedCardId = null
+                                        }
+                                    }
                                 )
                             }
                         }

@@ -13,7 +13,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
+import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -54,6 +57,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -462,6 +467,25 @@ fun RulesCenterSheet(
                                     )
                                 }
                             }
+                        }
+
+                        AnimatedVisibility(
+                            visible = effectiveTheme == EchoUiTheme.ECHO_2024 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
+                            enter = expandVertically(EchoMotion.spatialDefault()) + fadeIn(EchoMotion.effectsFast()),
+                            exit = shrinkVertically(EchoMotion.spatialExit()) + fadeOut(EchoMotion.effectsFast())
+                        ) {
+                            SpatialGlassTuningCard(
+                                frost = f.glassFrost,
+                                refraction = f.glassRefraction,
+                                onUpdate = { nextFrost, nextRefract ->
+                                    onUpdateFlags {
+                                        it.copy(
+                                            glassFrost = nextFrost.coerceIn(0f, 1f),
+                                            glassRefraction = nextRefract.coerceIn(0f, 1f)
+                                        )
+                                    }
+                                }
+                            )
                         }
 
                         FeatureToggleRow(
@@ -2805,6 +2829,222 @@ private fun EchoThemeGalleryCard(
                     tint = tokens.bgSurfaceSolid,
                     modifier = Modifier.size(11.dp)
                 )
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun SpatialGlassTuningCard(
+    frost: Float,
+    refraction: Float,
+    onUpdate: (frost: Float, refraction: Float) -> Unit
+) {
+    val tokens = LocalUxjlTokens.current
+    val previewBackdrop = rememberLiquidGlassBackdropState()
+    val presets = remember {
+        listOf(
+            Triple("通透", 0.12f, 0.85f),
+            Triple("标准", 0.50f, 0.60f),
+            Triple("磨砂", 0.90f, 0.38f)
+        )
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SettingsGroupHeader("空间玻璃质感")
+        Surface(
+            color = tokens.bgSurface,
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(0.5.dp, tokens.borderHairline),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // Live spatial glass preview bar
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(64.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .liquidGlassBackdropSource(previewBackdrop, enabled = tokens.isLiquidGlass)
+                            .background(
+                                Brush.linearGradient(
+                                    colors = listOf(
+                                        Color(0xFFDBEAFE),
+                                        Color(0xFFE0E7FF),
+                                        Color(0xFFFCE7F3),
+                                        Color(0xFFDCFCE7)
+                                    )
+                                )
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF3B82F6))
+                            )
+                            Text(
+                                text = "取件码 9-4-5247",
+                                color = Color(0xFF0F172A),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Color(0xFFF59E0B))
+                            )
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .fillMaxWidth(0.76f)
+                            .height(42.dp)
+                            .echoLiquidGlass(
+                                cornerRadius = 21.dp,
+                                enabled = tokens.isLiquidGlass,
+                                tintAlpha = 0.44f,
+                                blurRadius = 15.dp,
+                                lensHeight = 16.dp,
+                                lensAmount = 32.dp,
+                                shadowRadius = 12.dp,
+                                shadowAlpha = 0.07f,
+                                backdropOverride = previewBackdrop
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "实时空间玻璃预览",
+                            color = tokens.textPrimary,
+                            fontSize = 13.sp,
+                            fontFamily = EchoUiZhFontFamily,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+
+                // Three one-tap presets: 通透 / 标准 / 磨砂
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    presets.forEach { (label, pFrost, pRefract) ->
+                        val active = kotlin.math.abs(frost - pFrost) < 0.08f &&
+                            kotlin.math.abs(refraction - pRefract) < 0.08f
+                        Surface(
+                            onClick = { onUpdate(pFrost, pRefract) },
+                            color = if (active) tokens.textPrimary else tokens.bgSubtle,
+                            shape = CircleShape,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    color = if (active) tokens.bgSurface else tokens.textSecondary,
+                                    fontSize = 12.5.sp,
+                                    fontFamily = EchoUiZhFontFamily,
+                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Frost slider (通透 <-> 磨砂)
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "雾度",
+                            color = tokens.textPrimary,
+                            fontSize = 13.sp,
+                            fontFamily = EchoUiZhFontFamily,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = when {
+                                frost < 0.28f -> "通透"
+                                frost > 0.72f -> "磨砂"
+                                else -> "标准"
+                            },
+                            color = tokens.textMuted,
+                            fontSize = 12.sp,
+                            fontFamily = EchoUiZhFontFamily
+                        )
+                    }
+                    Slider(
+                        value = frost,
+                        onValueChange = { onUpdate(it, refraction) },
+                        valueRange = 0f..1f,
+                        colors = SliderDefaults.colors(
+                            thumbColor = tokens.textPrimary,
+                            activeTrackColor = tokens.textPrimary,
+                            inactiveTrackColor = tokens.borderHairline
+                        )
+                    )
+                }
+
+                // Refraction slider (柔和 <-> 强烈)
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "折射强度",
+                            color = tokens.textPrimary,
+                            fontSize = 13.sp,
+                            fontFamily = EchoUiZhFontFamily,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = "${(refraction * 100).toInt()}%",
+                            color = tokens.textMuted,
+                            fontSize = 12.sp,
+                            fontFamily = EchoUiZhFontFamily
+                        )
+                    }
+                    Slider(
+                        value = refraction,
+                        onValueChange = { onUpdate(frost, it) },
+                        valueRange = 0f..1f,
+                        colors = SliderDefaults.colors(
+                            thumbColor = tokens.textPrimary,
+                            activeTrackColor = tokens.textPrimary,
+                            inactiveTrackColor = tokens.borderHairline
+                        )
+                    )
+                }
             }
         }
     }
