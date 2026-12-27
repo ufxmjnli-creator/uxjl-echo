@@ -3843,13 +3843,14 @@ private fun LargeScreenAppDirectoryPane(
     val rowVerticalPad = if (compactRows) 6.dp else 7.dp
 
     val sidebarListState = rememberLazyListState()
+    val sbEdgeDepth = if (tokens.isLiquidGlass) 40.dp else 28.dp
     val topFade by animateDpAsState(
-        targetValue = if (sidebarListState.canScrollBackward) 28.dp else 0.dp,
+        targetValue = if (sidebarListState.canScrollBackward) sbEdgeDepth else 0.dp,
         animationSpec = EchoMotion.effectsFast(),
         label = "sidebar_top_fade"
     )
     val bottomFade by animateDpAsState(
-        targetValue = if (sidebarListState.canScrollForward) 28.dp else 0.dp,
+        targetValue = if (sidebarListState.canScrollForward) sbEdgeDepth else 0.dp,
         animationSpec = EchoMotion.effectsFast(),
         label = "sidebar_bottom_fade"
     )
@@ -5000,7 +5001,7 @@ private fun LargeScreenContentFeedPane(
                 state = categoryListState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalFadingEdge(topFade = if (tokens.isLiquidGlass) 64.dp else 0.dp),
+                    .verticalFadingEdge(topFade = if (tokens.isLiquidGlass) 104.dp else 0.dp),
                 verticalArrangement = Arrangement.spacedBy(0.dp),
                 contentPadding = PaddingValues(
                     start = startPadding,
@@ -5107,6 +5108,21 @@ private fun LargeScreenContentFeedPane(
         }
     }
     if (tokens.isLiquidGlass) {
+        // Apple iOS 26 scrollEdgeEffect(.soft) mist layer behind the floating glass top bar
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .height(112.dp)
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to tokens.bgCanvas.copy(alpha = 0.78f),
+                        0.42f to tokens.bgCanvas.copy(alpha = 0.52f),
+                        0.74f to tokens.bgCanvas.copy(alpha = 0.18f),
+                        1.0f to Color.Transparent
+                    )
+                )
+        )
         Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)
