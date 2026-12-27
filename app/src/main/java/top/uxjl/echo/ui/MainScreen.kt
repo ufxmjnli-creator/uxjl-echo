@@ -36,6 +36,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.zIndex
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.layout.offset
 import androidx.compose.animation.core.Animatable
@@ -1392,18 +1395,18 @@ fun MainScreen(
                 border = if (tokens.isLiquidGlass) null else BorderStroke(0.75.dp, tokens.borderHairline),
                 shadowElevation = if (tokens.isLiquidGlass) 0.dp else 12.dp,
                 modifier = Modifier
-                    .widthIn(min = 248.dp, max = 300.dp)
-                    .padding(horizontal = 24.dp)
+                    .widthIn(min = 236.dp, max = 256.dp)
+                    .padding(horizontal = 20.dp)
                     .echoLiquidGlass(
                         cornerRadius = 24.dp,
                         enabled = tokens.isLiquidGlass,
-                        tintAlpha = 0.56f,
-                        blurRadius = 18.dp,
+                        tintAlpha = 0.60f,
+                        blurRadius = 20.dp,
                         lensHeight = 16.dp,
                         lensAmount = 32.dp,
-                        shadowRadius = 22.dp,
-                        shadowAlpha = 0.11f,
-                        shadowOffsetY = 8.dp
+                        shadowRadius = 24.dp,
+                        shadowAlpha = 0.14f,
+                        shadowOffsetY = 10.dp
                     )
             ) {
                 Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
@@ -2967,73 +2970,94 @@ private fun NotificationCard(
         formatCardTimestamp(item.timestamp)
     }
 
+    val view = LocalView.current
     val isLiquidFocused = tokens.isLiquidGlass && liquidFocusState == LiquidCardFocusState.FOCUSED
     val isAboveFocused = tokens.isLiquidGlass && liquidFocusState == LiquidCardFocusState.ABOVE_FOCUSED
     val isBelowFocused = tokens.isLiquidGlass && liquidFocusState == LiquidCardFocusState.BELOW_FOCUSED
-    val splitSpec = EchoMotion.appleSpring<Dp>(durationSec = 0.34f, bounce = 0.32f)
+    // Effects spring (bounce = 0f) for layout padding, corners, and elevation: prevents negative-Dp crash & jitter.
+    val layoutSplitSpec = EchoMotion.appleSpring<Dp>(durationSec = 0.30f, bounce = 0f)
+    // Spatial spring (subtle bounce) strictly for GPU graphicsLayer scale & repel translation.
+    val repelSpec = EchoMotion.appleSpring<Dp>(durationSec = 0.32f, bounce = 0.18f)
+    val restInnerCorner = if (tokens.isLiquidGlass) 5.dp else 0.dp
+    val restInnerGap = if (tokens.isLiquidGlass) 1.5.dp else 0.dp
     val topCorner by animateDpAsState(
-        targetValue = if (isFirstInGroup || isLiquidFocused || isBelowFocused) tokens.containerCorner else 0.dp,
-        animationSpec = splitSpec,
+        targetValue = if (isFirstInGroup || isLiquidFocused || isBelowFocused) tokens.containerCorner else restInnerCorner,
+        animationSpec = layoutSplitSpec,
         label = "card_top_corner"
     )
     val bottomCorner by animateDpAsState(
-        targetValue = if (isLastInGroup || isLiquidFocused || isAboveFocused) tokens.containerCorner else 0.dp,
-        animationSpec = splitSpec,
+        targetValue = if (isLastInGroup || isLiquidFocused || isAboveFocused) tokens.containerCorner else restInnerCorner,
+        animationSpec = layoutSplitSpec,
         label = "card_bottom_corner"
     )
     val topGap by animateDpAsState(
-        targetValue = if (isLiquidFocused && !isFirstInGroup) 8.dp else 0.dp,
-        animationSpec = splitSpec,
+        targetValue = when {
+            isFirstInGroup -> 0.dp
+            isLiquidFocused -> 9.dp
+            else -> restInnerGap
+        },
+        animationSpec = layoutSplitSpec,
         label = "card_top_gap"
     )
     val bottomGap by animateDpAsState(
-        targetValue = if (isLiquidFocused && !isLastInGroup) 8.dp else 0.dp,
-        animationSpec = splitSpec,
+        targetValue = when {
+            isLastInGroup -> 0.dp
+            isLiquidFocused -> 9.dp
+            else -> restInnerGap
+        },
+        animationSpec = layoutSplitSpec,
         label = "card_bottom_gap"
     )
     val liquidScale by animateFloatAsState(
-        targetValue = if (isLiquidFocused) 1.024f else 1f,
-        animationSpec = EchoMotion.appleSpring(durationSec = 0.30f, bounce = 0.36f),
+        targetValue = if (isLiquidFocused) 1.022f else 1f,
+        animationSpec = EchoMotion.appleSpring(durationSec = 0.30f, bounce = 0.24f),
         label = "card_liquid_scale"
     )
     val liquidRepelY by animateDpAsState(
         targetValue = when {
-            isAboveFocused -> (-3).dp
-            isBelowFocused -> 3.dp
+            isAboveFocused -> (-4).dp
+            isBelowFocused -> 4.dp
             else -> 0.dp
         },
-        animationSpec = splitSpec,
+        animationSpec = repelSpec,
         label = "card_liquid_repel"
     )
     val liquidElevation by animateDpAsState(
-        targetValue = if (isLiquidFocused) 10.dp else 0.dp,
+        targetValue = if (isLiquidFocused) 18.dp else 0.dp,
         animationSpec = EchoMotion.effectsFast(),
         label = "card_liquid_elev"
     )
 
+    val safeTopCorner = topCorner.coerceAtLeast(0.dp)
+    val safeBottomCorner = bottomCorner.coerceAtLeast(0.dp)
+    val safeTopGap = topGap.coerceAtLeast(0.dp)
+    val safeBottomGap = bottomGap.coerceAtLeast(0.dp)
+    val safeElevation = liquidElevation.coerceAtLeast(0.dp)
+
     val rowShape = RoundedCornerShape(
-        topStart = topCorner,
-        topEnd = topCorner,
-        bottomStart = bottomCorner,
-        bottomEnd = bottomCorner
+        topStart = safeTopCorner,
+        topEnd = safeTopCorner,
+        bottomStart = safeBottomCorner,
+        bottomEnd = safeBottomCorner
     )
     val surfaceBg = when {
         isSelected -> tokens.bgSubtle
         isLiquidFocused -> Color.White.copy(alpha = 0.96f)
-        tokens.isLiquidGlass -> Color.White.copy(alpha = 0.84f)
+        tokens.isLiquidGlass -> Color.White.copy(alpha = 0.85f)
         else -> tokens.bgSurface
     }
     val borderCol = tokens.borderHairline
     val topHighlight = when {
         tokens.isDark -> tokens.borderSpecularTop
-        tokens.isLiquidGlass -> Color.White.copy(alpha = 0.94f)
+        tokens.isLiquidGlass -> Color.White.copy(alpha = 0.95f)
         else -> tokens.borderHairline
     }
     val cardInteraction = remember { MutableInteractionSource() }
     val isCardPressed by cardInteraction.collectIsPressedAsState()
     LaunchedEffect(isCardPressed, tokens.isLiquidGlass) {
         if (tokens.isLiquidGlass && isCardPressed) {
-            delay(85L)
+            delay(80L)
+            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
             onLiquidPressChange(true)
         } else {
             onLiquidPressChange(false)
@@ -3043,25 +3067,57 @@ private fun NotificationCard(
     Surface(
         color = surfaceBg,
         shape = rowShape,
-        shadowElevation = liquidElevation,
+        border = if (tokens.isLiquidGlass) {
+            BorderStroke(
+                width = 0.75.dp,
+                color = if (isLiquidFocused) Color.White.copy(alpha = 0.96f) else Color.White.copy(alpha = 0.72f)
+            )
+        } else null,
+        shadowElevation = 0.dp,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = topGap, bottom = bottomGap)
+            .zIndex(if (isLiquidFocused) 2f else 0f)
+            .padding(top = safeTopGap, bottom = safeBottomGap)
             .graphicsLayer {
                 scaleX = liquidScale
                 scaleY = liquidScale
                 translationY = liquidRepelY.toPx()
             }
+            .then(
+                if (tokens.isLiquidGlass && safeElevation > 0.dp) {
+                    Modifier.shadow(
+                        elevation = safeElevation,
+                        shape = rowShape,
+                        clip = false,
+                        ambientColor = Color.Black.copy(alpha = 0.14f),
+                        spotColor = Color.Black.copy(alpha = 0.24f)
+                    )
+                } else Modifier
+            )
             .clip(rowShape)
             .drawBehind {
-                val strokePx = 0.75.dp.toPx()
-                drawLine(borderCol, Offset(0f, 0f), Offset(0f, size.height), strokePx)
-                drawLine(borderCol, Offset(size.width - strokePx / 2f, 0f), Offset(size.width - strokePx / 2f, size.height), strokePx)
-                if (isFirstInGroup || isLiquidFocused || isBelowFocused) {
-                    drawLine(topHighlight, Offset(0f, strokePx / 2f), Offset(size.width, strokePx / 2f), strokePx)
-                }
-                if (isLastInGroup || isLiquidFocused || isAboveFocused) {
-                    drawLine(borderCol, Offset(0f, size.height - strokePx / 2f), Offset(size.width, size.height - strokePx / 2f), strokePx)
+                if (tokens.isLiquidGlass) {
+                    val sheenHeight = 1.8.dp.toPx()
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = if (isLiquidFocused) 0.85f else 0.55f),
+                                Color.Transparent
+                            ),
+                            startY = 0f,
+                            endY = sheenHeight
+                        )
+                    )
+                } else {
+                    val strokePx = 0.75.dp.toPx()
+                    drawLine(borderCol, Offset(0f, 0f), Offset(0f, size.height), strokePx)
+                    drawLine(borderCol, Offset(size.width - strokePx / 2f, 0f), Offset(size.width - strokePx / 2f, size.height), strokePx)
+                    if (isFirstInGroup) {
+                        drawLine(topHighlight, Offset(0f, strokePx / 2f), Offset(size.width, strokePx / 2f), strokePx)
+                    }
+                    if (isLastInGroup) {
+                        drawLine(borderCol, Offset(0f, size.height - strokePx / 2f), Offset(size.width, size.height - strokePx / 2f), strokePx)
+                    }
                 }
             }
             .then(if (tokens.isLiquidGlass) Modifier else Modifier.echoGelPress(cardInteraction))
@@ -3312,7 +3368,7 @@ private fun NotificationCard(
                 }
             }
 
-            if (!isLastInGroup && !isLiquidFocused && !isAboveFocused) {
+            if (!tokens.isLiquidGlass && !isLastInGroup) {
                 HorizontalDivider(
                     thickness = 0.5.dp,
                     color = tokens.borderHairline,

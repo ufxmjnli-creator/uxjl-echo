@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -297,6 +298,17 @@ fun Modifier.echoLiquidGlass(
         onDrawSurface = {
             val effectiveTint = (tintAlpha * frostScale + 0.14f * pressProgress).coerceIn(0.08f, 0.78f)
             drawRect(Color.White.copy(alpha = effectiveTint))
+            val sheenHeight = 2.dp.toPx()
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = (0.62f + 0.20f * pressProgress).coerceIn(0f, 0.88f)),
+                        Color.Transparent
+                    ),
+                    startY = 0f,
+                    endY = sheenHeight
+                )
+            )
         }
     )
 }
