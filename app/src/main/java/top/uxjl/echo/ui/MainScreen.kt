@@ -388,9 +388,13 @@ fun MainScreen(
         LocalLiquidGlassBackdrop provides glassBackdropState,
         LocalSpatialGlassTuning provides SpatialGlassTuning(
             frost = state.flags.glassFrost,
+            tint = state.flags.glassTint,
             refraction = state.flags.glassRefraction,
+            lensHeight = state.flags.glassLensHeight,
             cardAlpha = state.flags.glassCardAlpha,
-            chromatic = state.flags.glassChromatic
+            depthEffect = state.flags.glassDepthEffect,
+            chromatic = state.flags.glassChromatic,
+            vibrancy = state.flags.glassVibrancy
         )
     ) {
     Box(modifier = Modifier.fillMaxSize()) {
@@ -438,7 +442,7 @@ fun MainScreen(
                     modifier = Modifier.fillMaxSize()
                 ) {
                     val leftMod = when {
-                        isFoldablePortrait -> Modifier.weight(0.40f).fillMaxHeight()
+                        isFoldablePortrait -> Modifier.width(224.dp).fillMaxHeight()
                         isTabletLandscape3Pane -> Modifier.width(240.dp).fillMaxHeight()
                         else -> Modifier.width(if (windowWidth >= 760.dp) 248.dp else 232.dp).fillMaxHeight()
                     }
@@ -478,17 +482,17 @@ fun MainScreen(
                         modifier = leftMod
                     )
 
-                    if (isFoldablePortrait) {
-                        Spacer(modifier = Modifier.weight(0.10f))
-                    } else {
-                        Spacer(modifier = Modifier.width(if (isTabletLandscape3Pane) 16.dp else 20.dp))
-                    }
+                    Spacer(
+                        modifier = Modifier.width(
+                            when {
+                                isFoldablePortrait -> 10.dp
+                                isTabletLandscape3Pane -> 12.dp
+                                else -> 14.dp
+                            }
+                        )
+                    )
 
-                    val rightPaneHostMod = if (isFoldablePortrait) {
-                        Modifier.weight(0.50f).fillMaxHeight()
-                    } else {
-                        Modifier.weight(1f).fillMaxHeight()
-                    }
+                    val rightPaneHostMod = Modifier.weight(1f).fillMaxHeight()
                     val largePaneKey = when {
                         showSettings -> "settings"
                         !isTabletLandscape3Pane && syncedDetail != null -> "detail:${syncedDetail.id}"
@@ -5001,7 +5005,7 @@ private fun LargeScreenContentFeedPane(
                 state = categoryListState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalFadingEdge(topFade = if (tokens.isLiquidGlass) 104.dp else 0.dp),
+                    .verticalFadingEdge(topFade = if (tokens.isLiquidGlass) 36.dp else 0.dp),
                 verticalArrangement = Arrangement.spacedBy(0.dp),
                 contentPadding = PaddingValues(
                     start = startPadding,
@@ -5113,12 +5117,11 @@ private fun LargeScreenContentFeedPane(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .height(112.dp)
+                .height(88.dp)
                 .background(
                     Brush.verticalGradient(
-                        0.0f to tokens.bgCanvas.copy(alpha = 0.78f),
-                        0.42f to tokens.bgCanvas.copy(alpha = 0.52f),
-                        0.74f to tokens.bgCanvas.copy(alpha = 0.18f),
+                        0.0f to tokens.bgCanvas.copy(alpha = 0.42f),
+                        0.50f to tokens.bgCanvas.copy(alpha = 0.18f),
                         1.0f to Color.Transparent
                     )
                 )
