@@ -1373,8 +1373,7 @@ fun MainScreen(
             val fullCopyText = buildString {
                 if (menuItem.title.isNotBlank()) append(menuItem.title)
                 if (menuItem.content.isNotBlank()) {
-                    if (isNotEmpty()) append("
-")
+                    if (isNotEmpty()) append('\n')
                     append(menuItem.content)
                 }
             }.ifBlank { menuItem.appName }
@@ -4435,8 +4434,8 @@ private fun LargeScreenContentFeedPane(
     listStateForKey: (String) -> LazyListState,
     onScrollToTop: () -> Unit = {},
     onDeleteItem: (NotificationEntity) -> Unit = { viewModel.deleteItem(it) },
-    onLongPressItem: (NotificationEntity) -> Unit = onOpenDetail,
     onOpenDetail: (NotificationEntity) -> Unit,
+    onLongPressItem: (NotificationEntity) -> Unit = onOpenDetail,
     onOpenThread: (NotificationThread) -> Unit,
     onDirectJump: (NotificationEntity) -> Unit,
     onOpenImage: (String) -> Unit,
@@ -4873,7 +4872,7 @@ private fun ContextMenuActionRow(
     ) {
         Text(
             text = label,
-            color = if (destructive) tokens.red else tokens.textPrimary,
+            color = if (destructive) (if (tokens.isDark) Color(0xFFF87171) else Color(0xFFDC2626)) else tokens.textPrimary,
             fontSize = 14.5.sp,
             fontFamily = EchoUiZhFontFamily,
             fontWeight = FontWeight.Medium
