@@ -36,7 +36,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.border
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -391,18 +393,83 @@ fun EchoLiquidSwitch(
 ) {
     val tokens = LocalUxjlTokens.current
     if (!tokens.isLiquidGlass || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            modifier = modifier,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = tokens.bgSurface,
-                checkedTrackColor = tokens.textPrimary,
-                uncheckedThumbColor = tokens.bgSurface,
-                uncheckedTrackColor = tokens.borderHairline,
-                uncheckedBorderColor = Color.Transparent
-            )
+        val view = LocalView.current
+        val interaction = remember { MutableInteractionSource() }
+        val fraction by animateFloatAsState(
+            targetValue = if (checked) 1f else 0f,
+            animationSpec = EchoMotion.spatialFast(),
+            label = "echo_era_switch_pos"
         )
+        val density = LocalDensity.current
+        if (tokens.isDark) {
+            // Echo 2022: Linear-inspired compact dark precision toggle (40x22dp, crisp hairline + 16dp dot)
+            val travelPx = with(density) { 18.dp.toPx() }
+            val padPx = with(density) { 3.dp.toPx() }
+            val trackColor = lerp(Color(0xFF232833), tokens.accent, fraction)
+            Box(
+                modifier = modifier
+                    .size(width = 40.dp, height = 22.dp)
+                    .clip(CircleShape)
+                    .background(trackColor)
+                    .border(0.75.dp, if (checked) tokens.accent.copy(alpha = 0.65f) else tokens.borderHairline, CircleShape)
+                    .toggleable(
+                        value = checked,
+                        interactionSource = interaction,
+                        indication = null,
+                        role = Role.Switch,
+                        onValueChange = { next ->
+                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            onCheckedChange(next)
+                        }
+                    ),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(16.dp)
+                        .graphicsLayer { translationX = padPx + travelPx * fraction }
+                        .clip(CircleShape)
+                        .background(Color(0xFFF8FAFC))
+                )
+            }
+        } else {
+            // Echo 2019: Authentic 2019 Material 2 slim track (38x14dp) + elevated 20dp circular thumb
+            val travelPx = with(density) { 18.dp.toPx() }
+            val trackColor = lerp(Color(0x38111318), tokens.accent.copy(alpha = 0.45f), fraction)
+            val thumbColor = lerp(Color(0xFFFFFFFF), tokens.accent, fraction)
+            Box(
+                modifier = modifier
+                    .size(width = 40.dp, height = 24.dp)
+                    .toggleable(
+                        value = checked,
+                        interactionSource = interaction,
+                        indication = null,
+                        role = Role.Switch,
+                        onValueChange = { next ->
+                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            onCheckedChange(next)
+                        }
+                    ),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(width = 34.dp, height = 14.dp)
+                        .clip(CircleShape)
+                        .background(trackColor)
+                )
+                Box(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .graphicsLayer { translationX = with(density) { 1.dp.toPx() } + travelPx * fraction }
+                        .shadow(elevation = 2.5.dp, shape = CircleShape, clip = false)
+                        .clip(CircleShape)
+                        .background(thumbColor)
+                        .border(0.5.dp, Color(0x14000000), CircleShape)
+                )
+            }
+        }
         return
     }
 

@@ -123,9 +123,9 @@ val LightUxjlTokens = UxjlTokens(
     isDark = false,
     isLiquidGlass = false,
     theme = EchoUiTheme.ECHO_2019,
-    containerCorner = 12.dp,
-    navPillCorner = 10.dp,
-    tagCorner = 7.dp
+    containerCorner = 8.dp,
+    navPillCorner = 6.dp,
+    tagCorner = 4.dp
 )
 
 // Echo 2022: Linear-inspired pure obsidian dark surface with crisp white@9% top specular highlight
@@ -153,9 +153,9 @@ val DarkUxjlTokens = UxjlTokens(
     isDark = true,
     isLiquidGlass = false,
     theme = EchoUiTheme.ECHO_2022,
-    containerCorner = 12.dp,
-    navPillCorner = 10.dp,
-    tagCorner = 7.dp
+    containerCorner = 10.dp,
+    navPillCorner = 8.dp,
+    tagCorner = 6.dp
 )
 
 // Echo 2024: iOS 27-calibrated restrained Liquid Glass (API 33+ only)

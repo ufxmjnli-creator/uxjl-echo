@@ -38,6 +38,7 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInRoot
@@ -399,9 +400,15 @@ fun MainScreen(
                 .liquidGlassBackdropSource(glassBackdropState, enabled = tokens.isLiquidGlass)
                 .arcAmbientCanvas(tokens)
         )
+    val contextBgBlur by animateDpAsState(
+        targetValue = if (tokens.isLiquidGlass && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && contextMenuItem != null) 12.dp else 0.dp,
+        animationSpec = EchoMotion.effectsDefault(),
+        label = "context_overlay_bg_blur"
+    )
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
+            .then(if (contextBgBlur > 0.2.dp) Modifier.blur(contextBgBlur) else Modifier)
             .statusBarsPadding()
     ) {
         val windowWidth = maxWidth
@@ -1379,6 +1386,7 @@ fun MainScreen(
         }
     }
 
+    }
     var lastContextItem by remember { mutableStateOf<NotificationEntity?>(null) }
     var lastContextAnchor by remember { mutableStateOf<Rect?>(null) }
     if (contextMenuItem != null) {
@@ -1490,12 +1498,17 @@ fun MainScreen(
                     }
                 }
 
+                val menuCorner = when {
+                    tokens.isLiquidGlass -> 22.dp
+                    tokens.isDark -> 12.dp
+                    else -> 8.dp
+                }
                 val menuCard: @Composable () -> Unit = {
                     Surface(
                         color = if (tokens.isLiquidGlass) Color.Transparent else tokens.bgSurfaceSolid,
-                        shape = RoundedCornerShape(22.dp),
-                        border = if (tokens.isLiquidGlass) null else BorderStroke(0.75.dp, tokens.borderHairline),
-                        shadowElevation = if (tokens.isLiquidGlass) 0.dp else 14.dp,
+                        shape = RoundedCornerShape(menuCorner),
+                        border = if (tokens.isLiquidGlass) null else arcGlassBorder(tokens),
+                        shadowElevation = if (tokens.isLiquidGlass) 0.dp else 12.dp,
                         modifier = Modifier
                             .width(248.dp)
                             .animateEnterExit(
@@ -1503,7 +1516,7 @@ fun MainScreen(
                                 exit = scaleOut(EchoMotion.spatialExit(), targetScale = 0.92f) + fadeOut(EchoMotion.effectsFast())
                             )
                             .echoLiquidGlass(
-                                cornerRadius = 22.dp,
+                                cornerRadius = menuCorner,
                                 enabled = tokens.isLiquidGlass,
                                 tintAlpha = 0.58f,
                                 blurRadius = 20.dp,
@@ -1554,8 +1567,10 @@ fun MainScreen(
                     }
                 }
 
+                val hideUnmeasuredAbove = placeMenuAbove && overlayColHeightPx == 0
                 Column(
                     modifier = Modifier
+                        .alpha(if (hideUnmeasuredAbove) 0f else 1f)
                         .offset { IntOffset(cardLeftPx.roundToInt(), targetTopPx.roundToInt()) }
                         .onGloballyPositioned { coords ->
                             overlayColHeightPx = coords.size.height
@@ -1580,7 +1595,6 @@ fun MainScreen(
         relativePath = previewImagePath,
         onDismiss = { previewImagePath = null }
     )
-    }
     }
 }
 
@@ -3018,7 +3032,7 @@ private fun PermissionBanner(onGrant: () -> Unit) {
                 Text("仅在本地记录通知与验证码，不上传任何数据", color = tokens.textMuted, fontSize = 12.sp)
             }
             Spacer(modifier = Modifier.width(10.dp))
-            Surface(onClick = onGrant, color = tokens.accent, shape = CircleShape) {
+            Surface(onClick = onGrant, color = tokens.accent, shape = when { tokens.isLiquidGlass -> CircleShape; tokens.isDark -> RoundedCornerShape(8.dp); else -> RoundedCornerShape(6.dp) }) {
                 Text(
                     text = "去开启",
                     color = Color.White,
@@ -3669,7 +3683,7 @@ private fun ThreadConversationSheet(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Surface(onClick = onDirectJump, color = tokens.textPrimary, shape = CircleShape) {
+            Surface(onClick = onDirectJump, color = tokens.textPrimary, shape = when { tokens.isLiquidGlass -> CircleShape; tokens.isDark -> RoundedCornerShape(8.dp); else -> RoundedCornerShape(6.dp) }) {
                 Text(
                     text = "打开原对话",
                     color = tokens.bgSurface,
@@ -4414,7 +4428,7 @@ private fun LargeScreenAppDirectoryPane(
             }
 
             // Layer 3 (interactive press/drag): Razor-sharp refracting Apple Liquid Glass lens with spring-lag deformation
-            if (tokens.isLiquidGlass && activeBounds != null && lensMorph > 0.01f && pillAlpha > 0.01f) {
+            if (tokens.isLiquidGlass && lensMorph > 0.01f && (isDraggingLens || isLensPressed || (activeBounds != null && pillAlpha > 0.01f))) {
                 val heightDp = with(density) { drawHeight.toDp() }
                 val startDp = with(density) { drawStart.toDp() }
                 val renderLensY = if (isDraggingLens) smoothLensTop else drawTop
@@ -4515,8 +4529,6 @@ private fun SidebarNavItemRow(
     val rowInteraction = remember { MutableInteractionSource() }
     val showPill = selected && drawOwnSelectionPill
     Surface(
-        onClick = onClick,
-        interactionSource = rowInteraction,
         color = when {
             !showPill -> Color.Transparent
             tokens.isLiquidGlass -> Color.White.copy(alpha = 0.86f)
@@ -4528,6 +4540,11 @@ private fun SidebarNavItemRow(
             .fillMaxWidth()
             .padding(start = if (indented) 12.dp else 0.dp)
             .echoGelPress(rowInteraction)
+            .clickable(
+                interactionSource = rowInteraction,
+                indication = null,
+                onClick = onClick
+            )
     ) {
         Row(
             modifier = Modifier
@@ -4587,12 +4604,19 @@ private fun SidebarOthersToggleRow(
         animationSpec = EchoMotion.effectsFast(),
         label = "others_icon_tint"
     )
+    val rowInteraction = remember { MutableInteractionSource() }
     Surface(
-        onClick = onClick,
         color = if (hasActiveChild) tokens.bgSurface else Color.Transparent,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(tokens.navPillCorner),
         border = if (hasActiveChild) arcGlassBorder(tokens) else null,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .echoGelPress(rowInteraction)
+            .clickable(
+                interactionSource = rowInteraction,
+                indication = null,
+                onClick = onClick
+            )
     ) {
         Row(
             modifier = Modifier
@@ -4640,8 +4664,6 @@ private fun SidebarAppItemRow(
     val rowInteraction = remember { MutableInteractionSource() }
     val showPill = selected && drawOwnSelectionPill
     Surface(
-        onClick = onClick,
-        interactionSource = rowInteraction,
         color = when {
             !showPill -> Color.Transparent
             tokens.isLiquidGlass -> Color.White.copy(alpha = 0.86f)
@@ -4652,6 +4674,11 @@ private fun SidebarAppItemRow(
         modifier = modifier
             .fillMaxWidth()
             .echoGelPress(rowInteraction)
+            .clickable(
+                interactionSource = rowInteraction,
+                indication = null,
+                onClick = onClick
+            )
     ) {
         Row(
             modifier = Modifier
@@ -4847,8 +4874,7 @@ private fun LargeScreenContentFeedPane(
                 .weight(1f)
                 .fillMaxWidth(),
             transitionSpec = {
-                (fadeIn(EchoMotion.effectsFast()) +
-                    slideInVertically(EchoMotion.spatialFast()) { it / 40 })
+                fadeIn(EchoMotion.effectsFast())
                     .togetherWith(fadeOut(EchoMotion.effectsFast()))
             },
             label = "feed_category_crossfade"
@@ -4932,7 +4958,7 @@ private fun LargeScreenContentFeedPane(
                             onClick = onGrantPermission,
                             interactionSource = grantInteraction,
                             color = tokens.textPrimary,
-                            shape = if (tokens.isLiquidGlass) CircleShape else RoundedCornerShape(10.dp),
+                            shape = when { tokens.isLiquidGlass -> CircleShape; tokens.isDark -> RoundedCornerShape(8.dp); else -> RoundedCornerShape(6.dp) },
                             modifier = Modifier.echoGelPress(grantInteraction)
                         ) {
                             Text(
