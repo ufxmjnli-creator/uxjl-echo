@@ -179,18 +179,28 @@ fun RulesCenterSheet(
 
     val navigateBack: () -> Unit = {
         when {
+            whatsNewPayload != null -> whatsNewPayload = null
             activeAboutDoc != null -> activeAboutDoc = null
-            activeSection != null -> {
-                activeSection = null
+            showAddForm || showImportBox -> {
                 showAddForm = false
                 showImportBox = false
+            }
+            activeSection != null -> {
+                activeSection = null
             }
             else -> onBack()
         }
     }
 
-    // Intercept system edge-swipe back: Level 3 (About Doc) -> Level 2 (Section) -> Level 1 (Settings) -> Feed
-    BackHandler(enabled = activeAboutDoc != null || activeSection != null || embedded) {
+    // Intercept system edge-swipe back: Modal -> About Doc -> Inner Form -> Section -> Settings -> Feed
+    BackHandler(
+        enabled = whatsNewPayload != null ||
+            activeAboutDoc != null ||
+            showAddForm ||
+            showImportBox ||
+            activeSection != null ||
+            embedded
+    ) {
         navigateBack()
     }
 

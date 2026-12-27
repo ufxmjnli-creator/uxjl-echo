@@ -284,8 +284,63 @@ fun Modifier.echoLiquidGlass(
             }
         } else null,
         onDrawSurface = {
-            val effectiveTint = (tintAlpha + 0.16f * pressProgress).coerceIn(0.05f, 0.50f)
+            val effectiveTint = (tintAlpha + 0.14f * pressProgress).coerceIn(0.05f, 0.72f)
             drawRect(Color.White.copy(alpha = effectiveTint))
+        }
+    )
+}
+
+/**
+ * Apple iOS 26/27 interactive Liquid Glass refracting lens overlay (used on press-and-drag
+ * navigation pills so the indicator morphs from a resting solid pill into a transparent optical
+ * lens that refracts underlying icons/labels as the finger glides).
+ */
+fun Modifier.echoLiquidGlassLens(
+    backdrop: Backdrop?,
+    cornerRadius: Dp,
+    morph: Float,
+    scaleXBoost: Float = 0.045f,
+    scaleYBoost: Float = 0.14f,
+    extraScaleY: Float = 0f,
+    lensHeight: Dp = 14.dp,
+    lensAmount: Dp = 28.dp
+): Modifier = composed {
+    val tokens = LocalUxjlTokens.current
+    if (!tokens.isLiquidGlass || backdrop == null || morph <= 0.01f || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+        return@composed this
+    }
+    this.drawBackdrop(
+        backdrop = backdrop,
+        shape = { RoundedCornerShape(cornerRadius) },
+        effects = {
+            vibrancy()
+            blur((0.8.dp.toPx()).coerceAtLeast(0.1f))
+            lens(
+                refractionHeight = lensHeight.toPx() * morph,
+                refractionAmount = lensAmount.toPx() * morph,
+                chromaticAberration = true
+            )
+        },
+        highlight = { Highlight.Default.copy(alpha = (0.94f * morph).coerceIn(0f, 1f)) },
+        shadow = {
+            Shadow(
+                radius = 14.dp,
+                offset = DpOffset(0.dp, 4.dp),
+                color = Color.Black.copy(alpha = 0.10f * morph)
+            )
+        },
+        innerShadow = {
+            InnerShadow(
+                radius = 4.dp * morph,
+                alpha = 0.35f * morph
+            )
+        },
+        layerBlock = {
+            scaleX = 1f + scaleXBoost * morph
+            scaleY = 1f + scaleYBoost * morph + extraScaleY
+        },
+        onDrawSurface = {
+            drawRect(Color.White.copy(alpha = 0.14f * morph))
         }
     )
 }

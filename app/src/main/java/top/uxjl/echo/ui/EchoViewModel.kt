@@ -274,12 +274,20 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun deleteItem(item: NotificationEntity) {
+    fun deleteItem(item: NotificationEntity, purgeMediaImmediately: Boolean = false) {
         viewModelScope.launch {
             dao.deleteById(item.id)
             PendingIntentCache.remove(item.id)
             NotificationActionCache.remove(item.id)
-            NotificationMediaStore.deleteFile(getApplication(), item.imagePath)
+            if (purgeMediaImmediately) {
+                NotificationMediaStore.deleteFile(getApplication(), item.imagePath)
+            }
+        }
+    }
+
+    fun restoreItem(item: NotificationEntity) {
+        viewModelScope.launch {
+            dao.insert(item)
         }
     }
 

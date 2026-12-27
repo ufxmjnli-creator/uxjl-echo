@@ -15,7 +15,12 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -166,6 +171,7 @@ import top.uxjl.echo.ui.theme.EchoGlassModalHost
 import top.uxjl.echo.ui.theme.EchoMotion
 import top.uxjl.echo.ui.theme.echoGelPress
 import top.uxjl.echo.ui.theme.echoLiquidGlass
+import top.uxjl.echo.ui.theme.echoLiquidGlassLens
 import top.uxjl.echo.ui.theme.liquidGlassBackdropSource
 import top.uxjl.echo.ui.theme.rememberCombinedGlassBackdrop
 import top.uxjl.echo.ui.theme.rememberLiquidGlassBackdropState
@@ -236,16 +242,10 @@ fun MainScreen(
     var previewImagePath by remember { mutableStateOf<String?>(null) }
     var showMutedSheet by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
-    var compactSearchOpen by remember { mutableStateOf(false) }
-    val feedListState = rememberLazyListState()
-    var lastCategoryKey by remember { mutableStateOf("${state.view.name}::") }
-    LaunchedEffect(state.view, selectedAppPkg) {
-        val nextKey = "${state.view.name}::${selectedAppPkg.orEmpty()}"
-        if (nextKey != lastCategoryKey) {
-            lastCategoryKey = nextKey
-            feedListState.scrollToItem(0)
-        }
-    }
+    var searchBarOpen by remember { mutableStateOf(false) }
+    val feedScrollStates = remember { mutableStateMapOf<String, LazyListState>() }
+    fun feedListStateFor(categoryKey: String): LazyListState =
+        feedScrollStates.getOrPut(categoryKey) { LazyListState() }
     val drawerProgress = remember { Animatable(0f) }
     val drawerScope = rememberCoroutineScope()
     val drawerSpring = remember { EchoMotion.spatialDefault<Float>() }
@@ -255,9 +255,30 @@ fun MainScreen(
     fun closeCompactDrawer() {
         drawerScope.launch { drawerProgress.animateTo(0f, drawerSpring) }
     }
+    fun scrollCurrentFeedToTop() {
+        val currentKey = "${state.view.name}::${selectedAppPkg.orEmpty()}"
+        val targetList = feedScrollStates[currentKey] ?: return
+        drawerScope.launch {
+            if (targetList.firstVisibleItemIndex > 0 || targetList.firstVisibleItemScrollOffset > 0) {
+                targetList.animateScrollToItem(0)
+            }
+        }
+    }
     var rulePrefill by remember { mutableStateOf<RulePrefill?>(null) }
     var browseWithoutPermission by remember { mutableStateOf(false) }
     val echoToast = remember { EchoToastState() }
+    val deleteWithUndo: (NotificationEntity) -> Unit = { item ->
+        viewModel.deleteItem(item)
+        echoToast.show(
+            text = "已删除",
+            kind = EchoToastKind.INFO,
+            actionLabel = "撤销",
+            onAction = {
+                viewModel.restoreItem(item)
+                echoToast.show("已恢复", EchoToastKind.SUCCESS)
+            }
+        )
+    }
     var showUpgradeWhatsNew by remember { mutableStateOf(false) }
     val currentAppVersion = remember {
         runCatching {
@@ -327,8 +348,9 @@ fun MainScreen(
             activeThreadKey != null ||
             activeDetailItem != null ||
             showSettings ||
-            compactSearchOpen ||
-            state.query.isNotEmpty()
+            searchBarOpen ||
+            state.query.isNotEmpty() ||
+            selectedAppPkg != null
     ) {
         when {
             previewImagePath != null -> previewImagePath = null
@@ -336,10 +358,11 @@ fun MainScreen(
             activeThreadKey != null -> closeThreadBack()
             activeDetailItem != null -> activeDetailItem = null
             showSettings -> showSettings = false
-            compactSearchOpen || state.query.isNotEmpty() -> {
+            searchBarOpen || state.query.isNotEmpty() -> {
                 viewModel.updateQuery("")
-                compactSearchOpen = false
+                searchBarOpen = false
             }
+            selectedAppPkg != null -> selectedAppPkg = null
         }
     }
 
@@ -398,6 +421,14 @@ fun MainScreen(
                         settingsActive = showSettings,
                         compactRows = compactSidebarRows,
                         allowWholeScroll = allowWholeSidebarScroll,
+                        searchExpanded = searchBarOpen,
+                        onSearchExpandedChange = { open ->
+                            searchBarOpen = open
+                            if (!open && state.query.isNotEmpty()) {
+                                viewModel.updateQuery("")
+                            }
+                        },
+                        onRetapActive = { scrollCurrentFeedToTop() },
                         onSelectAppKey = { appKey ->
                             showSettings = false
                             activeDetailItem = null
@@ -513,7 +544,7 @@ fun MainScreen(
                                     },
                                     onToggleStar = { viewModel.toggleStar(detail) },
                                     onDelete = {
-                                        viewModel.deleteItem(detail)
+                                        deleteWithUndo(detail)
                                         activeDetailItem = null
                                     }
                                 )
@@ -558,9 +589,8 @@ fun MainScreen(
                                     activeDetailItem = detail.copy(isPickedUp = !detail.isPickedUp)
                                 },
                                 onDelete = {
-                                    viewModel.deleteItem(detail)
+                                    deleteWithUndo(detail)
                                     activeDetailItem = null
-                                    echoToast.show("已删除该条通知", EchoToastKind.INFO)
                                 }
                             )
                         }
@@ -590,7 +620,9 @@ fun MainScreen(
                             hasListenerPermission = hasListenerPermission,
                             onGrantPermission = { openNotificationListenerSettings(context) },
                             viewModel = viewModel,
-                            listState = feedListState,
+                            listStateForKey = ::feedListStateFor,
+                            onScrollToTop = ::scrollCurrentFeedToTop,
+                            onDeleteItem = deleteWithUndo,
                             onOpenDetail = { activeDetailItem = it },
                             onOpenThread = { activeThreadKey = it.key },
                             onDirectJump = handleJump,
@@ -662,7 +694,7 @@ fun MainScreen(
                                             onToggleStar = { viewModel.toggleStar(paneDetail) },
                                             onTogglePickedUp = { viewModel.togglePickedUp(paneDetail) },
                                             onDelete = {
-                                                viewModel.deleteItem(paneDetail)
+                                                deleteWithUndo(paneDetail)
                                                 activeDetailItem = null
                                             }
                                         )
@@ -772,7 +804,7 @@ fun MainScreen(
                                     },
                                     onToggleStar = { viewModel.toggleStar(detail) },
                                     onDelete = {
-                                        viewModel.deleteItem(detail)
+                                        deleteWithUndo(detail)
                                         activeDetailItem = null
                                     }
                                 )
@@ -817,9 +849,8 @@ fun MainScreen(
                                     activeDetailItem = detail.copy(isPickedUp = !detail.isPickedUp)
                                 },
                                 onDelete = {
-                                    viewModel.deleteItem(detail)
+                                    deleteWithUndo(detail)
                                     activeDetailItem = null
-                                    echoToast.show("已删除该条通知", EchoToastKind.INFO)
                                 }
                             )
                         }
@@ -957,11 +988,11 @@ fun MainScreen(
                                     val searchBtnInteraction = remember { MutableInteractionSource() }
                                     Surface(
                                         onClick = {
-                                            if (compactSearchOpen || state.query.isNotEmpty()) {
+                                            if (searchBarOpen || state.query.isNotEmpty()) {
                                                 viewModel.updateQuery("")
-                                                compactSearchOpen = false
+                                                searchBarOpen = false
                                             } else {
-                                                compactSearchOpen = true
+                                                searchBarOpen = true
                                             }
                                         },
                                         interactionSource = searchBtnInteraction,
@@ -983,7 +1014,7 @@ fun MainScreen(
                                             )
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
-                                            if (compactSearchOpen || state.query.isNotEmpty()) {
+                                            if (searchBarOpen || state.query.isNotEmpty()) {
                                                 Icon(
                                                     imageVector = EchoIcons.Close,
                                                     contentDescription = "关闭搜索",
@@ -1004,10 +1035,16 @@ fun MainScreen(
                                 }
 
                                 AnimatedVisibility(
-                                    visible = compactSearchOpen || state.query.isNotEmpty(),
+                                    visible = searchBarOpen || state.query.isNotEmpty(),
                                     enter = expandVertically(EchoMotion.spatialDefault()) + fadeIn(EchoMotion.effectsFast()),
                                     exit = shrinkVertically(EchoMotion.spatialExit()) + fadeOut(EchoMotion.effectsFast())
                                 ) {
+                                    val compactFocusRequester = remember { FocusRequester() }
+                                    LaunchedEffect(searchBarOpen) {
+                                        if (searchBarOpen) {
+                                            runCatching { compactFocusRequester.requestFocus() }
+                                        }
+                                    }
                                     Surface(
                                         color = if (tokens.isLiquidGlass) Color.Transparent else tokens.bgSurface,
                                         shape = if (tokens.isLiquidGlass) CircleShape else RoundedCornerShape(14.dp),
@@ -1018,11 +1055,11 @@ fun MainScreen(
                                             .echoLiquidGlass(
                                                 cornerRadius = 22.dp,
                                                 enabled = tokens.isLiquidGlass,
-                                                tintAlpha = 0.24f,
-                                                blurRadius = 6.dp,
+                                                tintAlpha = 0.44f,
+                                                blurRadius = 14.dp,
                                                 lensHeight = 12.dp,
                                                 lensAmount = 24.dp,
-                                                shadowRadius = 8.dp
+                                                shadowRadius = 10.dp
                                             )
                                     ) {
                                         Row(
@@ -1060,7 +1097,19 @@ fun MainScreen(
                                                         fontFamily = EchoUiZhFontFamily
                                                     ),
                                                     cursorBrush = SolidColor(tokens.accent),
-                                                    modifier = Modifier.fillMaxWidth()
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .focusRequester(compactFocusRequester)
+                                                )
+                                            }
+                                            if (state.query.isNotEmpty()) {
+                                                Icon(
+                                                    imageVector = EchoIcons.Close,
+                                                    contentDescription = "清空搜索",
+                                                    tint = tokens.textMuted,
+                                                    modifier = Modifier
+                                                        .size(16.dp)
+                                                        .clickable { viewModel.updateQuery("") }
                                                 )
                                             }
                                         }
@@ -1073,7 +1122,9 @@ fun MainScreen(
                                     hasListenerPermission = hasListenerPermission,
                                     onGrantPermission = { openNotificationListenerSettings(context) },
                                     viewModel = viewModel,
-                                    listState = feedListState,
+                                    listStateForKey = ::feedListStateFor,
+                                    onScrollToTop = ::scrollCurrentFeedToTop,
+                                    onDeleteItem = deleteWithUndo,
                                     onOpenDetail = { activeDetailItem = it },
                                     onOpenThread = { activeThreadKey = it.key },
                                     onDirectJump = handleJump,
@@ -1137,6 +1188,10 @@ fun MainScreen(
                                         compactRows = compactSidebarRows,
                                         allowWholeScroll = allowWholeSidebarScroll,
                                         showSearchButton = false,
+                                        onRetapActive = {
+                                            closeCompactDrawer()
+                                            scrollCurrentFeedToTop()
+                                        },
                                         onSelectAppKey = { appKey ->
                                             showSettings = false
                                             returnToDetailAfterThread = null
@@ -1358,11 +1413,11 @@ private fun InlineDrilldownPane(
                             .echoLiquidGlass(
                                 cornerRadius = 17.dp,
                                 enabled = true,
-                                tintAlpha = 0.24f,
-                                blurRadius = 5.dp,
-                                lensHeight = 9.dp,
-                                lensAmount = 18.dp,
-                                shadowRadius = 6.dp
+                                tintAlpha = 0.42f,
+                                blurRadius = 12.dp,
+                                lensHeight = 10.dp,
+                                lensAmount = 20.dp,
+                                shadowRadius = 8.dp
                             )
                             .padding(horizontal = 3.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -3316,6 +3371,9 @@ private fun LargeScreenAppDirectoryPane(
     compactRows: Boolean,
     allowWholeScroll: Boolean,
     showSearchButton: Boolean = true,
+    searchExpanded: Boolean = false,
+    onSearchExpandedChange: (Boolean) -> Unit = {},
+    onRetapActive: () -> Unit = {},
     onSelectAppKey: (String?) -> Unit,
     onGrantPermission: () -> Unit,
     viewModel: EchoViewModel,
@@ -3323,8 +3381,8 @@ private fun LargeScreenAppDirectoryPane(
     modifier: Modifier = Modifier
 ) {
     val tokens = LocalUxjlTokens.current
+    val view = LocalView.current
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    var searchExpanded by remember { mutableStateOf(false) }
 
     val secondaryNavSet = remember {
         setOf(NavView.OTP, NavView.STARRED, NavView.MEDIA, NavView.CLIPBOARD, NavView.FILTERED)
@@ -3447,10 +3505,8 @@ private fun LargeScreenAppDirectoryPane(
                 if (showSearchButton) {
                     IconButton(
                         onClick = {
-                            searchExpanded = !searchExpanded
-                            if (!searchExpanded && state.query.isNotEmpty()) {
-                                viewModel.updateQuery("")
-                            }
+                            val next = !(searchExpanded || state.query.isNotEmpty())
+                            onSearchExpandedChange(next)
                         },
                         modifier = Modifier.size(36.dp)
                     ) {
@@ -3474,12 +3530,22 @@ private fun LargeScreenAppDirectoryPane(
             }
         }
 
-        // Expandable search bar (hidden by default)
-        if (searchExpanded || state.query.isNotEmpty()) {
+        // Expandable search bar with spring reveal, auto-focus & inline clear button
+        AnimatedVisibility(
+            visible = showSearchButton && (searchExpanded || state.query.isNotEmpty()),
+            enter = expandVertically(EchoMotion.spatialFast()) + fadeIn(EchoMotion.effectsFast()),
+            exit = shrinkVertically(EchoMotion.spatialExit()) + fadeOut(EchoMotion.effectsFast())
+        ) {
+            val sidebarFocusRequester = remember { FocusRequester() }
+            LaunchedEffect(searchExpanded) {
+                if (searchExpanded) {
+                    runCatching { sidebarFocusRequester.requestFocus() }
+                }
+            }
             Surface(
-                color = tokens.bgSurface,
+                color = if (tokens.isLiquidGlass) Color.White.copy(alpha = 0.84f) else tokens.bgSurface,
                 shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(0.5.dp, tokens.borderHairline),
+                border = BorderStroke(0.5.dp, if (tokens.isLiquidGlass) Color.White else tokens.borderHairline),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 10.dp)
@@ -3514,7 +3580,19 @@ private fun LargeScreenAppDirectoryPane(
                                 fontFamily = EchoUiZhFontFamily
                             ),
                             cursorBrush = SolidColor(tokens.accent),
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(sidebarFocusRequester)
+                        )
+                    }
+                    if (state.query.isNotEmpty()) {
+                        Icon(
+                            imageVector = EchoIcons.Close,
+                            contentDescription = "清空搜索",
+                            tint = tokens.textMuted,
+                            modifier = Modifier
+                                .size(15.dp)
+                                .clickable { viewModel.updateQuery("") }
                         )
                     }
                 }
@@ -3574,6 +3652,56 @@ private fun LargeScreenAppDirectoryPane(
             label = "sidebar_sliding_pill_alpha"
         )
         val useSlidingPill = activeBounds != null
+        val sidebarItemsBackdrop = rememberLiquidGlassBackdropState()
+        val lensScope = rememberCoroutineScope()
+        var isLensPressed by remember { mutableStateOf(false) }
+        var isDraggingLens by remember { mutableStateOf(false) }
+        var dragLensTop by remember { mutableFloatStateOf(0f) }
+        var dragLensHeight by remember { mutableFloatStateOf(0f) }
+        var dragLensStart by remember { mutableFloatStateOf(0f) }
+        var dragVelStretch by remember { mutableFloatStateOf(0f) }
+        var hoveredSidebarKey by remember { mutableStateOf<String?>(null) }
+
+        val lensMorph by animateFloatAsState(
+            targetValue = if (isLensPressed || isDraggingLens) 1f else 0f,
+            animationSpec = EchoMotion.spatialFast(),
+            label = "sidebar_lens_morph"
+        )
+        val smoothDragStart by animateFloatAsState(
+            targetValue = dragLensStart,
+            animationSpec = EchoMotion.spatialFast(),
+            label = "sidebar_lens_start"
+        )
+        val smoothDragHeight by animateFloatAsState(
+            targetValue = dragLensHeight,
+            animationSpec = EchoMotion.spatialFast(),
+            label = "sidebar_lens_height"
+        )
+
+        fun commitSidebarKey(key: String) {
+            when {
+                key.startsWith("nav:") -> {
+                    val navName = key.removePrefix("nav:")
+                    val targetNav = runCatching { NavView.valueOf(navName) }.getOrNull() ?: return
+                    onSelectAppKey(null)
+                    viewModel.selectView(targetNav)
+                }
+                key.startsWith("app:") -> {
+                    val appKey = key.removePrefix("app:")
+                    onSelectAppKey(appKey)
+                }
+            }
+        }
+
+        val touchSlopPx = with(density) { 6.dp.toPx() }
+        val totalDeltaY = pillDeltaY.value + syncDeltaY
+        val restingTop = if (activeBounds != null) activeBounds.first + totalDeltaY else 0f
+        val restingHeight = if (activeBounds != null) (activeBounds.second + pillDeltaH.value + syncDeltaH).coerceAtLeast(1f) else 1f
+        val restingStart = if (activeBounds != null) (activeBounds.third + pillDeltaX.value + syncDeltaX).coerceAtLeast(0f) else 0f
+        val drawTop = if (isDraggingLens) dragLensTop else restingTop
+        val drawHeight = if (isDraggingLens) smoothDragHeight.coerceAtLeast(1f) else restingHeight
+        val drawStart = if (isDraggingLens) smoothDragStart.coerceAtLeast(0f) else restingStart
+        val flightStretch = if (isDraggingLens) dragVelStretch else (abs(totalDeltaY) / 360f).coerceIn(0f, 1f)
 
         Box(
             modifier = Modifier
@@ -3581,13 +3709,104 @@ private fun LargeScreenAppDirectoryPane(
                 .fillMaxWidth()
                 .clipToBounds()
                 .onGloballyPositioned { listBoxCoords = it }
+                .pointerInput(activeSidebarKey, tokens.isLiquidGlass) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        val curKey = activeSidebarKey ?: return@awaitEachGesture
+                        val curBounds = itemBoundsMap[curKey] ?: return@awaitEachGesture
+                        val inActivePill = down.position.y >= curBounds.first - 4f &&
+                            down.position.y <= curBounds.first + curBounds.second + 4f
+                        if (!inActivePill) return@awaitEachGesture
+
+                        // Press on active pill: immediately swell into Apple Liquid Glass refracting lens
+                        isLensPressed = true
+                        hoveredSidebarKey = curKey
+                        dragLensTop = curBounds.first
+                        dragLensHeight = curBounds.second
+                        dragLensStart = curBounds.third
+                        dragVelStretch = 0f
+                        val grabOffsetY = down.position.y - curBounds.first
+                        var totalDy = 0f
+                        var dragged = false
+
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) {
+                                if (dragged) {
+                                    change.consume()
+                                    val finalKey = hoveredSidebarKey ?: curKey
+                                    val targetBounds = itemBoundsMap[finalKey]
+                                    if (targetBounds != null) {
+                                        val releaseOffsetY = dragLensTop - targetBounds.first
+                                        val releaseOffsetH = dragLensHeight - targetBounds.second
+                                        val releaseOffsetX = dragLensStart - targetBounds.third
+                                        committedPillKey = finalKey
+                                        committedPillBounds = targetBounds
+                                        lensScope.launch {
+                                            pillDeltaY.snapTo(releaseOffsetY)
+                                            pillDeltaH.snapTo(releaseOffsetH)
+                                            pillDeltaX.snapTo(releaseOffsetX)
+                                            launch { pillDeltaY.animateTo(0f, EchoMotion.spatialBouncy()) }
+                                            launch { pillDeltaH.animateTo(0f, EchoMotion.spatialBouncy()) }
+                                            launch { pillDeltaX.animateTo(0f, EchoMotion.spatialBouncy()) }
+                                        }
+                                    }
+                                    if (finalKey != curKey) {
+                                        commitSidebarKey(finalKey)
+                                    }
+                                }
+                                break
+                            }
+                            val dy = change.position.y - change.previousPosition.y
+                            totalDy += dy
+                            if (!dragged && abs(totalDy) > touchSlopPx) {
+                                dragged = true
+                                isDraggingLens = true
+                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            }
+                            if (dragged) {
+                                change.consume()
+                                val entries = itemBoundsMap.entries.toList()
+                                if (entries.isNotEmpty()) {
+                                    val minTop = entries.minOf { it.value.first }
+                                    val maxTop = entries.maxOf { it.value.first }
+                                    val rawTop = change.position.y - grabOffsetY
+                                    dragLensTop = when {
+                                        rawTop < minTop -> minTop - EchoMotion.rubberBand(minTop - rawTop, 180f)
+                                        rawTop > maxTop -> maxTop + EchoMotion.rubberBand(rawTop - maxTop, 180f)
+                                        else -> rawTop
+                                    }
+                                    dragVelStretch = (abs(dy) / 28f).coerceIn(0f, 1f)
+                                    val centerY = dragLensTop + dragLensHeight * 0.5f
+                                    val best = entries.minByOrNull { (_, b) ->
+                                        abs((b.first + b.second * 0.5f) - centerY)
+                                    }
+                                    if (best != null) {
+                                        dragLensHeight = best.value.second
+                                        dragLensStart = best.value.third
+                                        if (best.key != hoveredSidebarKey) {
+                                            hoveredSidebarKey = best.key
+                                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        isDraggingLens = false
+                        isLensPressed = false
+                        dragVelStretch = 0f
+                        hoveredSidebarKey = null
+                    }
+                }
         ) {
-            if (activeBounds != null && pillAlpha > 0.01f) {
-                val totalDeltaY = pillDeltaY.value + syncDeltaY
-                val drawTop = activeBounds.first + totalDeltaY
-                val drawHeight = (activeBounds.second + pillDeltaH.value + syncDeltaH).coerceAtLeast(1f)
-                val drawStart = (activeBounds.third + pillDeltaX.value + syncDeltaX).coerceAtLeast(0f)
-                val flightStretch = (abs(totalDeltaY) / 360f).coerceIn(0f, 1f)
+            // Layer 1 (resting): Clean milky/solid pill behind sidebar text (fades out as Liquid Glass lens morphs in)
+            val restingPillAlpha = if (tokens.isLiquidGlass) {
+                pillAlpha * (1f - lensMorph).coerceIn(0f, 1f)
+            } else {
+                pillAlpha
+            }
+            if (activeBounds != null && restingPillAlpha > 0.01f) {
                 val heightDp = with(density) { drawHeight.toDp() }
                 val startDp = with(density) { drawStart.toDp() }
                 Surface(
@@ -3600,17 +3819,19 @@ private fun LargeScreenAppDirectoryPane(
                         .height(heightDp)
                         .graphicsLayer {
                             translationY = drawTop
-                            alpha = pillAlpha
+                            alpha = restingPillAlpha
                             scaleY = 1f + 0.10f * flightStretch
                             scaleX = 1f - 0.03f * flightStretch
                         }
                 ) {}
             }
 
+            // Layer 2: Sidebar items (captured into sidebarItemsBackdrop so the active lens refracts them live)
             LazyColumn(
                 state = sidebarListState,
                 modifier = Modifier
                     .fillMaxSize()
+                    .liquidGlassBackdropSource(sidebarItemsBackdrop, enabled = tokens.isLiquidGlass)
                     .verticalFadingEdge(topFade = topFade, bottomFade = bottomFade),
                 verticalArrangement = Arrangement.spacedBy(3.dp),
                 contentPadding = PaddingValues(top = 2.dp, bottom = 56.dp)
@@ -3624,7 +3845,7 @@ private fun LargeScreenAppDirectoryPane(
                         iconRes = def.iconRes,
                         accentColor = def.badgeColor,
                         count = def.count,
-                        selected = isSelected,
+                        selected = if (isDraggingLens) hoveredSidebarKey == itemKey else isSelected,
                         drawOwnSelectionPill = !useSlidingPill,
                         verticalPad = rowVerticalPad,
                         modifier = Modifier.onGloballyPositioned { coords ->
@@ -3635,8 +3856,12 @@ private fun LargeScreenAppDirectoryPane(
                             }
                         },
                         onClick = {
-                            onSelectAppKey(null)
-                            viewModel.selectView(def.nav)
+                            if (isSelected) {
+                                onRetapActive()
+                            } else {
+                                onSelectAppKey(null)
+                                viewModel.selectView(def.nav)
+                            }
                         }
                     )
                 }
@@ -3666,7 +3891,7 @@ private fun LargeScreenAppDirectoryPane(
                                     iconRes = def.iconRes,
                                     accentColor = def.badgeColor,
                                     count = def.count,
-                                    selected = isSelected,
+                                    selected = if (isDraggingLens) hoveredSidebarKey == itemKey else isSelected,
                                     drawOwnSelectionPill = !useSlidingPill,
                                     verticalPad = rowVerticalPad,
                                     indented = true,
@@ -3678,8 +3903,12 @@ private fun LargeScreenAppDirectoryPane(
                                         }
                                     },
                                     onClick = {
-                                        onSelectAppKey(null)
-                                        viewModel.selectView(def.nav)
+                                        if (isSelected) {
+                                            onRetapActive()
+                                        } else {
+                                            onSelectAppKey(null)
+                                            viewModel.selectView(def.nav)
+                                        }
                                     }
                                 )
                             }
@@ -3701,9 +3930,10 @@ private fun LargeScreenAppDirectoryPane(
                     items(appEntries, key = { it.appKey }) { entry ->
                         val itemKey = "app:${entry.appKey}"
                         DisposableEffect(itemKey) { onDispose { itemBoundsMap.remove(itemKey) } }
+                        val isAppSelected = !settingsActive && selectedAppKey == entry.appKey
                         SidebarAppItemRow(
                             entry = entry,
-                            selected = !settingsActive && selectedAppKey == entry.appKey,
+                            selected = if (isDraggingLens) hoveredSidebarKey == itemKey else isAppSelected,
                             drawOwnSelectionPill = !useSlidingPill,
                             modifier = Modifier.onGloballyPositioned { coords ->
                                 val parent = listBoxCoords ?: return@onGloballyPositioned
@@ -3712,10 +3942,37 @@ private fun LargeScreenAppDirectoryPane(
                                     itemBoundsMap[itemKey] = Triple(pos.y, coords.size.height.toFloat(), 0f)
                                 }
                             },
-                            onClick = { onSelectAppKey(entry.appKey) }
+                            onClick = {
+                                if (isAppSelected) {
+                                    onRetapActive()
+                                } else {
+                                    onSelectAppKey(entry.appKey)
+                                }
+                            }
                         )
                     }
                 }
+            }
+
+            // Layer 3 (interactive press/drag): Refracting Apple Liquid Glass lens floating OVER items
+            if (tokens.isLiquidGlass && activeBounds != null && lensMorph > 0.01f && pillAlpha > 0.01f) {
+                val heightDp = with(density) { drawHeight.toDp() }
+                val startDp = with(density) { drawStart.toDp() }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = startDp)
+                        .height(heightDp)
+                        .graphicsLayer {
+                            translationY = drawTop
+                        }
+                        .echoLiquidGlassLens(
+                            backdrop = sidebarItemsBackdrop,
+                            cornerRadius = tokens.navPillCorner,
+                            morph = lensMorph,
+                            extraScaleY = 0.06f * flightStretch
+                        )
+                )
             }
         }
 
@@ -3970,7 +4227,9 @@ private fun LargeScreenContentFeedPane(
     hasListenerPermission: Boolean,
     onGrantPermission: () -> Unit,
     viewModel: EchoViewModel,
-    listState: LazyListState = rememberLazyListState(),
+    listStateForKey: (String) -> LazyListState,
+    onScrollToTop: () -> Unit = {},
+    onDeleteItem: (NotificationEntity) -> Unit = { viewModel.deleteItem(it) },
     onOpenDetail: (NotificationEntity) -> Unit,
     onOpenThread: (NotificationThread) -> Unit,
     onDirectJump: (NotificationEntity) -> Unit,
@@ -4004,9 +4263,16 @@ private fun LargeScreenContentFeedPane(
     val selectedAppPkg = remember(selectedAppKey) {
         selectedAppKey?.substringBefore("::")
     }
-    val visibleThreads = remember(state.threads, selectedAppKey) {
-        if (selectedAppKey == null) state.threads
-        else state.threads.filter { "${it.packageName}::${if (it.latestItem.isCloneApp) 1 else 0}" == selectedAppKey }
+    val visibleThreads = remember(state.threads, selectedAppKey, state.query) {
+        val q = state.query.trim()
+        state.threads.filter { thread ->
+            (selectedAppKey == null || "${thread.packageName}::${if (thread.latestItem.isCloneApp) 1 else 0}" == selectedAppKey) &&
+                (q.isEmpty() ||
+                    thread.title.contains(q, ignoreCase = true) ||
+                    thread.appName.contains(q, ignoreCase = true) ||
+                    thread.latestItem.content.contains(q, ignoreCase = true) ||
+                    thread.items.any { it.content.contains(q, ignoreCase = true) || it.title.contains(q, ignoreCase = true) })
+        }
     }
     val selectedAppName = remember(state.allItems, selectedAppKey) {
         selectedAppKey?.let { key ->
@@ -4020,6 +4286,11 @@ private fun LargeScreenContentFeedPane(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onScrollToTop
+                )
                 .padding(
                     horizontal = if (tokens.isLiquidGlass) 14.dp else 4.dp,
                     vertical = if (tokens.isLiquidGlass) 9.dp else 2.dp
@@ -4118,7 +4389,7 @@ private fun LargeScreenContentFeedPane(
                     .togetherWith(fadeOut(EchoMotion.effectsFast()))
             },
             label = "feed_category_crossfade"
-        ) { _ ->
+        ) { targetCategoryKey ->
         val isEmpty = if (state.view == NavView.THREADS && selectedAppKey == null) visibleThreads.isEmpty() else visibleItems.isEmpty()
         if (isEmpty) {
             val showListenerCta = !hasListenerPermission && state.query.isBlank() && state.view != NavView.CLIPBOARD
@@ -4221,11 +4492,12 @@ private fun LargeScreenContentFeedPane(
                 visibleItems.groupBy { resolveTimeGroupLabel(it.timestamp) }.entries.toList()
             }
             val feedTopPad = if (tokens.isLiquidGlass) 88.dp else 2.dp
+            val categoryListState = listStateForKey(targetCategoryKey)
             LazyColumn(
-                state = listState,
+                state = categoryListState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalFadingEdge(topFade = if (tokens.isLiquidGlass) 28.dp else 0.dp),
+                    .verticalFadingEdge(topFade = if (tokens.isLiquidGlass) 64.dp else 0.dp),
                 verticalArrangement = Arrangement.spacedBy(0.dp),
                 contentPadding = PaddingValues(top = feedTopPad, bottom = navBottom + 24.dp)
             ) {
@@ -4299,7 +4571,7 @@ private fun LargeScreenContentFeedPane(
                                     onOpenImage = { path -> onOpenImage(path) },
                                     onToggleStar = { viewModel.toggleStar(item) },
                                     onTogglePickedUp = { viewModel.togglePickedUp(item) },
-                                    onDelete = { viewModel.deleteItem(item) }
+                                    onDelete = { onDeleteItem(item) }
                                 )
                             }
                         }
@@ -4317,12 +4589,12 @@ private fun LargeScreenContentFeedPane(
                 .echoLiquidGlass(
                     cornerRadius = 24.dp,
                     enabled = true,
-                    tintAlpha = 0.28f,
-                    blurRadius = 8.dp,
-                    lensHeight = 16.dp,
-                    lensAmount = 34.dp,
-                    shadowRadius = 14.dp,
-                    shadowAlpha = 0.06f,
+                    tintAlpha = 0.46f,
+                    blurRadius = 16.dp,
+                    lensHeight = 18.dp,
+                    lensAmount = 36.dp,
+                    shadowRadius = 16.dp,
+                    shadowAlpha = 0.07f,
                     shadowOffsetY = 4.dp,
                     backdropOverride = headerBackdrop
                 )

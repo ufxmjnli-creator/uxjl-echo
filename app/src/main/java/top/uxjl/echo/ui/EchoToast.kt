@@ -9,6 +9,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -45,7 +46,9 @@ enum class EchoToastKind { INFO, SUCCESS, WARNING }
 data class EchoToastMessage(
     val id: Long,
     val text: String,
-    val kind: EchoToastKind
+    val kind: EchoToastKind,
+    val actionLabel: String? = null,
+    val onAction: (() -> Unit)? = null
 )
 
 @Stable
@@ -54,9 +57,20 @@ class EchoToastState {
     var current by mutableStateOf<EchoToastMessage?>(null)
         private set
 
-    fun show(text: String, kind: EchoToastKind = EchoToastKind.INFO) {
+    fun show(
+        text: String,
+        kind: EchoToastKind = EchoToastKind.INFO,
+        actionLabel: String? = null,
+        onAction: (() -> Unit)? = null
+    ) {
         seq += 1L
-        current = EchoToastMessage(id = seq, text = text, kind = kind)
+        current = EchoToastMessage(
+            id = seq,
+            text = text,
+            kind = kind,
+            actionLabel = actionLabel,
+            onAction = onAction
+        )
     }
 
     fun dismiss() {
@@ -77,7 +91,8 @@ fun EchoToastHost(
 
     LaunchedEffect(active?.id) {
         if (active != null) {
-            delay(2000L)
+            val timeoutMs = if (active.actionLabel != null) 4200L else 2000L
+            delay(timeoutMs)
             if (state.current?.id == active.id) {
                 state.dismiss()
             }
@@ -122,11 +137,12 @@ fun EchoToastHost(
                     .echoLiquidGlass(
                         cornerRadius = 24.dp,
                         enabled = tokens.isLiquidGlass,
-                        tintAlpha = 0.28f,
-                        blurRadius = 8.dp,
-                        lensHeight = 12.dp,
-                        lensAmount = 24.dp,
-                        shadowRadius = 10.dp
+                        tintAlpha = 0.48f,
+                        blurRadius = 16.dp,
+                        lensHeight = 14.dp,
+                        lensAmount = 28.dp,
+                        shadowRadius = 14.dp,
+                        shadowAlpha = 0.08f
                     )
             ) {
                 Row(
@@ -147,8 +163,26 @@ fun EchoToastHost(
                         fontFamily = EchoUiZhFontFamily,
                         fontWeight = FontWeight.Medium,
                         maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
+                    val actionLabel = msg.actionLabel
+                    val onAction = msg.onAction
+                    if (actionLabel != null && onAction != null) {
+                        Text(
+                            text = actionLabel,
+                            color = if (tokens.isDark || tokens.isLiquidGlass) tokens.accent else Color(0xFF93C5FD),
+                            fontSize = 13.sp,
+                            fontFamily = EchoUiZhFontFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier
+                                .clickable {
+                                    state.dismiss()
+                                    onAction()
+                                }
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
                 }
             }
         }
