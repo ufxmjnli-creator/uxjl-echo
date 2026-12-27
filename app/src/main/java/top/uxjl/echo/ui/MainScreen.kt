@@ -3128,9 +3128,11 @@ private fun NotificationCard(
         animationSpec = layoutSplitSpec,
         label = "card_bottom_gap"
     )
+    // Apple iOS 26 coiled-spring physics: compress slightly inward (0.982x) while pressed in-list
+    // so it NEVER clips LazyColumn horizontal bounds, then pop outward (1.018x) in full-screen Overlay.
     val liquidScale by animateFloatAsState(
-        targetValue = if (isLiquidFocused) 1.022f else 1f,
-        animationSpec = EchoMotion.appleSpring(durationSec = 0.30f, bounce = 0.24f),
+        targetValue = if (isLiquidFocused && !isOverlayPreview) 0.982f else 1f,
+        animationSpec = EchoMotion.appleSpring(durationSec = 0.28f, bounce = 0.22f),
         label = "card_liquid_scale"
     )
     val liquidRepelY by animateDpAsState(
@@ -3143,11 +3145,7 @@ private fun NotificationCard(
         label = "card_liquid_repel"
     )
     val liquidElevation by animateDpAsState(
-        targetValue = when {
-            isOverlayPreview -> 24.dp
-            isLiquidFocused -> 16.dp
-            else -> 0.dp
-        },
+        targetValue = if (isOverlayPreview) 24.dp else 0.dp,
         animationSpec = EchoMotion.effectsFast(),
         label = "card_liquid_elev"
     )
@@ -3209,8 +3207,8 @@ private fun NotificationCard(
                 }
             }
             .graphicsLayer {
-                scaleX = if (isOverlayPreview) 1.016f else liquidScale
-                scaleY = if (isOverlayPreview) 1.016f else liquidScale
+                scaleX = if (isOverlayPreview) 1.018f else liquidScale
+                scaleY = if (isOverlayPreview) 1.018f else liquidScale
                 translationY = if (isOverlayPreview) 0f else liquidRepelY.toPx()
             }
             .then(
@@ -4154,9 +4152,10 @@ private fun LargeScreenAppDirectoryPane(
 
         val touchSlopPx = with(density) { 6.dp.toPx() }
         val totalDeltaY = pillDeltaY.value + syncDeltaY
-        val restingTop = if (activeBounds != null) activeBounds.first + totalDeltaY else 0f
-        val restingHeight = if (activeBounds != null) (activeBounds.second + pillDeltaH.value + syncDeltaH).coerceAtLeast(1f) else 1f
-        val restingStart = if (activeBounds != null) (activeBounds.third + pillDeltaX.value + syncDeltaX).coerceAtLeast(0f) else 0f
+        val effectiveBounds = activeBounds ?: committedPillBounds
+        val restingTop = if (effectiveBounds != null) effectiveBounds.first + totalDeltaY else dragLensTop
+        val restingHeight = if (effectiveBounds != null) (effectiveBounds.second + pillDeltaH.value + syncDeltaH).coerceAtLeast(1f) else dragLensHeight.coerceAtLeast(1f)
+        val restingStart = if (effectiveBounds != null) (effectiveBounds.third + pillDeltaX.value + syncDeltaX).coerceAtLeast(0f) else dragLensStart.coerceAtLeast(0f)
         val drawTop = if (isDraggingLens) dragLensTop else restingTop
         val smoothLensTop by animateFloatAsState(
             targetValue = drawTop,
@@ -4281,10 +4280,11 @@ private fun LargeScreenAppDirectoryPane(
             if (activeBounds != null && restingPillAlpha > 0.01f) {
                 val heightDp = with(density) { drawHeight.toDp() }
                 val startDp = with(density) { drawStart.toDp() }
+                val pillShape = RoundedCornerShape(tokens.navPillCorner)
                 Surface(
-                    color = if (tokens.isLiquidGlass) Color.White.copy(alpha = 0.86f) else tokens.bgSubtle,
-                    shape = RoundedCornerShape(tokens.navPillCorner),
-                    border = if (tokens.isLiquidGlass) BorderStroke(0.75.dp, Color.White) else null,
+                    color = if (tokens.isLiquidGlass) Color.White.copy(alpha = 0.56f) else tokens.bgSubtle,
+                    shape = pillShape,
+                    border = if (tokens.isLiquidGlass) BorderStroke(0.75.dp, Color.White.copy(alpha = 0.90f)) else null,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(start = startDp)
@@ -4295,12 +4295,24 @@ private fun LargeScreenAppDirectoryPane(
                             scaleY = 1f + 0.10f * flightStretch
                             scaleX = 1f - 0.03f * flightStretch
                         }
+                        .then(
+                            if (tokens.isLiquidGlass) {
+                                Modifier.shadow(
+                                    elevation = 4.dp,
+                                    shape = pillShape,
+                                    clip = false,
+                                    ambientColor = Color.Black.copy(alpha = 0.05f),
+                                    spotColor = Color.Black.copy(alpha = 0.08f)
+                                )
+                            } else Modifier
+                        )
                 ) {}
             }
 
             // Layer 2: Sidebar items (clipped inside LazyColumn & captured into sidebarItemsBackdrop)
             LazyColumn(
                 state = sidebarListState,
+                userScrollEnabled = !isDraggingLens,
                 modifier = Modifier
                     .fillMaxSize()
                     .clipToBounds()
@@ -4531,7 +4543,7 @@ private fun SidebarNavItemRow(
     Surface(
         color = when {
             !showPill -> Color.Transparent
-            tokens.isLiquidGlass -> Color.White.copy(alpha = 0.86f)
+            tokens.isLiquidGlass -> Color.White.copy(alpha = 0.56f)
             else -> tokens.bgSubtle
         },
         shape = RoundedCornerShape(tokens.navPillCorner),
@@ -4666,7 +4678,7 @@ private fun SidebarAppItemRow(
     Surface(
         color = when {
             !showPill -> Color.Transparent
-            tokens.isLiquidGlass -> Color.White.copy(alpha = 0.86f)
+            tokens.isLiquidGlass -> Color.White.copy(alpha = 0.56f)
             else -> tokens.bgSubtle
         },
         shape = RoundedCornerShape(tokens.navPillCorner),
@@ -4725,7 +4737,7 @@ private fun LargeScreenContentFeedPane(
     onDirectJump: (NotificationEntity) -> Unit,
     onOpenImage: (String) -> Unit,
     onToggleMuteApp: (pkg: String, appName: String, currentlyMuted: Boolean) -> Unit,
-    startPadding: Dp = 4.dp,
+    startPadding: Dp = 10.dp,
     endPadding: Dp = 14.dp,
     topPadding: Dp = 12.dp,
     compactTopInset: Boolean = false,
