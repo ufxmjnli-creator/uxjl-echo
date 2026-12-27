@@ -72,8 +72,10 @@ data class EchoFeatureFlags(
     val enableHolidayAutoIcon: Boolean = true,
     val uiThemeKey: String = EchoUiTheme.ECHO_2019.key,
     val followSystemDark: Boolean = true,
-    val glassFrost: Float = 0.50f,
-    val glassRefraction: Float = 0.60f
+    val glassFrost: Float = 0.48f,
+    val glassRefraction: Float = 0.55f,
+    val glassCardAlpha: Float = 0.84f,
+    val glassChromatic: Boolean = true
 )
 
 object EchoFeatureConfig {
@@ -107,7 +109,9 @@ object EchoFeatureConfig {
     private const val KEY_UI_THEME = "ui_theme_key"
     private const val KEY_FOLLOW_SYSTEM_DARK = "follow_system_dark"
     private const val KEY_GLASS_FROST = "glass_frost"
-    private const val KEY_GLASS_REFRACTION = "glass_refraction" 
+    private const val KEY_GLASS_REFRACTION = "glass_refraction"
+    private const val KEY_GLASS_CARD_ALPHA = "glass_card_alpha"
+    private const val KEY_GLASS_CHROMATIC = "glass_chromatic" 
 
     private val _flags = MutableStateFlow(EchoFeatureFlags())
     val flags: StateFlow<EchoFeatureFlags> = _flags.asStateFlow()
@@ -149,8 +153,10 @@ object EchoFeatureConfig {
                 enableHolidayAutoIcon = prefs.getBoolean(KEY_HOLIDAY_AUTO_ICON, true),
                 uiThemeKey = prefs.getString(KEY_UI_THEME, EchoUiTheme.ECHO_2019.key) ?: EchoUiTheme.ECHO_2019.key,
                 followSystemDark = prefs.getBoolean(KEY_FOLLOW_SYSTEM_DARK, true),
-                glassFrost = prefs.getFloat(KEY_GLASS_FROST, 0.50f).coerceIn(0f, 1f),
-                glassRefraction = prefs.getFloat(KEY_GLASS_REFRACTION, 0.60f).coerceIn(0f, 1f)
+                glassFrost = prefs.getFloat(KEY_GLASS_FROST, 0.48f).coerceIn(0f, 1f),
+                glassRefraction = prefs.getFloat(KEY_GLASS_REFRACTION, 0.55f).coerceIn(0f, 1f),
+                glassCardAlpha = prefs.getFloat(KEY_GLASS_CARD_ALPHA, 0.84f).coerceIn(0.45f, 0.98f),
+                glassChromatic = prefs.getBoolean(KEY_GLASS_CHROMATIC, true)
             )
             initialized = true
         }
@@ -196,6 +202,8 @@ object EchoFeatureConfig {
             .putBoolean(KEY_FOLLOW_SYSTEM_DARK, next.followSystemDark)
             .putFloat(KEY_GLASS_FROST, next.glassFrost.coerceIn(0f, 1f))
             .putFloat(KEY_GLASS_REFRACTION, next.glassRefraction.coerceIn(0f, 1f))
+            .putFloat(KEY_GLASS_CARD_ALPHA, next.glassCardAlpha.coerceIn(0.45f, 0.98f))
+            .putBoolean(KEY_GLASS_CHROMATIC, next.glassChromatic)
             .apply()
     }
 }

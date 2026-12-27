@@ -184,8 +184,10 @@ fun EchoGlassModalHost(
 }
 
 data class SpatialGlassTuning(
-    val frost: Float = 0.50f,
-    val refraction: Float = 0.60f
+    val frost: Float = 0.48f,
+    val refraction: Float = 0.55f,
+    val cardAlpha: Float = 0.84f,
+    val chromatic: Boolean = true
 )
 
 val LocalSpatialGlassTuning = compositionLocalOf { SpatialGlassTuning() }
@@ -250,8 +252,13 @@ fun Modifier.echoLiquidGlass(
         return@composed this
     }
 
-    val frostScale = 0.45f + 1.10f * tuning.frost.coerceIn(0f, 1f)
-    val refractScale = 0.25f + 1.25f * tuning.refraction.coerceIn(0f, 1f)
+    val frostNorm = tuning.frost.coerceIn(0f, 1f)
+    val refractNorm = tuning.refraction.coerceIn(0f, 1f)
+    // Wide optical range: crystal clear (0%) -> dense creamy frosted glass (100%)
+    val blurScale = 0.12f + 2.08f * frostNorm
+    val tintScale = 0.14f + 1.76f * frostNorm
+    // Wide refraction range: 0% disables edge distortion (flat frost), 100% delivers 2.4x crystal prism
+    val refractScale = 2.40f * refractNorm
 
     val pressed = if (interactionSource != null) {
         interactionSource.collectIsPressedAsState().value
@@ -270,14 +277,16 @@ fun Modifier.echoLiquidGlass(
         effects = {
             vibrancy()
             if (blurRadius > 0.dp) {
-                blur((blurRadius.toPx() * frostScale).coerceAtLeast(0.5f))
+                blur((blurRadius.toPx() * blurScale).coerceAtLeast(0.5f))
             }
-            val boost = (1f + 0.14f * pressProgress) * refractScale
-            lens(
-                refractionHeight = lensHeight.toPx() * boost,
-                refractionAmount = lensAmount.toPx() * boost,
-                chromaticAberration = chromaticAberration || pressProgress > 0.05f
-            )
+            if (refractScale > 0.02f) {
+                val boost = (1f + 0.16f * pressProgress) * refractScale
+                lens(
+                    refractionHeight = lensHeight.toPx() * boost,
+                    refractionAmount = lensAmount.toPx() * boost,
+                    chromaticAberration = tuning.chromatic && (chromaticAberration || pressProgress > 0.05f || refractNorm > 0.55f)
+                )
+            }
         },
         highlight = { Highlight.Default },
         shadow = {
@@ -296,7 +305,7 @@ fun Modifier.echoLiquidGlass(
             }
         } else null,
         onDrawSurface = {
-            val effectiveTint = (tintAlpha * frostScale + 0.14f * pressProgress).coerceIn(0.08f, 0.78f)
+            val effectiveTint = (tintAlpha * tintScale + 0.14f * pressProgress).coerceIn(0.04f, 0.88f)
             drawRect(Color.White.copy(alpha = effectiveTint))
             val sheenHeight = 2.dp.toPx()
             drawRect(
@@ -334,7 +343,7 @@ fun Modifier.echoLiquidGlassLens(
     if (!tokens.isLiquidGlass || backdrop == null || morph <= 0.01f || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
         return@composed this
     }
-    val refractScale = 0.45f + 0.95f * tuning.refraction.coerceIn(0f, 1f)
+    val refractScale = 0.30f + 1.90f * tuning.refraction.coerceIn(0f, 1f)
     this.drawBackdrop(
         backdrop = backdrop,
         shape = { RoundedCornerShape(cornerRadius) },
@@ -345,7 +354,7 @@ fun Modifier.echoLiquidGlassLens(
             lens(
                 refractionHeight = lensHeight.toPx() * morph * refractScale,
                 refractionAmount = lensAmount.toPx() * morph * refractScale,
-                chromaticAberration = true
+                chromaticAberration = tuning.chromatic
             )
         },
         highlight = { Highlight.Default.copy(alpha = (0.98f * morph).coerceIn(0f, 1f)) },

@@ -36,7 +36,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.zIndex
 import androidx.compose.material3.HorizontalDivider
@@ -248,6 +252,7 @@ fun MainScreen(
     var selectedAppPkg by remember { mutableStateOf<String?>(null) }
     var previewImagePath by remember { mutableStateOf<String?>(null) }
     var contextMenuItem by remember { mutableStateOf<NotificationEntity?>(null) }
+    var contextMenuAnchor by remember { mutableStateOf<Rect?>(null) }
     var showMutedSheet by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var searchBarOpen by remember { mutableStateOf(false) }
@@ -382,7 +387,9 @@ fun MainScreen(
         LocalLiquidGlassBackdrop provides glassBackdropState,
         LocalSpatialGlassTuning provides SpatialGlassTuning(
             frost = state.flags.glassFrost,
-            refraction = state.flags.glassRefraction
+            refraction = state.flags.glassRefraction,
+            cardAlpha = state.flags.glassCardAlpha,
+            chromatic = state.flags.glassChromatic
         )
     ) {
     Box(modifier = Modifier.fillMaxSize()) {
@@ -638,7 +645,7 @@ fun MainScreen(
                             onScrollToTop = ::scrollCurrentFeedToTop,
                             onDeleteItem = deleteWithUndo,
                             activeContextItemId = contextMenuItem?.id,
-                            onLongPressItem = { contextMenuItem = it },
+                            onLongPressItem = { item, rect -> contextMenuAnchor = rect; contextMenuItem = item },
                             onOpenDetail = { activeDetailItem = it },
                             onOpenThread = { activeThreadKey = it.key },
                             onDirectJump = handleJump,
@@ -1151,7 +1158,7 @@ fun MainScreen(
                                     onScrollToTop = ::scrollCurrentFeedToTop,
                                     onDeleteItem = deleteWithUndo,
                                     activeContextItemId = contextMenuItem?.id,
-                                    onLongPressItem = { contextMenuItem = it },
+                                    onLongPressItem = { item, rect -> contextMenuAnchor = rect; contextMenuItem = item },
                                     onOpenDetail = { activeDetailItem = it },
                                     onOpenThread = { activeThreadKey = it.key },
                                     onDirectJump = handleJump,
@@ -1373,15 +1380,23 @@ fun MainScreen(
     }
 
     var lastContextItem by remember { mutableStateOf<NotificationEntity?>(null) }
-    if (contextMenuItem != null) lastContextItem = contextMenuItem
-    EchoGlassModalHost(
+    var lastContextAnchor by remember { mutableStateOf<Rect?>(null) }
+    if (contextMenuItem != null) {
+        lastContextItem = contextMenuItem
+        lastContextAnchor = contextMenuAnchor
+    }
+    BackHandler(enabled = contextMenuItem != null) {
+        contextMenuItem = null
+    }
+    AnimatedVisibility(
         visible = contextMenuItem != null,
-        onDismiss = { contextMenuItem = null },
-        scrimAlpha = if (tokens.isDark) 0.48f else 0.18f
+        enter = fadeIn(animationSpec = EchoMotion.effectsDefault()),
+        exit = fadeOut(animationSpec = EchoMotion.effectsFast()),
+        modifier = Modifier.fillMaxSize()
     ) {
         val menuItem = contextMenuItem ?: lastContextItem
+        val anchor = contextMenuAnchor ?: lastContextAnchor
         if (menuItem != null) {
-            val previewLine = menuItem.title.ifBlank { menuItem.content }.ifBlank { menuItem.appName }
             val fullCopyText = buildString {
                 if (menuItem.title.isNotBlank()) append(menuItem.title)
                 if (menuItem.content.isNotBlank()) {
@@ -1389,87 +1404,172 @@ fun MainScreen(
                     append(menuItem.content)
                 }
             }.ifBlank { menuItem.appName }
-            Surface(
-                color = if (tokens.isLiquidGlass) Color.Transparent else tokens.bgSurfaceSolid,
-                shape = RoundedCornerShape(24.dp),
-                border = if (tokens.isLiquidGlass) null else BorderStroke(0.75.dp, tokens.borderHairline),
-                shadowElevation = if (tokens.isLiquidGlass) 0.dp else 12.dp,
+            val density = LocalDensity.current
+            val statusTopPx = with(density) {
+                WindowInsets.statusBars.asPaddingValues().calculateTopPadding().toPx() + 12.dp.toPx()
+            }
+            val navBottomPx = with(density) {
+                WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().toPx() + 14.dp.toPx()
+            }
+            BoxWithConstraints(
                 modifier = Modifier
-                    .widthIn(min = 236.dp, max = 256.dp)
-                    .padding(horizontal = 20.dp)
-                    .echoLiquidGlass(
-                        cornerRadius = 24.dp,
-                        enabled = tokens.isLiquidGlass,
-                        tintAlpha = 0.60f,
-                        blurRadius = 20.dp,
-                        lensHeight = 16.dp,
-                        lensAmount = 32.dp,
-                        shadowRadius = 24.dp,
-                        shadowAlpha = 0.14f,
-                        shadowOffsetY = 10.dp
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = if (tokens.isDark) 0.52f else 0.24f))
+                    .clickable(
+                        indication = null,
+                        interactionSource = remember { MutableInteractionSource() },
+                        onClick = { contextMenuItem = null }
                     )
             ) {
-                Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                    Column(
+                val screenW = constraints.maxWidth.toFloat()
+                val screenH = constraints.maxHeight.toFloat()
+                val edgePadPx = with(density) { 12.dp.toPx() }
+                val estMenuHeightPx = with(density) { 290.dp.toPx() }
+                val cardW = (anchor?.width ?: (screenW - edgePadPx * 2f).coerceAtMost(with(density) { 420.dp.toPx() }))
+                    .coerceIn(with(density) { 248.dp.toPx() }, (screenW - edgePadPx * 2f).coerceAtLeast(with(density) { 248.dp.toPx() }))
+                val cardWDp = with(density) { cardW.toDp() }
+                val rawLeft = anchor?.left ?: ((screenW - cardW) / 2f)
+                val cardLeftPx = rawLeft.coerceIn(edgePadPx, (screenW - cardW - edgePadPx).coerceAtLeast(edgePadPx))
+                val spaceBelow = screenH - navBottomPx - (anchor?.bottom ?: (screenH * 0.42f))
+                val placeMenuAbove = spaceBelow < estMenuHeightPx && (anchor?.top ?: 0f) > screenH * 0.44f
+                var overlayColHeightPx by remember(menuItem.id) { mutableStateOf(0) }
+                val targetTopPx = if (placeMenuAbove && overlayColHeightPx > 0) {
+                    val desiredBottom = (anchor?.bottom ?: (screenH * 0.72f))
+                    (desiredBottom - overlayColHeightPx).coerceIn(
+                        statusTopPx,
+                        (screenH - navBottomPx - overlayColHeightPx).coerceAtLeast(statusTopPx)
+                    )
+                } else {
+                    val desiredTop = anchor?.top ?: (screenH * 0.22f)
+                    val maxTop = if (overlayColHeightPx > 0) {
+                        (screenH - navBottomPx - overlayColHeightPx).coerceAtLeast(statusTopPx)
+                    } else {
+                        (screenH - navBottomPx - estMenuHeightPx).coerceAtLeast(statusTopPx)
+                    }
+                    desiredTop.coerceIn(statusTopPx, maxTop)
+                }
+
+                val liftedCard: @Composable () -> Unit = {
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        Text(
-                            text = menuItem.appName,
-                            color = tokens.textMuted,
-                            fontSize = 11.5.sp,
-                            fontFamily = EchoUiZhFontFamily,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = previewLine,
-                            color = tokens.textPrimary,
-                            fontSize = 13.5.sp,
-                            fontFamily = EchoUiZhFontFamily,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    HorizontalDivider(thickness = 0.5.dp, color = tokens.borderHairline)
-                    ContextMenuActionRow("查看详情") {
-                        contextMenuItem = null
-                        activeDetailItem = menuItem
-                    }
-                    ContextMenuActionRow("复制全文") {
-                        contextMenuItem = null
-                        copyToClipboard(context, fullCopyText)
-                        echoToast.show("已复制全文", EchoToastKind.SUCCESS)
-                    }
-                    if (!menuItem.isClipboard) {
-                        ContextMenuActionRow("打开原应用") {
-                            contextMenuItem = null
-                            handleJump(menuItem)
-                        }
-                    }
-                    ContextMenuActionRow(if (menuItem.isStarred) "取消标星" else "标星") {
-                        contextMenuItem = null
-                        viewModel.toggleStar(menuItem)
-                    }
-                    if (!menuItem.isClipboard) {
-                        ContextMenuActionRow("为这类通知建规则") {
-                            contextMenuItem = null
-                            rulePrefill = RulePrefill(
-                                name = "处理 ${menuItem.appName} 类似通知",
-                                packageFilter = menuItem.packageName,
-                                pattern = menuItem.title.take(18)
+                            .width(cardWDp)
+                            .animateEnterExit(
+                                enter = scaleIn(EchoMotion.spatialFast(), initialScale = 0.96f) + fadeIn(EchoMotion.effectsFast()),
+                                exit = scaleOut(EchoMotion.spatialExit(), targetScale = 0.97f) + fadeOut(EchoMotion.effectsFast())
                             )
-                            showSettings = true
+                    ) {
+                        NotificationCard(
+                            item = menuItem,
+                            tapToOpenApp = state.flags.tapCardToOpenApp,
+                            isSelected = false,
+                            isParallelMode = false,
+                            isFirstInGroup = true,
+                            isLastInGroup = true,
+                            onOpenDetail = {
+                                contextMenuItem = null
+                                activeDetailItem = menuItem
+                            },
+                            onDirectJump = {
+                                contextMenuItem = null
+                                handleJump(menuItem)
+                            },
+                            onOpenImage = { path ->
+                                contextMenuItem = null
+                                previewImagePath = path
+                            },
+                            onToggleStar = { viewModel.toggleStar(menuItem) },
+                            onTogglePickedUp = { viewModel.togglePickedUp(menuItem) },
+                            onDelete = {
+                                contextMenuItem = null
+                                deleteWithUndo(menuItem)
+                            },
+                            onLongPress = { contextMenuItem = null },
+                            liquidFocusState = if (tokens.isLiquidGlass) LiquidCardFocusState.FOCUSED else LiquidCardFocusState.NONE,
+                            isOverlayPreview = true
+                        )
+                    }
+                }
+
+                val menuCard: @Composable () -> Unit = {
+                    Surface(
+                        color = if (tokens.isLiquidGlass) Color.Transparent else tokens.bgSurfaceSolid,
+                        shape = RoundedCornerShape(22.dp),
+                        border = if (tokens.isLiquidGlass) null else BorderStroke(0.75.dp, tokens.borderHairline),
+                        shadowElevation = if (tokens.isLiquidGlass) 0.dp else 14.dp,
+                        modifier = Modifier
+                            .width(248.dp)
+                            .animateEnterExit(
+                                enter = scaleIn(EchoMotion.spatialDefault(), initialScale = 0.88f) + fadeIn(EchoMotion.effectsFast()),
+                                exit = scaleOut(EchoMotion.spatialExit(), targetScale = 0.92f) + fadeOut(EchoMotion.effectsFast())
+                            )
+                            .echoLiquidGlass(
+                                cornerRadius = 22.dp,
+                                enabled = tokens.isLiquidGlass,
+                                tintAlpha = 0.58f,
+                                blurRadius = 20.dp,
+                                lensHeight = 16.dp,
+                                lensAmount = 32.dp,
+                                shadowRadius = 24.dp,
+                                shadowAlpha = 0.16f,
+                                shadowOffsetY = 10.dp
+                            )
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                            ContextMenuActionRow("查看详情") {
+                                contextMenuItem = null
+                                activeDetailItem = menuItem
+                            }
+                            ContextMenuActionRow("复制全文") {
+                                contextMenuItem = null
+                                copyToClipboard(context, fullCopyText)
+                                echoToast.show("已复制全文", EchoToastKind.SUCCESS)
+                            }
+                            if (!menuItem.isClipboard) {
+                                ContextMenuActionRow("打开原应用") {
+                                    contextMenuItem = null
+                                    handleJump(menuItem)
+                                }
+                            }
+                            ContextMenuActionRow(if (menuItem.isStarred) "取消标星" else "标星") {
+                                contextMenuItem = null
+                                viewModel.toggleStar(menuItem)
+                            }
+                            if (!menuItem.isClipboard) {
+                                ContextMenuActionRow("为这类通知建规则") {
+                                    contextMenuItem = null
+                                    rulePrefill = RulePrefill(
+                                        name = "处理 ${menuItem.appName} 类似通知",
+                                        packageFilter = menuItem.packageName,
+                                        pattern = menuItem.title.take(18)
+                                    )
+                                    showSettings = true
+                                }
+                            }
+                            HorizontalDivider(thickness = 0.5.dp, color = tokens.borderHairline)
+                            ContextMenuActionRow("删除", destructive = true) {
+                                contextMenuItem = null
+                                deleteWithUndo(menuItem)
+                            }
                         }
                     }
-                    HorizontalDivider(thickness = 0.5.dp, color = tokens.borderHairline)
-                    ContextMenuActionRow("删除", destructive = true) {
-                        contextMenuItem = null
-                        deleteWithUndo(menuItem)
+                }
+
+                Column(
+                    modifier = Modifier
+                        .offset { IntOffset(cardLeftPx.roundToInt(), targetTopPx.roundToInt()) }
+                        .onGloballyPositioned { coords ->
+                            overlayColHeightPx = coords.size.height
+                        },
+                    horizontalAlignment = Alignment.Start
+                ) {
+                    if (placeMenuAbove) {
+                        menuCard()
+                        Spacer(modifier = Modifier.height(10.dp))
+                        liftedCard()
+                    } else {
+                        liftedCard()
+                        Spacer(modifier = Modifier.height(10.dp))
+                        menuCard()
                     }
                 }
             }
@@ -2949,10 +3049,15 @@ private fun NotificationCard(
     onTogglePickedUp: () -> Unit,
     onDelete: () -> Unit,
     onLongPress: () -> Unit = onOpenDetail,
+    onLongPressWithBounds: ((Rect?) -> Unit)? = null,
     liquidFocusState: LiquidCardFocusState = LiquidCardFocusState.NONE,
-    onLiquidPressChange: (Boolean) -> Unit = {}
+    onLiquidPressChange: (Boolean) -> Unit = {},
+    isHiddenForOverlay: Boolean = false,
+    isOverlayPreview: Boolean = false
 ) {
     val tokens = LocalUxjlTokens.current
+    val glassTuning = LocalSpatialGlassTuning.current
+    var cardBounds by remember { mutableStateOf<Rect?>(null) }
     val context = LocalContext.current
     val echoToast = LocalEchoToast.current
     val haptic = LocalHapticFeedback.current
@@ -2978,8 +3083,9 @@ private fun NotificationCard(
     val layoutSplitSpec = EchoMotion.appleSpring<Dp>(durationSec = 0.30f, bounce = 0f)
     // Spatial spring (subtle bounce) strictly for GPU graphicsLayer scale & repel translation.
     val repelSpec = EchoMotion.appleSpring<Dp>(durationSec = 0.32f, bounce = 0.18f)
-    val restInnerCorner = if (tokens.isLiquidGlass) 5.dp else 0.dp
-    val restInnerGap = if (tokens.isLiquidGlass) 1.5.dp else 0.dp
+    // Apple iOS 26 insetGrouped style: seamless unified sheet at rest, liquid split on press/long-press.
+    val restInnerCorner = 0.dp
+    val restInnerGap = 0.dp
     val topCorner by animateDpAsState(
         targetValue = if (isFirstInGroup || isLiquidFocused || isBelowFocused) tokens.containerCorner else restInnerCorner,
         animationSpec = layoutSplitSpec,
@@ -3023,7 +3129,11 @@ private fun NotificationCard(
         label = "card_liquid_repel"
     )
     val liquidElevation by animateDpAsState(
-        targetValue = if (isLiquidFocused) 18.dp else 0.dp,
+        targetValue = when {
+            isOverlayPreview -> 24.dp
+            isLiquidFocused -> 16.dp
+            else -> 0.dp
+        },
         animationSpec = EchoMotion.effectsFast(),
         label = "card_liquid_elev"
     )
@@ -3042,8 +3152,8 @@ private fun NotificationCard(
     )
     val surfaceBg = when {
         isSelected -> tokens.bgSubtle
-        isLiquidFocused -> Color.White.copy(alpha = 0.96f)
-        tokens.isLiquidGlass -> Color.White.copy(alpha = 0.85f)
+        isOverlayPreview || isLiquidFocused -> Color.White.copy(alpha = (glassTuning.cardAlpha + 0.13f).coerceIn(0.92f, 0.98f))
+        tokens.isLiquidGlass -> Color.White.copy(alpha = glassTuning.cardAlpha.coerceIn(0.45f, 0.98f))
         else -> tokens.bgSurface
     }
     val borderCol = tokens.borderHairline
@@ -3054,12 +3164,12 @@ private fun NotificationCard(
     }
     val cardInteraction = remember { MutableInteractionSource() }
     val isCardPressed by cardInteraction.collectIsPressedAsState()
-    LaunchedEffect(isCardPressed, tokens.isLiquidGlass) {
-        if (tokens.isLiquidGlass && isCardPressed) {
+    LaunchedEffect(isCardPressed, tokens.isLiquidGlass, isOverlayPreview) {
+        if (!isOverlayPreview && tokens.isLiquidGlass && isCardPressed) {
             delay(80L)
             view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
             onLiquidPressChange(true)
-        } else {
+        } else if (!isOverlayPreview) {
             onLiquidPressChange(false)
         }
     }
@@ -3067,21 +3177,27 @@ private fun NotificationCard(
     Surface(
         color = surfaceBg,
         shape = rowShape,
-        border = if (tokens.isLiquidGlass) {
+        border = if (tokens.isLiquidGlass && (isOverlayPreview || isLiquidFocused)) {
             BorderStroke(
-                width = 0.75.dp,
-                color = if (isLiquidFocused) Color.White.copy(alpha = 0.96f) else Color.White.copy(alpha = 0.72f)
+                width = 0.85.dp,
+                color = Color.White.copy(alpha = 0.96f)
             )
         } else null,
         shadowElevation = 0.dp,
         modifier = Modifier
             .fillMaxWidth()
-            .zIndex(if (isLiquidFocused) 2f else 0f)
+            .alpha(if (isHiddenForOverlay) 0f else 1f)
+            .zIndex(if (isLiquidFocused || isOverlayPreview) 2f else 0f)
             .padding(top = safeTopGap, bottom = safeBottomGap)
+            .onGloballyPositioned { coords ->
+                if (!isOverlayPreview) {
+                    cardBounds = coords.boundsInRoot()
+                }
+            }
             .graphicsLayer {
-                scaleX = liquidScale
-                scaleY = liquidScale
-                translationY = liquidRepelY.toPx()
+                scaleX = if (isOverlayPreview) 1.016f else liquidScale
+                scaleY = if (isOverlayPreview) 1.016f else liquidScale
+                translationY = if (isOverlayPreview) 0f else liquidRepelY.toPx()
             }
             .then(
                 if (tokens.isLiquidGlass && safeElevation > 0.dp) {
@@ -3097,17 +3213,19 @@ private fun NotificationCard(
             .clip(rowShape)
             .drawBehind {
                 if (tokens.isLiquidGlass) {
-                    val sheenHeight = 1.8.dp.toPx()
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = if (isLiquidFocused) 0.85f else 0.55f),
-                                Color.Transparent
-                            ),
-                            startY = 0f,
-                            endY = sheenHeight
+                    if (isFirstInGroup || isLiquidFocused || isBelowFocused || isOverlayPreview) {
+                        val sheenHeight = 1.8.dp.toPx()
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = if (isLiquidFocused || isOverlayPreview) 0.88f else 0.62f),
+                                    Color.Transparent
+                                ),
+                                startY = 0f,
+                                endY = sheenHeight
+                            )
                         )
-                    )
+                    }
                 } else {
                     val strokePx = 0.75.dp.toPx()
                     drawLine(borderCol, Offset(0f, 0f), Offset(0f, size.height), strokePx)
@@ -3133,7 +3251,11 @@ private fun NotificationCard(
                 },
                 onLongClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onLongPress()
+                    if (onLongPressWithBounds != null) {
+                        onLongPressWithBounds(cardBounds)
+                    } else {
+                        onLongPress()
+                    }
                 }
             )
     ) {
@@ -3368,7 +3490,7 @@ private fun NotificationCard(
                 }
             }
 
-            if (!tokens.isLiquidGlass && !isLastInGroup) {
+            if (!isLastInGroup && !isLiquidFocused && !isAboveFocused && !isOverlayPreview) {
                 HorizontalDivider(
                     thickness = 0.5.dp,
                     color = tokens.borderHairline,
@@ -4571,7 +4693,7 @@ private fun LargeScreenContentFeedPane(
     onDeleteItem: (NotificationEntity) -> Unit = { viewModel.deleteItem(it) },
     activeContextItemId: Long? = null,
     onOpenDetail: (NotificationEntity) -> Unit,
-    onLongPressItem: (NotificationEntity) -> Unit = onOpenDetail,
+    onLongPressItem: (NotificationEntity, Rect?) -> Unit = { item, _ -> onOpenDetail(item) },
     onOpenThread: (NotificationThread) -> Unit,
     onDirectJump: (NotificationEntity) -> Unit,
     onOpenImage: (String) -> Unit,
@@ -4701,8 +4823,6 @@ private fun LargeScreenContentFeedPane(
     Box(
         modifier = modifier
             .padding(
-                start = startPadding,
-                end = endPadding,
                 top = if (tokens.isLiquidGlass) (if (compactTopInset) 2.dp else 12.dp) else topPadding
             )
     ) {
@@ -4713,7 +4833,9 @@ private fun LargeScreenContentFeedPane(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         if (!tokens.isLiquidGlass) {
-            headerContent()
+            Box(modifier = Modifier.padding(start = startPadding, end = endPadding)) {
+                headerContent()
+            }
         }
 
 
@@ -4842,7 +4964,12 @@ private fun LargeScreenContentFeedPane(
                     .fillMaxSize()
                     .verticalFadingEdge(topFade = if (tokens.isLiquidGlass) 64.dp else 0.dp),
                 verticalArrangement = Arrangement.spacedBy(0.dp),
-                contentPadding = PaddingValues(top = feedTopPad, bottom = navBottom + 24.dp)
+                contentPadding = PaddingValues(
+                    start = startPadding,
+                    end = endPadding,
+                    top = feedTopPad,
+                    bottom = navBottom + 24.dp
+                )
             ) {
                 if (state.view == NavView.THREADS && selectedAppKey == null) {
                     groupedThreads.forEachIndexed { groupIdx, (label, groupList) ->
@@ -4922,7 +5049,7 @@ private fun LargeScreenContentFeedPane(
                                     onToggleStar = { viewModel.toggleStar(item) },
                                     onTogglePickedUp = { viewModel.togglePickedUp(item) },
                                     onDelete = { onDeleteItem(item) },
-                                    onLongPress = { onLongPressItem(item) },
+                                    onLongPressWithBounds = { rect -> onLongPressItem(item, rect) },
                                     liquidFocusState = cardFocusState,
                                     onLiquidPressChange = { pressed ->
                                         if (pressed) {
@@ -4930,7 +5057,8 @@ private fun LargeScreenContentFeedPane(
                                         } else if (pressedCardId == item.id) {
                                             pressedCardId = null
                                         }
-                                    }
+                                    },
+                                    isHiddenForOverlay = activeContextItemId == item.id
                                 )
                             }
                         }
@@ -4945,6 +5073,7 @@ private fun LargeScreenContentFeedPane(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
+                .padding(start = startPadding, end = endPadding)
                 .echoLiquidGlass(
                     cornerRadius = 24.dp,
                     enabled = true,

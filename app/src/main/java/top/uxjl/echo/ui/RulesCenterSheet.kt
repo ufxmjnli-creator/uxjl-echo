@@ -477,11 +477,15 @@ fun RulesCenterSheet(
                             SpatialGlassTuningCard(
                                 frost = f.glassFrost,
                                 refraction = f.glassRefraction,
-                                onUpdate = { nextFrost, nextRefract ->
+                                cardAlpha = f.glassCardAlpha,
+                                chromatic = f.glassChromatic,
+                                onUpdate = { nextFrost, nextRefract, nextCardAlpha, nextChromatic ->
                                     onUpdateFlags {
                                         it.copy(
                                             glassFrost = nextFrost.coerceIn(0f, 1f),
-                                            glassRefraction = nextRefract.coerceIn(0f, 1f)
+                                            glassRefraction = nextRefract.coerceIn(0f, 1f),
+                                            glassCardAlpha = nextCardAlpha.coerceIn(0.45f, 0.98f),
+                                            glassChromatic = nextChromatic
                                         )
                                     }
                                 }
@@ -2835,19 +2839,28 @@ private fun EchoThemeGalleryCard(
 }
 
 
+private data class SpatialGlassPreset(
+    val label: String,
+    val frost: Float,
+    val refraction: Float,
+    val cardAlpha: Float
+)
+
 @Composable
 private fun SpatialGlassTuningCard(
     frost: Float,
     refraction: Float,
-    onUpdate: (frost: Float, refraction: Float) -> Unit
+    cardAlpha: Float,
+    chromatic: Boolean,
+    onUpdate: (frost: Float, refraction: Float, cardAlpha: Float, chromatic: Boolean) -> Unit
 ) {
     val tokens = LocalUxjlTokens.current
     val previewBackdrop = rememberLiquidGlassBackdropState()
     val presets = remember {
         listOf(
-            Triple("通透", 0.12f, 0.85f),
-            Triple("标准", 0.50f, 0.60f),
-            Triple("磨砂", 0.90f, 0.38f)
+            SpatialGlassPreset("通透", 0.08f, 0.88f, 0.68f),
+            SpatialGlassPreset("标准", 0.48f, 0.55f, 0.84f),
+            SpatialGlassPreset("磨砂", 0.92f, 0.22f, 0.95f)
         )
     }
 
@@ -2949,11 +2962,12 @@ private fun SpatialGlassTuningCard(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    presets.forEach { (label, pFrost, pRefract) ->
-                        val active = kotlin.math.abs(frost - pFrost) < 0.08f &&
-                            kotlin.math.abs(refraction - pRefract) < 0.08f
+                    presets.forEach { preset ->
+                        val active = kotlin.math.abs(frost - preset.frost) < 0.08f &&
+                            kotlin.math.abs(refraction - preset.refraction) < 0.08f &&
+                            kotlin.math.abs(cardAlpha - preset.cardAlpha) < 0.06f
                         Surface(
-                            onClick = { onUpdate(pFrost, pRefract) },
+                            onClick = { onUpdate(preset.frost, preset.refraction, preset.cardAlpha, chromatic) },
                             color = if (active) tokens.textPrimary else tokens.bgSubtle,
                             shape = CircleShape,
                             modifier = Modifier.weight(1f)
@@ -2965,7 +2979,7 @@ private fun SpatialGlassTuningCard(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = label,
+                                    text = preset.label,
                                     color = if (active) tokens.bgSurface else tokens.textSecondary,
                                     fontSize = 12.5.sp,
                                     fontFamily = EchoUiZhFontFamily,
@@ -2976,7 +2990,7 @@ private fun SpatialGlassTuningCard(
                     }
                 }
 
-                // Frost slider (通透 <-> 磨砂)
+                // Frost slider (纯水晶通透 0% <-> 厚重磨砂 100%)
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -2991,11 +3005,7 @@ private fun SpatialGlassTuningCard(
                             fontWeight = FontWeight.Medium
                         )
                         Text(
-                            text = when {
-                                frost < 0.28f -> "通透"
-                                frost > 0.72f -> "磨砂"
-                                else -> "标准"
-                            },
+                            text = "${(frost * 100).toInt()}%",
                             color = tokens.textMuted,
                             fontSize = 12.sp,
                             fontFamily = EchoUiZhFontFamily
@@ -3003,7 +3013,7 @@ private fun SpatialGlassTuningCard(
                     }
                     Slider(
                         value = frost,
-                        onValueChange = { onUpdate(it, refraction) },
+                        onValueChange = { onUpdate(it, refraction, cardAlpha, chromatic) },
                         valueRange = 0f..1f,
                         colors = SliderDefaults.colors(
                             thumbColor = tokens.textPrimary,
@@ -3013,7 +3023,7 @@ private fun SpatialGlassTuningCard(
                     )
                 }
 
-                // Refraction slider (柔和 <-> 强烈)
+                // Refraction slider (纯平毛玻璃 0% <-> 强光学棱镜 100%)
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -3028,7 +3038,7 @@ private fun SpatialGlassTuningCard(
                             fontWeight = FontWeight.Medium
                         )
                         Text(
-                            text = "${(refraction * 100).toInt()}%",
+                            text = if (refraction <= 0.01f) "关闭" else "${(refraction * 100).toInt()}%",
                             color = tokens.textMuted,
                             fontSize = 12.sp,
                             fontFamily = EchoUiZhFontFamily
@@ -3036,13 +3046,73 @@ private fun SpatialGlassTuningCard(
                     }
                     Slider(
                         value = refraction,
-                        onValueChange = { onUpdate(frost, it) },
+                        onValueChange = { onUpdate(frost, it, cardAlpha, chromatic) },
                         valueRange = 0f..1f,
                         colors = SliderDefaults.colors(
                             thumbColor = tokens.textPrimary,
                             activeTrackColor = tokens.textPrimary,
                             inactiveTrackColor = tokens.borderHairline
                         )
+                    )
+                }
+
+                // Card opacity slider (透亮玻璃卡 45% <-> 高对比白卡 98%)
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "卡片不透明度",
+                            color = tokens.textPrimary,
+                            fontSize = 13.sp,
+                            fontFamily = EchoUiZhFontFamily,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = "${(cardAlpha * 100).toInt()}%",
+                            color = tokens.textMuted,
+                            fontSize = 12.sp,
+                            fontFamily = EchoUiZhFontFamily
+                        )
+                    }
+                    Slider(
+                        value = cardAlpha,
+                        onValueChange = { onUpdate(frost, refraction, it, chromatic) },
+                        valueRange = 0.45f..0.98f,
+                        colors = SliderDefaults.colors(
+                            thumbColor = tokens.textPrimary,
+                            activeTrackColor = tokens.textPrimary,
+                            inactiveTrackColor = tokens.borderHairline
+                        )
+                    )
+                }
+
+                // Chromatic edge dispersion switch
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "棱镜色散边",
+                            color = tokens.textPrimary,
+                            fontSize = 13.sp,
+                            fontFamily = EchoUiZhFontFamily,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = "玻璃边缘保留轻微彩色折射高光",
+                            color = tokens.textMuted,
+                            fontSize = 11.5.sp,
+                            fontFamily = EchoUiZhFontFamily
+                        )
+                    }
+                    EchoLiquidSwitch(
+                        checked = chromatic,
+                        onCheckedChange = { onUpdate(frost, refraction, cardAlpha, it) }
                     )
                 }
             }
