@@ -12,6 +12,7 @@ import android.provider.MediaStore
 import android.content.ContentValues
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
@@ -24,6 +25,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import kotlin.math.abs
@@ -59,6 +61,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
 import kotlin.math.sign
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -446,7 +449,7 @@ fun MainScreen(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .liquidGlassBackdropSource(mainUiBackdrop, enabled = tokens.isLiquidGlass)
+            .liquidGlassBackdropSource(mainUiBackdrop, enabled = tokens.isLiquidGlass && contextMenuItem != null)
             .then(if (contextBgBlur > 0.2.dp) Modifier.blur(contextBgBlur) else Modifier)
             .statusBarsPadding()
     ) {
@@ -1437,7 +1440,7 @@ fun MainScreen(
     }
     AnimatedVisibility(
         visible = contextMenuItem != null,
-        enter = fadeIn(animationSpec = EchoMotion.effectsDefault()),
+        enter = EnterTransition.None,
         exit = fadeOut(animationSpec = EchoMotion.effectsFast()),
         modifier = Modifier.fillMaxSize()
     ) {
@@ -1459,15 +1462,22 @@ fun MainScreen(
                 WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().toPx() + 14.dp.toPx()
             }
             BoxWithConstraints(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = if (tokens.isDark) 0.52f else 0.24f))
-                    .clickable(
-                        indication = null,
-                        interactionSource = remember { MutableInteractionSource() },
-                        onClick = { contextMenuItem = null }
-                    )
+                modifier = Modifier.fillMaxSize()
             ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .animateEnterExit(
+                            enter = fadeIn(animationSpec = EchoMotion.effectsDefault()),
+                            exit = fadeOut(animationSpec = EchoMotion.effectsFast())
+                        )
+                        .background(Color.Black.copy(alpha = if (tokens.isDark) 0.52f else 0.24f))
+                        .clickable(
+                            indication = null,
+                            interactionSource = remember { MutableInteractionSource() },
+                            onClick = { contextMenuItem = null }
+                        )
+                )
                 val screenW = constraints.maxWidth.toFloat()
                 val screenH = constraints.maxHeight.toFloat()
                 val edgePadPx = with(density) { 12.dp.toPx() }
@@ -1502,7 +1512,7 @@ fun MainScreen(
                         modifier = Modifier
                             .width(cardWDp)
                             .animateEnterExit(
-                                enter = scaleIn(EchoMotion.appleSpring(durationSec = 0.26f, bounce = 0.08f), initialScale = 0.982f) + fadeIn(EchoMotion.effectsFast()),
+                                enter = scaleIn(EchoMotion.appleSpring(durationSec = 0.24f, bounce = 0.08f), initialScale = 0.992f),
                                 exit = scaleOut(EchoMotion.spatialExit(), targetScale = 0.98f) + fadeOut(EchoMotion.effectsFast())
                             )
                     ) {
@@ -1615,53 +1625,69 @@ fun MainScreen(
                     animationSpec = EchoMotion.spatialDefault(),
                     label = "mercury_menu_split"
                 )
-                val hideUnmeasuredAbove = placeMenuAbove && overlayColHeightPx == 0
-                Column(
-                    modifier = Modifier
-                        .alpha(if (hideUnmeasuredAbove) 0f else 1f)
-                        .offset { IntOffset(cardLeftPx.roundToInt(), targetTopPx.roundToInt()) }
-                        .onGloballyPositioned { coords ->
-                            overlayColHeightPx = coords.size.height
-                        },
-                    horizontalAlignment = Alignment.Start
-                ) {
-                    if (placeMenuAbove) {
-                        Box(
-                            modifier = Modifier.graphicsLayer {
-                                if (tokens.isLiquidGlass) {
-                                    translationY = 22.dp.toPx() * (1f - splitProgress)
+                Layout(
+                    content = {
+                        liftedCard()
+                        Column(horizontalAlignment = Alignment.Start) {
+                            if (placeMenuAbove) {
+                                Box(
+                                    modifier = Modifier.graphicsLayer {
+                                        if (tokens.isLiquidGlass) {
+                                            translationY = 22.dp.toPx() * (1f - splitProgress)
+                                        }
+                                    }
+                                ) {
+                                    menuCard()
+                                }
+                                Box(
+                                    modifier = Modifier.width(248.dp).height(10.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (tokens.isLiquidGlass) {
+                                        MercurySplitBridge(splitProgress = splitProgress)
+                                    }
+                                }
+                            } else {
+                                Box(
+                                    modifier = Modifier.width(248.dp).height(10.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (tokens.isLiquidGlass) {
+                                        MercurySplitBridge(splitProgress = splitProgress)
+                                    }
+                                }
+                                Box(
+                                    modifier = Modifier.graphicsLayer {
+                                        if (tokens.isLiquidGlass) {
+                                            translationY = -22.dp.toPx() * (1f - splitProgress)
+                                        }
+                                    }
+                                ) {
+                                    menuCard()
                                 }
                             }
-                        ) {
-                            menuCard()
                         }
-                        Box(
-                            modifier = Modifier.width(248.dp).height(10.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (tokens.isLiquidGlass) {
-                                MercurySplitBridge(splitProgress = splitProgress)
-                            }
-                        }
-                        liftedCard()
-                    } else {
-                        liftedCard()
-                        Box(
-                            modifier = Modifier.width(248.dp).height(10.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (tokens.isLiquidGlass) {
-                                MercurySplitBridge(splitProgress = splitProgress)
-                            }
-                        }
-                        Box(
-                            modifier = Modifier.graphicsLayer {
-                                if (tokens.isLiquidGlass) {
-                                    translationY = -22.dp.toPx() * (1f - splitProgress)
-                                }
-                            }
-                        ) {
-                            menuCard()
+                    },
+                    modifier = Modifier.fillMaxSize()
+                ) { measurables, constraints ->
+                    val loose = constraints.copy(minWidth = 0, minHeight = 0)
+                    val cardPlaceable = measurables[0].measure(loose)
+                    val menuPlaceable = measurables[1].measure(loose)
+                    val totalH = cardPlaceable.height + menuPlaceable.height
+                    val x = cardLeftPx.roundToInt()
+                    val minY = statusTopPx.roundToInt()
+                    val maxBottom = (screenH - navBottomPx).roundToInt()
+                    layout(constraints.maxWidth, constraints.maxHeight) {
+                        if (placeMenuAbove) {
+                            val desiredBottom = (anchor?.bottom ?: (screenH * 0.72f)).roundToInt()
+                            val groupTop = (desiredBottom - totalH).coerceIn(minY, (maxBottom - totalH).coerceAtLeast(minY))
+                            menuPlaceable.placeRelative(x, groupTop)
+                            cardPlaceable.placeRelative(x, groupTop + menuPlaceable.height)
+                        } else {
+                            val desiredTop = (anchor?.top ?: (screenH * 0.22f)).roundToInt()
+                            val groupTop = desiredTop.coerceIn(minY, (maxBottom - totalH).coerceAtLeast(minY))
+                            cardPlaceable.placeRelative(x, groupTop)
+                            menuPlaceable.placeRelative(x, groupTop + cardPlaceable.height)
                         }
                     }
                 }
@@ -3940,8 +3966,8 @@ private fun LargeScreenAppDirectoryPane(
                 .echoLiquidGlass(
                     cornerRadius = 26.dp,
                     enabled = true,
-                    tintAlpha = if (isOverlayDrawer) 0.50f else 0.30f,
-                    blurRadius = if (isOverlayDrawer) 18.dp else 10.dp,
+                    tintAlpha = if (isOverlayDrawer) 0.64f else 0.30f,
+                    blurRadius = if (isOverlayDrawer) 22.dp else 10.dp,
                     lensHeight = 18.dp,
                     lensAmount = 36.dp,
                     shadowRadius = if (isOverlayDrawer) 20.dp else 16.dp,
@@ -4141,7 +4167,8 @@ private fun LargeScreenAppDirectoryPane(
         )
         val useSlidingPill = activeBounds != null
         val sidebarItemsBackdrop = rememberLiquidGlassBackdropState()
-        val lensCombinedBackdrop = rememberCombinedGlassBackdrop(LocalLiquidGlassBackdrop.current, sidebarItemsBackdrop)
+        val combinedSidebarBackdrop = rememberCombinedGlassBackdrop(LocalLiquidGlassBackdrop.current, sidebarItemsBackdrop)
+        val lensCombinedBackdrop = if (isOverlayDrawer) sidebarItemsBackdrop else combinedSidebarBackdrop
         val lensScope = rememberCoroutineScope()
         var isLensPressed by remember { mutableStateOf(false) }
         var isDraggingLens by remember { mutableStateOf(false) }
@@ -4263,112 +4290,119 @@ private fun LargeScreenAppDirectoryPane(
         val drawStart = if (isDraggingLens) smoothDragStart.coerceAtLeast(0f) else restingStart
         val flightStretch = if (isDraggingLens) totalLiquidStretch else (abs(totalDeltaY) / 360f).coerceIn(0f, 1f)
 
+        val latestActiveSidebarKey by rememberUpdatedState(activeSidebarKey)
         Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
                 .onGloballyPositioned { listBoxCoords = it }
-                .pointerInput(activeSidebarKey, tokens.isLiquidGlass) {
+                .pointerInput(tokens.isLiquidGlass) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                        val curKey = activeSidebarKey ?: return@awaitEachGesture
+                        val curKey = latestActiveSidebarKey ?: return@awaitEachGesture
                         val curBounds = itemBoundsMap[curKey] ?: return@awaitEachGesture
                         val inActivePill = down.position.y >= curBounds.first - 4f &&
                             down.position.y <= curBounds.first + curBounds.second + 4f
                         if (!inActivePill) return@awaitEachGesture
 
-                        // Press on active pill: immediately swell into Apple Liquid Glass refracting lens
-                        isLensPressed = true
-                        hoveredSidebarKey = curKey
-                        dragLensTop = curBounds.first
-                        dragLensHeight = curBounds.second
-                        dragLensStart = curBounds.third
-                        dragFingerY = down.position.y
-                        dragVelStretch = 0f
-                        val grabOffsetY = down.position.y - curBounds.first
-                        var totalDy = 0f
-                        var dragged = false
+                        // Press on active pill: immediately swell into transparent mercury refracting lens
+                        try {
+                            isLensPressed = true
+                            hoveredSidebarKey = curKey
+                            dragLensTop = curBounds.first
+                            dragLensHeight = curBounds.second
+                            dragLensStart = curBounds.third
+                            dragFingerY = down.position.y
+                            dragVelStretch = 0f
+                            val grabOffsetY = down.position.y - curBounds.first
+                            var totalDy = 0f
+                            var dragged = false
 
-                        while (true) {
-                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                            if (!change.pressed) {
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                if (dragged) {
+                                    event.changes.forEach { if (it.id != down.id) it.consume() }
+                                }
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) {
+                                    if (dragged) {
+                                        change.consume()
+                                        val finalKey = hoveredSidebarKey ?: curKey
+                                        val targetBounds = itemBoundsMap[finalKey]
+                                        if (targetBounds != null) {
+                                            val releaseOffsetY = dragLensTop - targetBounds.first
+                                            val releaseOffsetH = dragLensHeight - targetBounds.second
+                                            val releaseOffsetX = dragLensStart - targetBounds.third
+                                            committedPillKey = finalKey
+                                            committedPillBounds = targetBounds
+                                            lensScope.launch {
+                                                pillDeltaY.snapTo(releaseOffsetY)
+                                                pillDeltaH.snapTo(releaseOffsetH)
+                                                pillDeltaX.snapTo(releaseOffsetX)
+                                                launch { pillDeltaY.animateTo(0f, EchoMotion.spatialBouncy()) }
+                                                launch { pillDeltaH.animateTo(0f, EchoMotion.spatialBouncy()) }
+                                                launch { pillDeltaX.animateTo(0f, EchoMotion.spatialBouncy()) }
+                                            }
+                                        }
+                                        if (finalKey != curKey) {
+                                            commitSidebarKey(finalKey)
+                                        }
+                                    }
+                                    break
+                                }
+                                val dy = change.position.y - change.previousPosition.y
+                                totalDy += dy
+                                if (!dragged && abs(totalDy) > touchSlopPx) {
+                                    dragged = true
+                                    isDraggingLens = true
+                                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                }
                                 if (dragged) {
                                     change.consume()
-                                    val finalKey = hoveredSidebarKey ?: curKey
-                                    val targetBounds = itemBoundsMap[finalKey]
-                                    if (targetBounds != null) {
-                                        val releaseOffsetY = dragLensTop - targetBounds.first
-                                        val releaseOffsetH = dragLensHeight - targetBounds.second
-                                        val releaseOffsetX = dragLensStart - targetBounds.third
-                                        committedPillKey = finalKey
-                                        committedPillBounds = targetBounds
-                                        lensScope.launch {
-                                            pillDeltaY.snapTo(releaseOffsetY)
-                                            pillDeltaH.snapTo(releaseOffsetH)
-                                            pillDeltaX.snapTo(releaseOffsetX)
-                                            launch { pillDeltaY.animateTo(0f, EchoMotion.spatialBouncy()) }
-                                            launch { pillDeltaH.animateTo(0f, EchoMotion.spatialBouncy()) }
-                                            launch { pillDeltaX.animateTo(0f, EchoMotion.spatialBouncy()) }
+                                    dragFingerY = change.position.y
+                                    val entries = itemBoundsMap.entries.toList()
+                                    if (entries.isNotEmpty()) {
+                                        val viewportH = listBoxCoords?.size?.height?.toFloat() ?: 0f
+                                        val minTop = if (sidebarListState.canScrollBackward) 0f else entries.minOf { it.value.first }
+                                        val maxTop = if (sidebarListState.canScrollForward && viewportH > dragLensHeight) {
+                                            (viewportH - dragLensHeight).coerceAtLeast(0f)
+                                        } else {
+                                            entries.maxOf { it.value.first }
                                         }
-                                    }
-                                    if (finalKey != curKey) {
-                                        commitSidebarKey(finalKey)
-                                    }
-                                }
-                                break
-                            }
-                            val dy = change.position.y - change.previousPosition.y
-                            totalDy += dy
-                            if (!dragged && abs(totalDy) > touchSlopPx) {
-                                dragged = true
-                                isDraggingLens = true
-                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                            }
-                            if (dragged) {
-                                change.consume()
-                                dragFingerY = change.position.y
-                                val entries = itemBoundsMap.entries.toList()
-                                if (entries.isNotEmpty()) {
-                                    val viewportH = listBoxCoords?.size?.height?.toFloat() ?: 0f
-                                    val minTop = if (sidebarListState.canScrollBackward) 0f else entries.minOf { it.value.first }
-                                    val maxTop = if (sidebarListState.canScrollForward && viewportH > dragLensHeight) {
-                                        (viewportH - dragLensHeight).coerceAtLeast(0f)
-                                    } else {
-                                        entries.maxOf { it.value.first }
-                                    }
-                                    val rawTop = change.position.y - grabOffsetY
-                                    dragLensTop = when {
-                                        rawTop < minTop -> minTop - EchoMotion.rubberBand(minTop - rawTop, 160f)
-                                        rawTop > maxTop -> maxTop + EchoMotion.rubberBand(rawTop - maxTop, 160f)
-                                        else -> rawTop
-                                    }
-                                    dragVelStretch = maxOf(dragVelStretch * 0.72f, (abs(dy) / 14f).coerceIn(0f, 1f))
-                                    val centerY = dragLensTop + dragLensHeight * 0.5f
-                                    val best = entries.minByOrNull { (_, b) ->
-                                        abs((b.first + b.second * 0.5f) - centerY)
-                                    }
-                                    if (best != null) {
-                                        dragLensHeight = best.value.second
-                                        dragLensStart = best.value.third
-                                        if (best.key != hoveredSidebarKey) {
-                                            hoveredSidebarKey = best.key
-                                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                        val rawTop = change.position.y - grabOffsetY
+                                        dragLensTop = when {
+                                            rawTop < minTop -> minTop - EchoMotion.rubberBand(minTop - rawTop, 160f)
+                                            rawTop > maxTop -> maxTop + EchoMotion.rubberBand(rawTop - maxTop, 160f)
+                                            else -> rawTop
+                                        }
+                                        dragVelStretch = maxOf(dragVelStretch * 0.72f, (abs(dy) / 14f).coerceIn(0f, 1f))
+                                        val centerY = dragLensTop + dragLensHeight * 0.5f
+                                        val best = entries.minByOrNull { (_, b) ->
+                                            abs((b.first + b.second * 0.5f) - centerY)
+                                        }
+                                        if (best != null) {
+                                            dragLensHeight = best.value.second
+                                            dragLensStart = best.value.third
+                                            if (best.key != hoveredSidebarKey) {
+                                                hoveredSidebarKey = best.key
+                                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                            }
                                         }
                                     }
                                 }
                             }
+                        } finally {
+                            isDraggingLens = false
+                            isLensPressed = false
+                            dragVelStretch = 0f
+                            hoveredSidebarKey = null
                         }
-                        isDraggingLens = false
-                        isLensPressed = false
-                        dragVelStretch = 0f
-                        hoveredSidebarKey = null
                     }
                 }
         ) {
             // Layer 1 (resting): Clean milky/solid pill behind sidebar text (fades out as Liquid Glass lens morphs in)
             val restingPillAlpha = if (tokens.isLiquidGlass) {
-                pillAlpha * (1f - lensMorph).coerceIn(0f, 1f)
+                if (isDraggingLens) 0f else pillAlpha * (1f - lensMorph).coerceIn(0f, 1f)
             } else {
                 pillAlpha
             }
@@ -4377,9 +4411,9 @@ private fun LargeScreenAppDirectoryPane(
                 val startDp = with(density) { drawStart.toDp() }
                 val pillShape = RoundedCornerShape(tokens.navPillCorner)
                 Surface(
-                    color = if (tokens.isLiquidGlass) Color.White.copy(alpha = 0.56f) else tokens.bgSubtle,
+                    color = if (tokens.isLiquidGlass) Color.White.copy(alpha = 0.90f) else tokens.bgSubtle,
                     shape = pillShape,
-                    border = if (tokens.isLiquidGlass) BorderStroke(0.75.dp, Color.White.copy(alpha = 0.90f)) else null,
+                    border = if (tokens.isLiquidGlass) BorderStroke(0.6.dp, Color.Black.copy(alpha = 0.06f)) else null,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(start = startDp)
@@ -5095,11 +5129,6 @@ private fun LargeScreenContentFeedPane(
                 state = categoryListState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .echoProgressiveTopBlur(
-                        bandHeight = 96.dp,
-                        maxBlurRadius = 13.dp,
-                        enabled = tokens.isLiquidGlass
-                    )
                     .verticalFadingEdge(topFade = if (tokens.isLiquidGlass) 38.dp else 0.dp),
                 verticalArrangement = Arrangement.spacedBy(0.dp),
                 contentPadding = PaddingValues(

@@ -353,11 +353,6 @@ fun RulesCenterSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .echoProgressiveTopBlur(
-                        bandHeight = 84.dp,
-                        maxBlurRadius = 12.dp,
-                        enabled = tokens.isLiquidGlass
-                    )
                     .verticalFadingEdge(
                         topFade = when {
                             tokens.isLiquidGlass -> 26.dp
@@ -2908,7 +2903,7 @@ private fun SpatialGlassSliderRow(
 @Composable
 private fun SpatialGlassSwitchRow(
     title: String,
-    subtitle: String,
+    subtitle: String? = null,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
@@ -2926,12 +2921,14 @@ private fun SpatialGlassSwitchRow(
                 fontFamily = EchoUiZhFontFamily,
                 fontWeight = FontWeight.Medium
             )
-            Text(
-                text = subtitle,
-                color = tokens.textMuted,
-                fontSize = 11.5.sp,
-                fontFamily = EchoUiZhFontFamily
-            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    color = tokens.textMuted,
+                    fontSize = 11.5.sp,
+                    fontFamily = EchoUiZhFontFamily
+                )
+            }
         }
         EchoLiquidSwitch(
             checked = checked,
@@ -2950,7 +2947,7 @@ private fun SpatialGlassTuningCard(
     val presets = remember {
         listOf(
             SpatialGlassPreset(
-                "流体玻璃",
+                "透亮",
                 SpatialGlassTuning(
                     frost = 0.09f,
                     tint = 0.12f,
@@ -2964,7 +2961,7 @@ private fun SpatialGlassTuningCard(
                 )
             ),
             SpatialGlassPreset(
-                "光学玻璃",
+                "默认",
                 SpatialGlassTuning(
                     frost = 0.25f,
                     tint = 0.40f,
@@ -2978,7 +2975,7 @@ private fun SpatialGlassTuningCard(
                 )
             ),
             SpatialGlassPreset(
-                "磨砂玻璃",
+                "磨砂",
                 SpatialGlassTuning(
                     frost = 0.625f,
                     tint = 0.77f,
@@ -3047,25 +3044,25 @@ private fun SpatialGlassTuningCard(
                 }
 
                 SpatialGlassSliderRow(
-                    label = "高斯模糊",
+                    label = "背景模糊",
                     valueText = String.format("%.1fdp", tuning.frost * 24f),
                     value = tuning.frost,
                     onValueChange = { onUpdate(tuning.copy(frost = it)) }
                 )
                 SpatialGlassSliderRow(
-                    label = "表面白雾",
+                    label = "白雾程度",
                     valueText = "${(tuning.tint * 75f).toInt()}%",
                     value = tuning.tint,
                     onValueChange = { onUpdate(tuning.copy(tint = it)) }
                 )
                 SpatialGlassSliderRow(
-                    label = "边缘弯折幅度",
+                    label = "边缘弯曲程度",
                     valueText = if (tuning.refraction <= 0.01f) "关闭" else "${(tuning.refraction * 72f).toInt()}dp",
                     value = tuning.refraction,
                     onValueChange = { onUpdate(tuning.copy(refraction = it)) }
                 )
                 SpatialGlassSliderRow(
-                    label = "透镜边缘宽度",
+                    label = "边缘厚度",
                     valueText = "${(4f + tuning.lensHeight * 32f).toInt()}dp",
                     value = tuning.lensHeight,
                     onValueChange = { onUpdate(tuning.copy(lensHeight = it)) }
@@ -3081,26 +3078,22 @@ private fun SpatialGlassTuningCard(
                 HorizontalDivider(thickness = 0.5.dp, color = tokens.borderHairline)
 
                 SpatialGlassSwitchRow(
-                    title = "3D 透镜景深",
-                    subtitle = "开启球面法线弯折，边缘像真透镜一样把线条弯开",
+                    title = "边缘立体感",
                     checked = tuning.depthEffect,
                     onCheckedChange = { onUpdate(tuning.copy(depthEffect = it)) }
                 )
                 SpatialGlassSwitchRow(
-                    title = "棱镜色散边",
-                    subtitle = "玻璃弧边保留细微彩色折射高光",
+                    title = "边缘彩边",
                     checked = tuning.chromatic,
                     onCheckedChange = { onUpdate(tuning.copy(chromatic = it)) }
                 )
                 SpatialGlassSwitchRow(
-                    title = "背景色彩鲜活",
-                    subtitle = "透过玻璃时提亮底层色彩饱和度",
+                    title = "提亮背后颜色",
                     checked = tuning.vibrancy,
                     onCheckedChange = { onUpdate(tuning.copy(vibrancy = it)) }
                 )
                 SpatialGlassSwitchRow(
-                    title = "深色暗边与亮高光",
-                    subtitle = "外缘叠加细暗边与上下受光高光，增强悬浮层次",
+                    title = "边缘明暗描边",
                     checked = tuning.darkEdge,
                     onCheckedChange = { onUpdate(tuning.copy(darkEdge = it)) }
                 )
@@ -3108,12 +3101,20 @@ private fun SpatialGlassTuningCard(
                 HorizontalDivider(thickness = 0.5.dp, color = tokens.borderHairline)
 
                 SpatialGlassSwitchRow(
-                    title = "GPU 实时背景自适应（实验性）",
-                    subtitle = "逐帧在 GPU 中随背后明暗调节色调与扩散，高频滑动会增加功耗",
+                    title = "随背景明暗自动调节",
+                    subtitle = "实验功能，会多耗点电",
                     checked = tuning.experimentalAdaptive,
                     onCheckedChange = { onUpdate(tuning.copy(experimentalAdaptive = it)) }
                 )
             }
         }
+        Text(
+            text = "早年玩《明日之后》挖到水银，一直想把这种质感做进界面。",
+            color = tokens.textMuted,
+            fontSize = 12.sp,
+            lineHeight = 17.sp,
+            fontFamily = EchoUiZhFontFamily,
+            modifier = Modifier.padding(horizontal = 4.dp)
+        )
     }
 }

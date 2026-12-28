@@ -583,17 +583,18 @@ fun Modifier.echoLiquidGlassLens(
     if (!tokens.isLiquidGlass || backdrop == null || morph <= 0.01f || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
         return@composed this
     }
-    val refractScale = 0.30f + 1.90f * tuning.refraction.coerceIn(0f, 1f)
+    val refractScale = 0.30f + 1.60f * tuning.refraction.coerceIn(0f, 1f)
     this.drawBackdrop(
         backdrop = backdrop,
         shape = { RoundedCornerShape(cornerRadius) },
         effects = {
             vibrancy()
-            // Zero blur inside active text lens so Chinese glyphs stay 100% razor-sharp;
-            // optical refraction stays confined to the narrow curved perimeter bevel.
+            // Zero blur inside active text lens; cap small-control refraction so Chinese glyphs never tear.
+            val clampedHeight = (lensHeight.toPx() * morph * refractScale).coerceAtMost(6.5.dp.toPx())
+            val clampedAmount = (lensAmount.toPx() * morph * refractScale).coerceAtMost(10.dp.toPx())
             lens(
-                refractionHeight = lensHeight.toPx() * morph * refractScale,
-                refractionAmount = lensAmount.toPx() * morph * refractScale,
+                refractionHeight = clampedHeight,
+                refractionAmount = clampedAmount,
                 depthEffect = tuning.depthEffect,
                 chromaticAberration = tuning.chromatic
             )
@@ -1135,9 +1136,28 @@ uniform float radiusB;
 uniform float blendK;
 uniform float refractPx;
 uniform float bevelPx;
+uniform float frostPx;
 uniform float tintAlpha;
 uniform float darkEdge;
 uniform float chromatic;
+
+float3 sampleBlurred(float2 uv, float radius, float2 safeSize) {
+    if (radius <= 0.35) {
+        return float3(content.eval(clamp(uv, float2(0.0, 0.0), safeSize)).rgb);
+    }
+    float r = min(radius, 18.0);
+    float r2 = r * 0.55;
+    float3 acc = float3(content.eval(clamp(uv, float2(0.0, 0.0), safeSize)).rgb) * 2.0;
+    acc += float3(content.eval(clamp(uv + float2( r,  0.0), float2(0.0, 0.0), safeSize)).rgb);
+    acc += float3(content.eval(clamp(uv + float2(-r,  0.0), float2(0.0, 0.0), safeSize)).rgb);
+    acc += float3(content.eval(clamp(uv + float2( 0.0,  r), float2(0.0, 0.0), safeSize)).rgb);
+    acc += float3(content.eval(clamp(uv + float2( 0.0, -r), float2(0.0, 0.0), safeSize)).rgb);
+    acc += float3(content.eval(clamp(uv + float2( r2,  r2), float2(0.0, 0.0), safeSize)).rgb);
+    acc += float3(content.eval(clamp(uv + float2(-r2,  r2), float2(0.0, 0.0), safeSize)).rgb);
+    acc += float3(content.eval(clamp(uv + float2( r2, -r2), float2(0.0, 0.0), safeSize)).rgb);
+    acc += float3(content.eval(clamp(uv + float2(-r2, -r2), float2(0.0, 0.0), safeSize)).rgb);
+    return acc / 10.0;
+}
 
 float sdRoundBox(float2 p, float2 b, float r) {
     float2 q = abs(p) - b + float2(r, r);
@@ -1176,27 +1196,27 @@ half4 main(float2 coord) {
     float gLen = max(length(grad), 0.0001);
     float2 n = grad / gLen;
     float depth = -d;
-    float edgeT = 1.0 - clamp(depth / max(bevelPx, 1.0), 0.0, 1.0);
-    float bend = edgeT * edgeT * refractPx;
+    float edgeT = 1.0 - clamp(depth / max(bevelPx * 1.35, 1.0), 0.0, 1.0);
+    float bend = pow(edgeT, 1.45) * (refractPx * 1.45);
     float2 sampleBase = clamp(coord - n * bend, float2(0.0, 0.0), safeSize);
 
     float3 refracted;
     if (chromatic > 0.5) {
-        float cShift = edgeT * edgeT * 2.4;
-        float r = float(content.eval(clamp(sampleBase - n * cShift, float2(0.0, 0.0), safeSize)).r);
-        float g = float(content.eval(sampleBase).g);
-        float b = float(content.eval(clamp(sampleBase + n * cShift, float2(0.0, 0.0), safeSize)).b);
+        float cShift = pow(edgeT, 1.6) * 3.2;
+        float r = sampleBlurred(sampleBase - n * cShift, frostPx, safeSize).r;
+        float g = sampleBlurred(sampleBase, frostPx, safeSize).g;
+        float b = sampleBlurred(sampleBase + n * cShift, frostPx, safeSize).b;
         refracted = float3(r, g, b);
     } else {
-        refracted = float3(content.eval(sampleBase).rgb);
+        refracted = sampleBlurred(sampleBase, frostPx, safeSize);
     }
 
-    // Surface veil + Fresnel specular + dual-side exit rim + iOS 27 recessed dark edge-shade
+    // Surface veil + liquid mercury specular + dual-side exit rim + recessed dark edge-shade
     float3 tinted = mix(refracted, float3(1.0, 1.0, 1.0), clamp(tintAlpha, 0.0, 0.78));
-    float topLight = clamp(-n.y, 0.0, 1.0) * pow(edgeT, 2.2) * 0.72;
-    float exitRim = clamp(n.y, 0.0, 1.0) * pow(edgeT, 2.8) * 0.34;
-    float fresnel = pow(edgeT, 3.6) * 0.24;
-    float darkRim = (1.0 - smoothstep(0.0, 2.0, depth)) * darkEdge * 0.13;
+    float topLight = clamp(-n.y, 0.0, 1.0) * pow(edgeT, 1.9) * 0.78;
+    float exitRim = clamp(n.y, 0.0, 1.0) * pow(edgeT, 2.4) * 0.38;
+    float fresnel = pow(edgeT, 3.0) * 0.28;
+    float darkRim = (1.0 - smoothstep(0.0, 2.4, depth)) * (0.08 + darkEdge * 0.18);
 
     float3 col = clamp(tinted * (1.0 - darkRim) + float3(topLight + exitRim + fresnel), 0.0, 1.0);
     // Crisp anti-aliased edge blend
@@ -1240,6 +1260,7 @@ fun MercuryMetaballPreview(
 
     val refractPx = with(density) { (tuning.refraction.coerceIn(0f, 1f) * 72f).dp.toPx() }
     val bevelPx = with(density) { (4f + tuning.lensHeight.coerceIn(0f, 1f) * 32f).dp.toPx() }
+    val frostPx = with(density) { (tuning.frost.coerceIn(0f, 1f) * 18f).dp.toPx() }
     val blendKPx = with(density) { 26.dp.toPx() }
     val beadRadiusPx = with(density) { (if (isDraggingBead) 22.dp else 19.dp).toPx() }
 
@@ -1268,6 +1289,7 @@ fun MercuryMetaballPreview(
                 setFloatUniform("blendK", blendKPx)
                 setFloatUniform("refractPx", refractPx)
                 setFloatUniform("bevelPx", bevelPx)
+                setFloatUniform("frostPx", frostPx)
                 setFloatUniform("tintAlpha", tuning.tint.coerceIn(0f, 1f) * 0.72f)
                 setFloatUniform("darkEdge", if (tuning.darkEdge) 1.0f else 0.0f)
                 setFloatUniform("chromatic", if (tuning.chromatic) 1.0f else 0.0f)
@@ -1354,7 +1376,7 @@ fun MercuryMetaballPreview(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = "拖动水银珠 · 试捏融合",
+                text = "拖动水银珠",
                 color = tokens.textPrimary,
                 fontSize = 12.5.sp,
                 fontFamily = EchoUiZhFontFamily,

@@ -152,7 +152,7 @@ enum class EchoAppIcon(
         aliasName = "top.uxjl.echo.Icon2025",
         label = "Echo 2024",
         subtitle = "透明水银",
-        story = "把整朵云做成了通透带折射的水银材质。",
+        story = "灵感来自《明日之后》里挖到的水银。",
         previewRes = R.drawable.ic_icon_preview_y2025,
         category = EchoIconCategory.ANNUAL
     ),
