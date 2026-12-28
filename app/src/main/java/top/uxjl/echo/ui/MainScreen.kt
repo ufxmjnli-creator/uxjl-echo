@@ -443,7 +443,7 @@ fun MainScreen(
         )
     val contextBgBlur by animateDpAsState(
         targetValue = if (tokens.isLiquidGlass && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && contextMenuItem != null) 12.dp else 0.dp,
-        animationSpec = EchoMotion.effectsDefault(),
+        animationSpec = EchoMotion.effectsFast(),
         label = "context_overlay_bg_blur"
     )
     BoxWithConstraints(
@@ -480,9 +480,9 @@ fun MainScreen(
                     modifier = Modifier.fillMaxSize()
                 ) {
                     val leftMod = when {
-                        isFoldablePortrait -> Modifier.width(224.dp).fillMaxHeight()
-                        isTabletLandscape3Pane -> Modifier.width(240.dp).fillMaxHeight()
-                        else -> Modifier.width(if (windowWidth >= 760.dp) 248.dp else 232.dp).fillMaxHeight()
+                        isFoldablePortrait -> Modifier.width(246.dp).fillMaxHeight()
+                        isTabletLandscape3Pane -> Modifier.width(252.dp).fillMaxHeight()
+                        else -> Modifier.width(if (windowWidth >= 760.dp) 264.dp else 248.dp).fillMaxHeight()
                     }
                     LargeScreenAppDirectoryPane(
                         state = state,
@@ -1332,7 +1332,7 @@ fun MainScreen(
 
         EchoToastHost(
             state = echoToast,
-            modifier = Modifier.align(Alignment.BottomCenter)
+            modifier = Modifier.align(if (tokens.isLiquidGlass) Alignment.TopCenter else Alignment.BottomCenter)
         )
 
         val activeIcon = remember(state.flags.selectedIconKey, state.flags.enableHolidayAutoIcon) {
@@ -1555,14 +1555,14 @@ fun MainScreen(
                 }
                 val menuCard: @Composable () -> Unit = {
                     Surface(
-                        color = if (tokens.isLiquidGlass) Color.Transparent else tokens.bgSurfaceSolid,
+                        color = if (tokens.isLiquidGlass) Color.White.copy(alpha = 0.30f) else tokens.bgSurfaceSolid,
                         shape = RoundedCornerShape(menuCorner),
                         border = if (tokens.isLiquidGlass) null else arcGlassBorder(tokens),
                         shadowElevation = if (tokens.isLiquidGlass) 0.dp else 12.dp,
                         modifier = Modifier
                             .width(248.dp)
                             .animateEnterExit(
-                                enter = scaleIn(EchoMotion.spatialDefault(), initialScale = 0.88f) + fadeIn(EchoMotion.effectsFast()),
+                                enter = scaleIn(EchoMotion.appleSpring(durationSec = 0.24f, bounce = 0.14f), initialScale = 0.88f) + fadeIn(EchoMotion.effectsFast()),
                                 exit = scaleOut(EchoMotion.spatialExit(), targetScale = 0.92f) + fadeOut(EchoMotion.effectsFast())
                             )
                             .echoLiquidGlass(
@@ -1625,6 +1625,14 @@ fun MainScreen(
                     animationSpec = EchoMotion.spatialDefault(),
                     label = "mercury_menu_split"
                 )
+                val liftShiftProgress = remember(menuItem.id) { Animatable(0f) }
+                LaunchedEffect(menuItem.id, contextMenuItem != null) {
+                    if (contextMenuItem != null) {
+                        liftShiftProgress.animateTo(1f, EchoMotion.spatialDefault())
+                    } else {
+                        liftShiftProgress.animateTo(0f, EchoMotion.spatialExit())
+                    }
+                }
                 Layout(
                     content = {
                         liftedCard()
@@ -1678,16 +1686,22 @@ fun MainScreen(
                     val minY = statusTopPx.roundToInt()
                     val maxBottom = (screenH - navBottomPx).roundToInt()
                     layout(constraints.maxWidth, constraints.maxHeight) {
+                        val shiftT = liftShiftProgress.value
                         if (placeMenuAbove) {
                             val desiredBottom = (anchor?.bottom ?: (screenH * 0.72f)).roundToInt()
                             val groupTop = (desiredBottom - totalH).coerceIn(minY, (maxBottom - totalH).coerceAtLeast(minY))
-                            menuPlaceable.placeRelative(x, groupTop)
-                            cardPlaceable.placeRelative(x, groupTop + menuPlaceable.height)
+                            val finalCardY = groupTop + menuPlaceable.height
+                            val startCardY = (anchor?.top ?: finalCardY.toFloat()).roundToInt()
+                            val cardY = (startCardY + (finalCardY - startCardY) * shiftT).roundToInt()
+                            menuPlaceable.placeRelative(x, cardY - menuPlaceable.height)
+                            cardPlaceable.placeRelative(x, cardY)
                         } else {
                             val desiredTop = (anchor?.top ?: (screenH * 0.22f)).roundToInt()
                             val groupTop = desiredTop.coerceIn(minY, (maxBottom - totalH).coerceAtLeast(minY))
-                            cardPlaceable.placeRelative(x, groupTop)
-                            menuPlaceable.placeRelative(x, groupTop + cardPlaceable.height)
+                            val startCardY = (anchor?.top ?: groupTop.toFloat()).roundToInt()
+                            val cardY = (startCardY + (groupTop - startCardY) * shiftT).roundToInt()
+                            cardPlaceable.placeRelative(x, cardY)
+                            menuPlaceable.placeRelative(x, cardY + cardPlaceable.height)
                         }
                     }
                 }
@@ -2172,6 +2186,8 @@ private fun FullscreenImageDialog(
     }
 }
 
+private val echoThumbnailCache = android.util.LruCache<String, ImageBitmap>(32)
+
 @Composable
 private fun NotificationThumbnail(
     relativePath: String,
@@ -2181,10 +2197,14 @@ private fun NotificationThumbnail(
 ) {
     val tokens = LocalUxjlTokens.current
     val context = LocalContext.current
-    val bitmap by produceState<ImageBitmap?>(initialValue = null, relativePath) {
+    val cachedBitmap = remember(relativePath) { echoThumbnailCache.get(relativePath) }
+    val bitmap by produceState<ImageBitmap?>(initialValue = cachedBitmap, relativePath) {
+        if (value != null) return@produceState
         value = withContext(Dispatchers.IO) {
             val file = NotificationMediaStore.resolveFile(context, relativePath) ?: return@withContext null
-            NotificationMediaStore.decodeSampledBitmap(file, maxEdge = 640)?.asImageBitmap()
+            NotificationMediaStore.decodeSampledBitmap(file, maxEdge = 640)?.asImageBitmap()?.also {
+                echoThumbnailCache.put(relativePath, it)
+            }
         }
     }
 
