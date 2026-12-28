@@ -1,6 +1,11 @@
 package top.uxjl.echo.ui.theme
 
 import android.os.Build
+import android.graphics.RenderEffect
+import android.graphics.RuntimeShader
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.drawscope.Stroke
+import com.kyant.backdrop.effects.effect
 import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -185,15 +190,51 @@ fun EchoGlassModalHost(
     }
 }
 
+private const val ADAPTIVE_GLASS_AGSL = """
+uniform shader content;
+uniform float2 size;
+uniform float darkEdgeStrength;
+uniform float adaptiveStrength;
+
+half4 main(float2 coord) {
+    half4 baseHalf = content.eval(coord);
+    float3 baseRgb = float3(baseHalf.rgb);
+    float2 safeSize = max(size, float2(1.0, 1.0));
+    float2 stepPx = clamp(safeSize * 0.14, float2(6.0, 6.0), float2(36.0, 36.0));
+    float3 c1 = float3(content.eval(clamp(coord + float2(stepPx.x, 0.0), float2(0.0, 0.0), safeSize)).rgb);
+    float3 c2 = float3(content.eval(clamp(coord - float2(stepPx.x, 0.0), float2(0.0, 0.0), safeSize)).rgb);
+    float3 c3 = float3(content.eval(clamp(coord + float2(0.0, stepPx.y), float2(0.0, 0.0), safeSize)).rgb);
+    float3 c4 = float3(content.eval(clamp(coord - float2(0.0, stepPx.y), float2(0.0, 0.0), safeSize)).rgb);
+    float3 avgRgb = (baseRgb * 2.0 + c1 + c2 + c3 + c4) / 6.0;
+    float luma = dot(avgRgb, float3(0.299, 0.587, 0.114));
+
+    float brightFactor = smoothstep(0.55, 0.92, luma);
+    float darkFactor = 1.0 - smoothstep(0.12, 0.52, luma);
+    float3 lifted = mix(baseRgb, clamp(baseRgb * 1.15 + float3(0.08, 0.08, 0.09), 0.0, 1.0), darkFactor * adaptiveStrength);
+    float3 diffused = mix(lifted, mix(lifted, avgRgb * 0.96 + float3(0.05, 0.05, 0.06), 0.34), brightFactor * adaptiveStrength);
+
+    float2 uv = coord / safeSize;
+    float edgeDist = min(min(uv.x, 1.0 - uv.x) * safeSize.x, min(uv.y, 1.0 - uv.y) * safeSize.y);
+    float rimDark = (1.0 - smoothstep(0.5, 4.2, edgeDist)) * darkEdgeStrength * (0.55 + 0.45 * brightFactor);
+    float topGather = (1.0 - smoothstep(0.0, 7.5, coord.y)) * 0.13 * adaptiveStrength;
+    float bottomGather = (1.0 - smoothstep(0.0, 6.5, safeSize.y - coord.y)) * 0.08 * adaptiveStrength;
+
+    float3 finalRgb = clamp(diffused * (1.0 - rimDark * 0.17) + float3(topGather + bottomGather), 0.0, 1.0);
+    return half4(finalRgb, float(baseHalf.a));
+}
+"""
+
 data class SpatialGlassTuning(
-    val frost: Float = 0.12f,
-    val tint: Float = 0.24f,
+    val frost: Float = 0.25f,
+    val tint: Float = 0.26f,
     val refraction: Float = 0.56f,
-    val lensHeight: Float = 0.44f,
+    val lensHeight: Float = 0.48f,
     val cardAlpha: Float = 0.84f,
     val depthEffect: Boolean = true,
     val chromatic: Boolean = true,
-    val vibrancy: Boolean = true
+    val vibrancy: Boolean = true,
+    val darkEdge: Boolean = true,
+    val experimentalAdaptive: Boolean = false
 )
 
 val LocalSpatialGlassTuning = compositionLocalOf { SpatialGlassTuning() }
@@ -293,13 +334,30 @@ fun Modifier.echoLiquidGlass(
                     chromaticAberration = tuning.chromatic
                 )
             }
+            if (tuning.experimentalAdaptive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                try {
+                    val adaptiveShader = RuntimeShader(ADAPTIVE_GLASS_AGSL).apply {
+                        setFloatUniform("size", size.width.coerceAtLeast(1f), size.height.coerceAtLeast(1f))
+                        setFloatUniform("darkEdgeStrength", if (tuning.darkEdge) 1.0f else 0.35f)
+                        setFloatUniform("adaptiveStrength", 0.85f)
+                    }
+                    effect(RenderEffect.createRuntimeShaderEffect(adaptiveShader, "content"))
+                } catch (_: Throwable) {
+                }
+            }
         },
-        highlight = { Highlight.Default },
+        highlight = {
+            if (tuning.darkEdge) {
+                Highlight.Default.copy(alpha = 0.96f)
+            } else {
+                Highlight.Default
+            }
+        },
         shadow = {
             Shadow(
                 radius = shadowRadius,
                 offset = DpOffset(0.dp, shadowOffsetY),
-                color = Color.Black.copy(alpha = shadowAlpha)
+                color = Color.Black.copy(alpha = if (tuning.darkEdge) (shadowAlpha + 0.03f).coerceAtMost(0.24f) else shadowAlpha)
             )
         },
         innerShadow = null,
@@ -313,17 +371,36 @@ fun Modifier.echoLiquidGlass(
         onDrawSurface = {
             val effectiveTint = (baseTint + 0.12f * pressProgress).coerceIn(0f, 0.84f)
             drawRect(Color.White.copy(alpha = effectiveTint))
-            val sheenHeight = 2.dp.toPx()
+            val topSheenH = if (tuning.darkEdge) 2.4.dp.toPx() else 2.dp.toPx()
+            val topSheenAlpha = if (tuning.darkEdge) {
+                (0.84f + 0.12f * pressProgress).coerceIn(0f, 0.96f)
+            } else {
+                (0.62f + 0.20f * pressProgress).coerceIn(0f, 0.88f)
+            }
             drawRect(
                 brush = Brush.verticalGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = (0.62f + 0.20f * pressProgress).coerceIn(0f, 0.88f)),
-                        Color.Transparent
-                    ),
+                    colors = listOf(Color.White.copy(alpha = topSheenAlpha), Color.Transparent),
                     startY = 0f,
-                    endY = sheenHeight
+                    endY = topSheenH
                 )
             )
+            if (tuning.darkEdge) {
+                val bottomSheenH = 1.8.dp.toPx()
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.44f)),
+                        startY = (size.height - bottomSheenH).coerceAtLeast(0f),
+                        endY = size.height
+                    )
+                )
+                val rimStroke = 0.75.dp.toPx()
+                val crPx = cornerRadius.toPx()
+                drawRoundRect(
+                    color = Color(0xFF0F172A).copy(alpha = 0.13f),
+                    cornerRadius = CornerRadius(crPx, crPx),
+                    style = Stroke(width = rimStroke)
+                )
+            }
         }
     )
 }

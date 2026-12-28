@@ -138,11 +138,12 @@ class EchoListenerService : NotificationListenerService() {
             val effectiveTitle = title.ifEmpty { appName }
             val effectiveContent = content.ifEmpty { if (savedImagePath != null) "[图片通知]" else "" }
 
+            val dedupWindowMs = if (savedImagePath != null) 1_500L else 30_000L
             val dupCount = dao.countRecentDuplicate(
                 pkg = pkg,
                 title = effectiveTitle,
                 content = effectiveContent,
-                sinceMs = now - 30_000L
+                sinceMs = now - dedupWindowMs
             )
             if (dupCount > 0) {
                 NotificationMediaStore.deleteFile(applicationContext, savedImagePath)

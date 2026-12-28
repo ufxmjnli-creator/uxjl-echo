@@ -383,6 +383,7 @@ fun MainScreen(
     }
 
     val glassBackdropState = rememberLiquidGlassBackdropState()
+    val mainUiBackdrop = rememberLiquidGlassBackdropState()
     CompositionLocalProvider(
         LocalEchoToast provides echoToast,
         LocalLiquidGlassBackdrop provides glassBackdropState,
@@ -394,7 +395,9 @@ fun MainScreen(
             cardAlpha = state.flags.glassCardAlpha,
             depthEffect = state.flags.glassDepthEffect,
             chromatic = state.flags.glassChromatic,
-            vibrancy = state.flags.glassVibrancy
+            vibrancy = state.flags.glassVibrancy,
+            darkEdge = state.flags.glassDarkEdge,
+            experimentalAdaptive = state.flags.glassExperimentalAdaptive
         )
     ) {
     Box(modifier = Modifier.fillMaxSize()) {
@@ -412,6 +415,7 @@ fun MainScreen(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
+            .liquidGlassBackdropSource(mainUiBackdrop, enabled = tokens.isLiquidGlass)
             .then(if (contextBgBlur > 0.2.dp) Modifier.blur(contextBgBlur) else Modifier)
             .statusBarsPadding()
     ) {
@@ -1461,13 +1465,14 @@ fun MainScreen(
                     desiredTop.coerceIn(statusTopPx, maxTop)
                 }
 
+                val menuBackdrop = rememberCombinedGlassBackdrop(glassBackdropState, mainUiBackdrop)
                 val liftedCard: @Composable () -> Unit = {
                     Box(
                         modifier = Modifier
                             .width(cardWDp)
                             .animateEnterExit(
-                                enter = scaleIn(EchoMotion.spatialFast(), initialScale = 0.96f) + fadeIn(EchoMotion.effectsFast()),
-                                exit = scaleOut(EchoMotion.spatialExit(), targetScale = 0.97f) + fadeOut(EchoMotion.effectsFast())
+                                enter = scaleIn(EchoMotion.appleSpring(durationSec = 0.26f, bounce = 0.08f), initialScale = 0.982f) + fadeIn(EchoMotion.effectsFast()),
+                                exit = scaleOut(EchoMotion.spatialExit(), targetScale = 0.98f) + fadeOut(EchoMotion.effectsFast())
                             )
                     ) {
                         NotificationCard(
@@ -1528,7 +1533,8 @@ fun MainScreen(
                                 lensAmount = 32.dp,
                                 shadowRadius = 24.dp,
                                 shadowAlpha = 0.16f,
-                                shadowOffsetY = 10.dp
+                                shadowOffsetY = 10.dp,
+                                backdropOverride = menuBackdrop
                             )
                     ) {
                         Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
@@ -3136,7 +3142,7 @@ private fun NotificationCard(
     // so it NEVER clips LazyColumn horizontal bounds, then pop outward (1.018x) in full-screen Overlay.
     val liquidScale by animateFloatAsState(
         targetValue = if (isLiquidFocused && !isOverlayPreview) 0.982f else 1f,
-        animationSpec = EchoMotion.appleSpring(durationSec = 0.28f, bounce = 0.22f),
+        animationSpec = EchoMotion.effectsFast(),
         label = "card_liquid_scale"
     )
     val liquidRepelY by animateDpAsState(
@@ -3211,8 +3217,8 @@ private fun NotificationCard(
                 }
             }
             .graphicsLayer {
-                scaleX = if (isOverlayPreview) 1.018f else liquidScale
-                scaleY = if (isOverlayPreview) 1.018f else liquidScale
+                scaleX = if (isOverlayPreview) 1.012f else liquidScale
+                scaleY = if (isOverlayPreview) 1.012f else liquidScale
                 translationY = if (isOverlayPreview) 0f else liquidRepelY.toPx()
             }
             .then(
@@ -5065,20 +5071,22 @@ private fun LargeScreenContentFeedPane(
                             )
                         }
                         itemsIndexed(groupList, key = { _, item -> item.id }) { idx, item ->
+                            val cardFocusState = when {
+                                !tokens.isLiquidGlass || focusedCardId == null -> LiquidCardFocusState.NONE
+                                item.id == focusedCardId -> LiquidCardFocusState.FOCUSED
+                                idx + 1 < groupList.size && groupList[idx + 1].id == focusedCardId -> LiquidCardFocusState.ABOVE_FOCUSED
+                                idx - 1 >= 0 && groupList[idx - 1].id == focusedCardId -> LiquidCardFocusState.BELOW_FOCUSED
+                                else -> LiquidCardFocusState.NONE
+                            }
                             Box(
-                                modifier = Modifier.animateItem(
-                                    fadeInSpec = EchoMotion.effectsFast(),
-                                    placementSpec = EchoMotion.spatialDefault(),
-                                    fadeOutSpec = EchoMotion.effectsFast()
-                                )
+                                modifier = Modifier
+                                    .zIndex(if (cardFocusState == LiquidCardFocusState.FOCUSED) 3f else 0f)
+                                    .animateItem(
+                                        fadeInSpec = EchoMotion.effectsFast(),
+                                        placementSpec = EchoMotion.spatialDefault(),
+                                        fadeOutSpec = EchoMotion.effectsFast()
+                                    )
                             ) {
-                                val cardFocusState = when {
-                                    !tokens.isLiquidGlass || focusedCardId == null -> LiquidCardFocusState.NONE
-                                    item.id == focusedCardId -> LiquidCardFocusState.FOCUSED
-                                    idx + 1 < groupList.size && groupList[idx + 1].id == focusedCardId -> LiquidCardFocusState.ABOVE_FOCUSED
-                                    idx - 1 >= 0 && groupList[idx - 1].id == focusedCardId -> LiquidCardFocusState.BELOW_FOCUSED
-                                    else -> LiquidCardFocusState.NONE
-                                }
                                 NotificationCard(
                                     item = item,
                                     tapToOpenApp = state.flags.tapCardToOpenApp,

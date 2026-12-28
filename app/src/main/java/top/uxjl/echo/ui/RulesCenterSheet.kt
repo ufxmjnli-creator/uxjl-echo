@@ -485,7 +485,9 @@ fun RulesCenterSheet(
                                     cardAlpha = f.glassCardAlpha,
                                     depthEffect = f.glassDepthEffect,
                                     chromatic = f.glassChromatic,
-                                    vibrancy = f.glassVibrancy
+                                    vibrancy = f.glassVibrancy,
+                                    darkEdge = f.glassDarkEdge,
+                                    experimentalAdaptive = f.glassExperimentalAdaptive
                                 ),
                                 onUpdate = { next ->
                                     onUpdateFlags {
@@ -497,7 +499,9 @@ fun RulesCenterSheet(
                                             glassCardAlpha = next.cardAlpha.coerceIn(0.45f, 0.98f),
                                             glassDepthEffect = next.depthEffect,
                                             glassChromatic = next.chromatic,
-                                            glassVibrancy = next.vibrancy
+                                            glassVibrancy = next.vibrancy,
+                                            glassDarkEdge = next.darkEdge,
+                                            glassExperimentalAdaptive = next.experimentalAdaptive
                                         )
                                     }
                                 }
@@ -2943,29 +2947,31 @@ private fun SpatialGlassTuningCard(
     val presets = remember {
         listOf(
             SpatialGlassPreset(
-                "苹果液态",
+                "流体玻璃",
                 SpatialGlassTuning(
                     frost = 0.10f,
-                    tint = 0.20f,
-                    refraction = 0.62f,
-                    lensHeight = 0.50f,
+                    tint = 0.18f,
+                    refraction = 0.64f,
+                    lensHeight = 0.52f,
                     cardAlpha = 0.82f,
                     depthEffect = true,
                     chromatic = true,
-                    vibrancy = true
+                    vibrancy = true,
+                    darkEdge = false
                 )
             ),
             SpatialGlassPreset(
-                "纯水晶",
+                "光学玻璃",
                 SpatialGlassTuning(
-                    frost = 0.0f,
-                    tint = 0.08f,
-                    refraction = 0.82f,
-                    lensHeight = 0.62f,
-                    cardAlpha = 0.70f,
+                    frost = 0.25f,
+                    tint = 0.26f,
+                    refraction = 0.56f,
+                    lensHeight = 0.48f,
+                    cardAlpha = 0.84f,
                     depthEffect = true,
                     chromatic = true,
-                    vibrancy = true
+                    vibrancy = true,
+                    darkEdge = true
                 )
             ),
             SpatialGlassPreset(
@@ -2973,12 +2979,13 @@ private fun SpatialGlassTuningCard(
                 SpatialGlassTuning(
                     frost = 0.62f,
                     tint = 0.58f,
-                    refraction = 0.28f,
+                    refraction = 0.26f,
                     lensHeight = 0.30f,
                     cardAlpha = 0.92f,
                     depthEffect = false,
                     chromatic = false,
-                    vibrancy = true
+                    vibrancy = true,
+                    darkEdge = false
                 )
             )
         )
@@ -3065,7 +3072,7 @@ private fun SpatialGlassTuningCard(
                     }
                 }
 
-                // Three one-tap presets: 苹果液态 / 纯水晶 / 磨砂玻璃
+                // Three one-tap presets: 流体玻璃 / 光学玻璃 / 磨砂玻璃
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -3074,9 +3081,10 @@ private fun SpatialGlassTuningCard(
                         val p = preset.tuning
                         val active = kotlin.math.abs(tuning.frost - p.frost) < 0.06f &&
                             kotlin.math.abs(tuning.tint - p.tint) < 0.06f &&
-                            kotlin.math.abs(tuning.refraction - p.refraction) < 0.08f
+                            kotlin.math.abs(tuning.refraction - p.refraction) < 0.08f &&
+                            tuning.darkEdge == p.darkEdge
                         Surface(
-                            onClick = { onUpdate(p) },
+                            onClick = { onUpdate(p.copy(experimentalAdaptive = tuning.experimentalAdaptive)) },
                             color = if (active) tokens.textPrimary else tokens.bgSubtle,
                             shape = CircleShape,
                             modifier = Modifier.weight(1f)
@@ -3150,6 +3158,21 @@ private fun SpatialGlassTuningCard(
                     subtitle = "透过玻璃时提亮底层色彩饱和度",
                     checked = tuning.vibrancy,
                     onCheckedChange = { onUpdate(tuning.copy(vibrancy = it)) }
+                )
+                SpatialGlassSwitchRow(
+                    title = "深色暗边与亮高光",
+                    subtitle = "外缘叠加细暗边与上下受光高光，增强悬浮层次",
+                    checked = tuning.darkEdge,
+                    onCheckedChange = { onUpdate(tuning.copy(darkEdge = it)) }
+                )
+
+                HorizontalDivider(thickness = 0.5.dp, color = tokens.borderHairline)
+
+                SpatialGlassSwitchRow(
+                    title = "GPU 实时背景自适应（实验性）",
+                    subtitle = "逐帧在 GPU 中随背后明暗调节色调与扩散，高频滑动会增加功耗",
+                    checked = tuning.experimentalAdaptive,
+                    onCheckedChange = { onUpdate(tuning.copy(experimentalAdaptive = it)) }
                 )
             }
         }
