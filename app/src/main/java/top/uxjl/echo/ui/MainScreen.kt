@@ -13,6 +13,7 @@ import android.content.ContentValues
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
@@ -1441,7 +1442,7 @@ fun MainScreen(
     AnimatedVisibility(
         visible = contextMenuItem != null,
         enter = EnterTransition.None,
-        exit = fadeOut(animationSpec = EchoMotion.effectsFast()),
+        exit = ExitTransition.None,
         modifier = Modifier.fillMaxSize()
     ) {
         val menuItem = contextMenuItem ?: lastContextItem
@@ -1513,7 +1514,7 @@ fun MainScreen(
                             .width(cardWDp)
                             .animateEnterExit(
                                 enter = scaleIn(EchoMotion.appleSpring(durationSec = 0.24f, bounce = 0.08f), initialScale = 0.992f),
-                                exit = scaleOut(EchoMotion.spatialExit(), targetScale = 0.98f) + fadeOut(EchoMotion.effectsFast())
+                                exit = scaleOut(EchoMotion.spatialExit(), targetScale = 1.0f)
                             )
                     ) {
                         NotificationCard(
@@ -1563,7 +1564,7 @@ fun MainScreen(
                             .width(248.dp)
                             .animateEnterExit(
                                 enter = scaleIn(EchoMotion.appleSpring(durationSec = 0.24f, bounce = 0.14f), initialScale = 0.88f) + fadeIn(EchoMotion.effectsFast()),
-                                exit = scaleOut(EchoMotion.spatialExit(), targetScale = 0.92f) + fadeOut(EchoMotion.effectsFast())
+                                exit = scaleOut(tween(110), targetScale = 0.90f) + fadeOut(tween(105))
                             )
                             .echoLiquidGlass(
                                 cornerRadius = menuCorner,
@@ -4145,15 +4146,19 @@ private fun LargeScreenAppDirectoryPane(
         val pillDeltaY = remember { Animatable(0f) }
         val pillDeltaH = remember { Animatable(0f) }
         val pillDeltaX = remember { Animatable(0f) }
+        val pillPopScale = remember { Animatable(1f) }
+        val pillPopAlpha = remember { Animatable(1f) }
         var committedPillKey by remember { mutableStateOf<String?>(activeSidebarKey) }
         var committedPillBounds by remember { mutableStateOf<Triple<Float, Float, Float>?>(null) }
 
         val activeBounds = activeSidebarKey?.let { itemBoundsMap[it] }
+        val prevKeyStillVisible = committedPillKey != null && itemBoundsMap.containsKey(committedPillKey)
         val pendingSwitch = activeSidebarKey != null &&
             activeBounds != null &&
             committedPillKey != null &&
             committedPillKey != activeSidebarKey &&
-            committedPillBounds != null
+            committedPillBounds != null &&
+            prevKeyStillVisible
         val syncDeltaY = if (pendingSwitch) committedPillBounds!!.first - activeBounds!!.first else 0f
         val syncDeltaH = if (pendingSwitch) committedPillBounds!!.second - activeBounds!!.second else 0f
         val syncDeltaX = if (pendingSwitch) committedPillBounds!!.third - activeBounds!!.third else 0f
@@ -4162,7 +4167,9 @@ private fun LargeScreenAppDirectoryPane(
             if (activeSidebarKey != null && activeBounds != null) {
                 val prevKey = committedPillKey
                 val prevBounds = committedPillBounds
-                if (prevKey != null && prevKey != activeSidebarKey && prevBounds != null) {
+                if (prevKey != null && prevKey != activeSidebarKey && prevBounds != null && itemBoundsMap.containsKey(prevKey)) {
+                    pillPopScale.snapTo(1f)
+                    pillPopAlpha.snapTo(1f)
                     pillDeltaY.snapTo(prevBounds.first - activeBounds.first + pillDeltaY.value)
                     pillDeltaH.snapTo(prevBounds.second - activeBounds.second + pillDeltaH.value)
                     pillDeltaX.snapTo(prevBounds.third - activeBounds.third + pillDeltaX.value)
@@ -4171,6 +4178,17 @@ private fun LargeScreenAppDirectoryPane(
                     launch { pillDeltaY.animateTo(0f, EchoMotion.spatialBouncy()) }
                     launch { pillDeltaH.animateTo(0f, EchoMotion.spatialBouncy()) }
                     launch { pillDeltaX.animateTo(0f, EchoMotion.spatialBouncy()) }
+                } else if (prevKey != null && prevKey != activeSidebarKey) {
+                    // Previous active item was scrolled off-screen: subtle in-place 0.96 -> 1.0 settle instead of flying from off-screen
+                    pillDeltaY.snapTo(0f)
+                    pillDeltaH.snapTo(0f)
+                    pillDeltaX.snapTo(0f)
+                    committedPillKey = activeSidebarKey
+                    committedPillBounds = activeBounds
+                    pillPopScale.snapTo(0.96f)
+                    pillPopAlpha.snapTo(0f)
+                    launch { pillPopScale.animateTo(1f, EchoMotion.spatialFast()) }
+                    launch { pillPopAlpha.animateTo(1f, tween(durationMillis = 120)) }
                 } else {
                     committedPillKey = activeSidebarKey
                     committedPillBounds = activeBounds
@@ -4199,6 +4217,9 @@ private fun LargeScreenAppDirectoryPane(
         var dragVelStretch by remember { mutableFloatStateOf(0f) }
         var brakeBulgePulse by remember { mutableFloatStateOf(0f) }
         var hoveredSidebarKey by remember { mutableStateOf<String?>(null) }
+        var releaseSyncY by remember { mutableFloatStateOf(0f) }
+        var releaseSyncH by remember { mutableFloatStateOf(0f) }
+        var releaseSyncX by remember { mutableFloatStateOf(0f) }
 
         val lensMorph by animateFloatAsState(
             targetValue = if (isLensPressed || isDraggingLens) 1f else 0f,
@@ -4293,11 +4314,11 @@ private fun LargeScreenAppDirectoryPane(
         }
 
         val touchSlopPx = with(density) { 6.dp.toPx() }
-        val totalDeltaY = pillDeltaY.value + syncDeltaY
+        val totalDeltaY = pillDeltaY.value + syncDeltaY + releaseSyncY
         val effectiveBounds = activeBounds ?: committedPillBounds
         val restingTop = if (effectiveBounds != null) effectiveBounds.first + totalDeltaY else dragLensTop
-        val restingHeight = if (effectiveBounds != null) (effectiveBounds.second + pillDeltaH.value + syncDeltaH).coerceAtLeast(1f) else dragLensHeight.coerceAtLeast(1f)
-        val restingStart = if (effectiveBounds != null) (effectiveBounds.third + pillDeltaX.value + syncDeltaX).coerceAtLeast(0f) else dragLensStart.coerceAtLeast(0f)
+        val restingHeight = if (effectiveBounds != null) (effectiveBounds.second + pillDeltaH.value + syncDeltaH + releaseSyncH).coerceAtLeast(1f) else dragLensHeight.coerceAtLeast(1f)
+        val restingStart = if (effectiveBounds != null) (effectiveBounds.third + pillDeltaX.value + syncDeltaX + releaseSyncX).coerceAtLeast(0f) else dragLensStart.coerceAtLeast(0f)
         val drawTop = if (isDraggingLens) dragLensTop else restingTop
         val smoothLensTop by animateFloatAsState(
             targetValue = drawTop,
@@ -4355,10 +4376,16 @@ private fun LargeScreenAppDirectoryPane(
                                             val releaseOffsetX = dragLensStart - targetBounds.third
                                             committedPillKey = finalKey
                                             committedPillBounds = targetBounds
+                                            releaseSyncY = releaseOffsetY
+                                            releaseSyncH = releaseOffsetH
+                                            releaseSyncX = releaseOffsetX
                                             lensScope.launch {
                                                 pillDeltaY.snapTo(releaseOffsetY)
                                                 pillDeltaH.snapTo(releaseOffsetH)
                                                 pillDeltaX.snapTo(releaseOffsetX)
+                                                releaseSyncY = 0f
+                                                releaseSyncH = 0f
+                                                releaseSyncX = 0f
                                                 launch { pillDeltaY.animateTo(0f, EchoMotion.spatialBouncy()) }
                                                 launch { pillDeltaH.animateTo(0f, EchoMotion.spatialBouncy()) }
                                                 launch { pillDeltaX.animateTo(0f, EchoMotion.spatialBouncy()) }
@@ -4383,16 +4410,21 @@ private fun LargeScreenAppDirectoryPane(
                                     val entries = itemBoundsMap.entries.toList()
                                     if (entries.isNotEmpty()) {
                                         val viewportH = listBoxCoords?.size?.height?.toFloat() ?: 0f
-                                        val minTop = if (sidebarListState.canScrollBackward) 0f else entries.minOf { it.value.first }
-                                        val maxTop = if (sidebarListState.canScrollForward && viewportH > dragLensHeight) {
-                                            (viewportH - dragLensHeight).coerceAtLeast(0f)
+                                        val topPadPx = with(density) { 2.dp.toPx() }
+                                        val bottomClearancePx = with(density) { 40.dp.toPx() }
+                                        val overscrollCapPx = with(density) { 4.dp.toPx() }
+                                        val firstEntryTop = entries.minOf { it.value.first }
+                                        val lastEntryTop = entries.maxOf { it.value.first }
+                                        val minTop = maxOf(topPadPx, firstEntryTop)
+                                        val maxTop = if (viewportH > dragLensHeight + bottomClearancePx) {
+                                            minOf(viewportH - dragLensHeight - bottomClearancePx, lastEntryTop).coerceAtLeast(minTop)
                                         } else {
-                                            entries.maxOf { it.value.first }
+                                            lastEntryTop.coerceAtLeast(minTop)
                                         }
                                         val rawTop = change.position.y - grabOffsetY
                                         dragLensTop = when {
-                                            rawTop < minTop -> minTop - EchoMotion.rubberBand(minTop - rawTop, 160f)
-                                            rawTop > maxTop -> maxTop + EchoMotion.rubberBand(rawTop - maxTop, 160f)
+                                            rawTop < minTop -> minTop - EchoMotion.rubberBand(minTop - rawTop, 28f).coerceAtMost(overscrollCapPx)
+                                            rawTop > maxTop -> maxTop + EchoMotion.rubberBand(rawTop - maxTop, 28f).coerceAtMost(overscrollCapPx)
                                             else -> rawTop
                                         }
                                         dragVelStretch = maxOf(dragVelStretch * 0.72f, (abs(dy) / 14f).coerceIn(0f, 1f))
@@ -4422,7 +4454,8 @@ private fun LargeScreenAppDirectoryPane(
         ) {
             // Layer 1 (resting): Clean milky/solid pill behind sidebar text (fades out as Liquid Glass lens morphs in)
             val restingPillAlpha = if (tokens.isLiquidGlass) {
-                if (isDraggingLens) 0f else pillAlpha * (1f - lensMorph).coerceIn(0f, 1f)
+                val solidify = ((0.45f - lensMorph) / 0.45f).coerceIn(0f, 1f)
+                if (isDraggingLens) 0f else pillAlpha * solidify
             } else {
                 pillAlpha
             }
@@ -4440,9 +4473,9 @@ private fun LargeScreenAppDirectoryPane(
                         .height(heightDp)
                         .graphicsLayer {
                             translationY = drawTop
-                            alpha = restingPillAlpha
-                            scaleY = 1f + 0.10f * flightStretch
-                            scaleX = 1f - 0.03f * flightStretch
+                            alpha = restingPillAlpha * pillPopAlpha.value
+                            scaleY = (1f + 0.10f * flightStretch) * pillPopScale.value
+                            scaleX = (1f - 0.03f * flightStretch) * pillPopScale.value
                         }
                         .then(
                             if (tokens.isLiquidGlass) {
@@ -4605,8 +4638,10 @@ private fun LargeScreenAppDirectoryPane(
                             backdrop = lensCombinedBackdrop,
                             cornerRadius = tokens.navPillCorner,
                             morph = lensMorph,
-                            extraScaleX = -0.10f * totalLiquidStretch + 0.14f * smoothBrakeBulge,
-                            extraScaleY = 0.34f * totalLiquidStretch - 0.16f * smoothBrakeBulge
+                            scaleXBoost = 0.05f,
+                            scaleYBoost = 0.10f,
+                            extraScaleX = -0.06f * totalLiquidStretch + 0.10f * smoothBrakeBulge,
+                            extraScaleY = 0.18f * totalLiquidStretch - 0.10f * smoothBrakeBulge
                         )
                 )
             }
@@ -5035,14 +5070,29 @@ private fun LargeScreenContentFeedPane(
                 .weight(1f)
                 .fillMaxWidth(),
             transitionSpec = {
-                fadeIn(EchoMotion.effectsFast())
-                    .togetherWith(fadeOut(EchoMotion.effectsFast()))
+                fadeIn(animationSpec = tween(durationMillis = 130))
+                    .togetherWith(fadeOut(animationSpec = tween(durationMillis = 110)))
             },
             label = "feed_category_crossfade"
         ) { targetCategoryKey ->
-        val isEmpty = if (state.view == NavView.THREADS && selectedAppKey == null) visibleThreads.isEmpty() else visibleItems.isEmpty()
+        // Freeze exiting page snapshot so category switch never feeds new items into the fading-out LazyColumn
+        val snapshotThreadsState = remember(targetCategoryKey) { mutableStateOf(visibleThreads) }
+        val snapshotItemsState = remember(targetCategoryKey) { mutableStateOf(visibleItems) }
+        val snapshotViewState = remember(targetCategoryKey) { mutableStateOf(state.view) }
+        val snapshotAppKeyState = remember(targetCategoryKey) { mutableStateOf(selectedAppKey) }
+        if (targetCategoryKey == feedCategoryKey) {
+            snapshotThreadsState.value = visibleThreads
+            snapshotItemsState.value = visibleItems
+            snapshotViewState.value = state.view
+            snapshotAppKeyState.value = selectedAppKey
+        }
+        val pageThreads = snapshotThreadsState.value
+        val pageItems = snapshotItemsState.value
+        val pageView = snapshotViewState.value
+        val pageAppKey = snapshotAppKeyState.value
+        val isEmpty = if (pageView == NavView.THREADS && pageAppKey == null) pageThreads.isEmpty() else pageItems.isEmpty()
         if (isEmpty) {
-            val showListenerCta = !hasListenerPermission && state.query.isBlank() && state.view != NavView.CLIPBOARD
+            val showListenerCta = !hasListenerPermission && state.query.isBlank() && pageView != NavView.CLIPBOARD
             val (emptyMood, emptyTitle, emptySubtitle) = when {
                 showListenerCta -> Triple(
                     EchoCloudMood.CALM,
@@ -5054,42 +5104,42 @@ private fun LargeScreenContentFeedPane(
                     "没翻到相关记录",
                     "换个关键词试试"
                 )
-                state.view == NavView.FILTERED -> Triple(
+                pageView == NavView.FILTERED -> Triple(
                     EchoCloudMood.SERENE,
                     "通知栏很清净",
                     "还没拦到广告或推广"
                 )
-                state.view == NavView.PICKUP -> Triple(
+                pageView == NavView.PICKUP -> Triple(
                     EchoCloudMood.CALM,
                     "还没有取件码",
                     "有新快递通知会自动收在这里"
                 )
-                state.view == NavView.OTP -> Triple(
+                pageView == NavView.OTP -> Triple(
                     EchoCloudMood.CALM,
                     "还没有验证码",
                     "收到短信验证码会自动提取"
                 )
-                state.view == NavView.BILLS -> Triple(
+                pageView == NavView.BILLS -> Triple(
                     EchoCloudMood.CALM,
                     "还没有账单记录",
                     "支付和银行动账会自动汇总"
                 )
-                state.view == NavView.STARRED -> Triple(
+                pageView == NavView.STARRED -> Triple(
                     EchoCloudMood.CALM,
                     "还没有标星内容",
                     "重要通知点一下星标就会留在这里"
                 )
-                state.view == NavView.MEDIA -> Triple(
+                pageView == NavView.MEDIA -> Triple(
                     EchoCloudMood.CALM,
                     "还没有通知附图",
                     "带图通知和截屏会自动收在这里"
                 )
-                state.view == NavView.CLIPBOARD -> Triple(
+                pageView == NavView.CLIPBOARD -> Triple(
                     EchoCloudMood.CALM,
                     "剪贴板记录为空",
                     "复制过的内容会留在这里方便找回"
                 )
-                state.view == NavView.THREADS -> Triple(
+                pageView == NavView.THREADS -> Triple(
                     EchoCloudMood.CALM,
                     "还没有会话记录",
                     "同一应用的连续消息会自动归并"
@@ -5135,11 +5185,11 @@ private fun LargeScreenContentFeedPane(
                 }
             }
         } else {
-            val groupedThreads = remember(visibleThreads) {
-                visibleThreads.groupBy { resolveTimeGroupLabel(it.latestItem.timestamp) }.entries.toList()
+            val groupedThreads = remember(pageThreads) {
+                pageThreads.groupBy { resolveTimeGroupLabel(it.latestItem.timestamp) }.entries.toList()
             }
-            val groupedItems = remember(visibleItems) {
-                visibleItems.groupBy { resolveTimeGroupLabel(it.timestamp) }.entries.toList()
+            val groupedItems = remember(pageItems) {
+                pageItems.groupBy { resolveTimeGroupLabel(it.timestamp) }.entries.toList()
             }
             val feedTopPad = if (tokens.isLiquidGlass) 88.dp else 2.dp
             val categoryListState = listStateForKey(targetCategoryKey)
@@ -5158,7 +5208,7 @@ private fun LargeScreenContentFeedPane(
                     bottom = navBottom + 24.dp
                 )
             ) {
-                if (state.view == NavView.THREADS && selectedAppKey == null) {
+                if (pageView == NavView.THREADS && pageAppKey == null) {
                     groupedThreads.forEachIndexed { groupIdx, (label, groupList) ->
                         item(key = "thread_hdr_$label") {
                             Text(
