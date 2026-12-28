@@ -97,6 +97,9 @@ import top.uxjl.echo.data.RuleAction
 import top.uxjl.echo.ui.theme.EchoUiZhFontFamily
 import top.uxjl.echo.ui.theme.LocalUxjlTokens
 import top.uxjl.echo.ui.theme.verticalFadingEdge
+import top.uxjl.echo.ui.theme.EchoLiquidSlider
+import top.uxjl.echo.ui.theme.MercuryMetaballPreview
+import top.uxjl.echo.ui.theme.echoProgressiveTopBlur
 import top.uxjl.echo.ui.theme.echoGelPress
 import top.uxjl.echo.ui.theme.LocalLiquidGlassBackdrop
 import com.kyant.backdrop.Backdrop
@@ -350,6 +353,11 @@ fun RulesCenterSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .echoProgressiveTopBlur(
+                        bandHeight = 84.dp,
+                        maxBlurRadius = 12.dp,
+                        enabled = tokens.isLiquidGlass
+                    )
                     .verticalFadingEdge(
                         topFade = when {
                             tokens.isLiquidGlass -> 26.dp
@@ -2889,15 +2897,10 @@ private fun SpatialGlassSliderRow(
                 fontFamily = EchoUiZhFontFamily
             )
         }
-        Slider(
+        EchoLiquidSlider(
             value = value,
             onValueChange = onValueChange,
-            valueRange = valueRange,
-            colors = SliderDefaults.colors(
-                thumbColor = tokens.textPrimary,
-                activeTrackColor = tokens.textPrimary,
-                inactiveTrackColor = tokens.borderHairline
-            )
+            valueRange = valueRange
         )
     }
 }
@@ -2949,10 +2952,10 @@ private fun SpatialGlassTuningCard(
             SpatialGlassPreset(
                 "流体玻璃",
                 SpatialGlassTuning(
-                    frost = 0.10f,
-                    tint = 0.18f,
-                    refraction = 0.64f,
-                    lensHeight = 0.52f,
+                    frost = 0.09f,
+                    tint = 0.12f,
+                    refraction = 0.32f,
+                    lensHeight = 0.22f,
                     cardAlpha = 0.82f,
                     depthEffect = true,
                     chromatic = true,
@@ -2964,12 +2967,12 @@ private fun SpatialGlassTuningCard(
                 "光学玻璃",
                 SpatialGlassTuning(
                     frost = 0.25f,
-                    tint = 0.26f,
-                    refraction = 0.56f,
-                    lensHeight = 0.48f,
+                    tint = 0.40f,
+                    refraction = 0.28f,
+                    lensHeight = 0.19f,
                     cardAlpha = 0.84f,
                     depthEffect = true,
-                    chromatic = true,
+                    chromatic = false,
                     vibrancy = true,
                     darkEdge = true
                 )
@@ -2977,10 +2980,10 @@ private fun SpatialGlassTuningCard(
             SpatialGlassPreset(
                 "磨砂玻璃",
                 SpatialGlassTuning(
-                    frost = 0.62f,
-                    tint = 0.58f,
-                    refraction = 0.26f,
-                    lensHeight = 0.30f,
+                    frost = 0.625f,
+                    tint = 0.77f,
+                    refraction = 0.17f,
+                    lensHeight = 0.125f,
                     cardAlpha = 0.92f,
                     depthEffect = false,
                     chromatic = false,
@@ -2992,7 +2995,7 @@ private fun SpatialGlassTuningCard(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SettingsGroupHeader("空间玻璃质感")
+        SettingsGroupHeader("透明水银")
         Surface(
             color = tokens.bgSurface,
             shape = RoundedCornerShape(14.dp),
@@ -3005,72 +3008,8 @@ private fun SpatialGlassTuningCard(
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // High-contrast vertical stripe optical ruler preview: immediately shows real lens bending!
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(84.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .liquidGlassBackdropSource(previewBackdrop, enabled = tokens.isLiquidGlass)
-                            .background(Color(0xFFF4F6FA)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = 24.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            listOf(
-                                Color(0xFF2563EB),
-                                Color(0xFFEA580C),
-                                Color(0xFF2563EB),
-                                Color(0xFFEA580C),
-                                Color(0xFF2563EB),
-                                Color(0xFFEA580C)
-                            ).forEach { barColor ->
-                                Box(
-                                    modifier = Modifier
-                                        .width(6.dp)
-                                        .fillMaxHeight()
-                                        .background(barColor)
-                                )
-                            }
-                        }
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .fillMaxWidth(0.84f)
-                            .height(48.dp)
-                            .echoLiquidGlass(
-                                cornerRadius = 24.dp,
-                                enabled = tokens.isLiquidGlass,
-                                tintAlpha = 0.24f,
-                                blurRadius = 8.dp,
-                                lensHeight = 18.dp,
-                                lensAmount = 40.dp,
-                                shadowRadius = 14.dp,
-                                shadowAlpha = 0.08f,
-                                backdropOverride = previewBackdrop
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "透镜折射标尺预览",
-                            color = tokens.textPrimary,
-                            fontSize = 13.sp,
-                            fontFamily = EchoUiZhFontFamily,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
+                // Echo 2024 exclusive interactive Mercury Metaball optical ruler preview
+                MercuryMetaballPreview(tuning = tuning)
 
                 // Three one-tap presets: 流体玻璃 / 光学玻璃 / 磨砂玻璃
                 Row(

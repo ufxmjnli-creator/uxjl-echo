@@ -151,8 +151,8 @@ enum class EchoAppIcon(
         key = "y2025",
         aliasName = "top.uxjl.echo.Icon2025",
         label = "Echo 2024",
-        subtitle = "空间玻璃",
-        story = "参考 Vision Pro 的空间界面，把整朵云做成了通透的玻璃材质。",
+        subtitle = "透明水银",
+        story = "把整朵云做成了通透带折射的水银材质。",
         previewRes = R.drawable.ic_icon_preview_y2025,
         category = EchoIconCategory.ANNUAL
     ),

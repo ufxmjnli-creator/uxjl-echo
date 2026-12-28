@@ -189,6 +189,11 @@ import top.uxjl.echo.ui.theme.rememberCombinedGlassBackdrop
 import top.uxjl.echo.ui.theme.rememberLiquidGlassBackdropState
 import top.uxjl.echo.ui.theme.arcGlassBorder
 import top.uxjl.echo.ui.theme.verticalFadingEdge
+import top.uxjl.echo.ui.theme.echoProgressiveTopBlur
+import top.uxjl.echo.ui.theme.rememberMercuryRippleController
+import top.uxjl.echo.ui.theme.echoMercuryShockwave
+import top.uxjl.echo.ui.theme.MercurySplitBridge
+import top.uxjl.echo.ui.theme.LocalMercuryRippleTrigger
 import top.uxjl.echo.util.AlertDispatcher
 import top.uxjl.echo.util.AppCategory
 import top.uxjl.echo.util.BillExtractor
@@ -384,8 +389,18 @@ fun MainScreen(
 
     val glassBackdropState = rememberLiquidGlassBackdropState()
     val mainUiBackdrop = rememberLiquidGlassBackdropState()
+    val mercuryRipple = rememberMercuryRippleController()
+    var lastRootTapOffset by remember { mutableStateOf(Offset(540f, 800f)) }
+    val triggerMercuryRipple: (Offset) -> Unit = remember(tokens.isLiquidGlass, mercuryRipple) {
+        { origin ->
+            if (tokens.isLiquidGlass) {
+                mercuryRipple.trigger(origin)
+            }
+        }
+    }
     CompositionLocalProvider(
         LocalEchoToast provides echoToast,
+        LocalMercuryRippleTrigger provides triggerMercuryRipple,
         LocalLiquidGlassBackdrop provides glassBackdropState,
         LocalSpatialGlassTuning provides SpatialGlassTuning(
             frost = state.flags.glassFrost,
@@ -400,7 +415,23 @@ fun MainScreen(
             experimentalAdaptive = state.flags.glassExperimentalAdaptive
         )
     ) {
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .pointerInput(tokens.isLiquidGlass) {
+                if (!tokens.isLiquidGlass) return@pointerInput
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val down = event.changes.firstOrNull { it.pressed }
+                        if (down != null) {
+                            lastRootTapOffset = down.position
+                        }
+                    }
+                }
+            }
+            .echoMercuryShockwave(mercuryRipple, enabled = tokens.isLiquidGlass)
+    ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -1545,6 +1576,7 @@ fun MainScreen(
                             ContextMenuActionRow("复制全文") {
                                 contextMenuItem = null
                                 copyToClipboard(context, fullCopyText)
+                                triggerMercuryRipple(lastRootTapOffset)
                                 echoToast.show("已复制全文", EchoToastKind.SUCCESS)
                             }
                             if (!menuItem.isClipboard) {
@@ -1555,6 +1587,7 @@ fun MainScreen(
                             }
                             ContextMenuActionRow(if (menuItem.isStarred) "取消标星" else "标星") {
                                 contextMenuItem = null
+                                triggerMercuryRipple(lastRootTapOffset)
                                 viewModel.toggleStar(menuItem)
                             }
                             if (!menuItem.isClipboard) {
@@ -1577,6 +1610,11 @@ fun MainScreen(
                     }
                 }
 
+                val splitProgress by animateFloatAsState(
+                    targetValue = if (contextMenuItem != null) 1f else 0f,
+                    animationSpec = EchoMotion.spatialDefault(),
+                    label = "mercury_menu_split"
+                )
                 val hideUnmeasuredAbove = placeMenuAbove && overlayColHeightPx == 0
                 Column(
                     modifier = Modifier
@@ -1588,13 +1626,43 @@ fun MainScreen(
                     horizontalAlignment = Alignment.Start
                 ) {
                     if (placeMenuAbove) {
-                        menuCard()
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Box(
+                            modifier = Modifier.graphicsLayer {
+                                if (tokens.isLiquidGlass) {
+                                    translationY = 22.dp.toPx() * (1f - splitProgress)
+                                }
+                            }
+                        ) {
+                            menuCard()
+                        }
+                        Box(
+                            modifier = Modifier.width(248.dp).height(10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (tokens.isLiquidGlass) {
+                                MercurySplitBridge(splitProgress = splitProgress)
+                            }
+                        }
                         liftedCard()
                     } else {
                         liftedCard()
-                        Spacer(modifier = Modifier.height(10.dp))
-                        menuCard()
+                        Box(
+                            modifier = Modifier.width(248.dp).height(10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (tokens.isLiquidGlass) {
+                                MercurySplitBridge(splitProgress = splitProgress)
+                            }
+                        }
+                        Box(
+                            modifier = Modifier.graphicsLayer {
+                                if (tokens.isLiquidGlass) {
+                                    translationY = -22.dp.toPx() * (1f - splitProgress)
+                                }
+                            }
+                        ) {
+                            menuCard()
+                        }
                     }
                 }
             }
@@ -4082,6 +4150,7 @@ private fun LargeScreenAppDirectoryPane(
         var dragLensStart by remember { mutableFloatStateOf(0f) }
         var dragFingerY by remember { mutableFloatStateOf(0f) }
         var dragVelStretch by remember { mutableFloatStateOf(0f) }
+        var brakeBulgePulse by remember { mutableFloatStateOf(0f) }
         var hoveredSidebarKey by remember { mutableStateOf<String?>(null) }
 
         val lensMorph by animateFloatAsState(
@@ -4094,6 +4163,17 @@ private fun LargeScreenAppDirectoryPane(
             animationSpec = EchoMotion.appleSpring(durationSec = 0.22f, bounce = 0.40f),
             label = "sidebar_lens_gel_stretch"
         )
+        val smoothBrakeBulge by animateFloatAsState(
+            targetValue = brakeBulgePulse,
+            animationSpec = EchoMotion.appleSpring(durationSec = 0.24f, bounce = 0.45f),
+            label = "sidebar_lens_brake_bulge"
+        )
+        LaunchedEffect(brakeBulgePulse) {
+            if (brakeBulgePulse > 0.01f) {
+                delay(95L)
+                brakeBulgePulse = 0f
+            }
+        }
         val smoothDragStart by animateFloatAsState(
             targetValue = dragLensStart,
             animationSpec = EchoMotion.spatialFast(),
@@ -4110,8 +4190,12 @@ private fun LargeScreenAppDirectoryPane(
         LaunchedEffect(isDraggingLens) {
             while (isDraggingLens) {
                 delay(16L)
-                // Decay instantaneous velocity stretch smoothly when finger pauses
-                dragVelStretch = (dragVelStretch * 0.84f).let { if (it < 0.01f) 0f else it }
+                // Decay instantaneous velocity stretch smoothly & trigger mercury brake bulge on sharp stop
+                val prevStretch = dragVelStretch
+                dragVelStretch = (dragVelStretch * 0.82f).let { if (it < 0.01f) 0f else it }
+                if (prevStretch > 0.38f && dragVelStretch < prevStretch * 0.85f && brakeBulgePulse < 0.05f) {
+                    brakeBulgePulse = (prevStretch * 0.26f).coerceIn(0.06f, 0.20f)
+                }
                 val viewportH = listBoxCoords?.size?.height?.toFloat() ?: 0f
                 if (viewportH > edgeZonePx * 2f) {
                     val scrollDelta = when {
@@ -4467,8 +4551,8 @@ private fun LargeScreenAppDirectoryPane(
                             backdrop = lensCombinedBackdrop,
                             cornerRadius = tokens.navPillCorner,
                             morph = lensMorph,
-                            extraScaleX = -0.10f * totalLiquidStretch,
-                            extraScaleY = 0.34f * totalLiquidStretch
+                            extraScaleX = -0.10f * totalLiquidStretch + 0.14f * smoothBrakeBulge,
+                            extraScaleY = 0.34f * totalLiquidStretch - 0.16f * smoothBrakeBulge
                         )
                 )
             }
@@ -5011,7 +5095,12 @@ private fun LargeScreenContentFeedPane(
                 state = categoryListState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalFadingEdge(topFade = if (tokens.isLiquidGlass) 36.dp else 0.dp),
+                    .echoProgressiveTopBlur(
+                        bandHeight = 96.dp,
+                        maxBlurRadius = 13.dp,
+                        enabled = tokens.isLiquidGlass
+                    )
+                    .verticalFadingEdge(topFade = if (tokens.isLiquidGlass) 38.dp else 0.dp),
                 verticalArrangement = Arrangement.spacedBy(0.dp),
                 contentPadding = PaddingValues(
                     start = startPadding,
@@ -5125,11 +5214,11 @@ private fun LargeScreenContentFeedPane(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .height(88.dp)
+                .height(92.dp)
                 .background(
                     Brush.verticalGradient(
-                        0.0f to tokens.bgCanvas.copy(alpha = 0.42f),
-                        0.50f to tokens.bgCanvas.copy(alpha = 0.18f),
+                        0.0f to tokens.bgCanvas.copy(alpha = 0.54f),
+                        0.52f to tokens.bgCanvas.copy(alpha = 0.24f),
                         1.0f to Color.Transparent
                     )
                 )
