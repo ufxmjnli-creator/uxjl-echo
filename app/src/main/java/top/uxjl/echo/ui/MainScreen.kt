@@ -135,6 +135,8 @@ import androidx.compose.material3.windowsizeclass.WindowHeightSizeClass
 import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -432,7 +434,9 @@ fun MainScreen(
     ) {
         val windowWidth = maxWidth
         val windowHeight = maxHeight
-        val isLargeWindow = windowWidth >= 550.dp && windowHeight >= 480.dp
+        val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+        val effectiveWidth = (windowWidth.value / fontScale).dp
+        val isLargeWindow = effectiveWidth >= 550.dp && windowHeight >= 480.dp
         val isLandscape = windowWidth > windowHeight
         val aspectRatio = maxOf(windowWidth.value, windowHeight.value) / minOf(windowWidth.value, windowHeight.value).coerceAtLeast(1f)
         val isFoldable = aspectRatio < 1.35f
@@ -984,9 +988,9 @@ fun MainScreen(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(start = 10.dp, end = 12.dp, top = 8.dp, bottom = if (tokens.isLiquidGlass) 2.dp else 6.dp),
+                                        .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = if (tokens.isLiquidGlass) 10.dp else 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     val sidebarBtnInteraction = remember { MutableInteractionSource() }
                                     Surface(
@@ -1109,7 +1113,7 @@ fun MainScreen(
                                         border = if (tokens.isLiquidGlass) null else BorderStroke(0.5.dp, tokens.borderHairline),
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
+                                            .padding(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 10.dp)
                                             .echoLiquidGlass(
                                                 cornerRadius = 22.dp,
                                                 enabled = tokens.isLiquidGlass,
@@ -1198,10 +1202,11 @@ fun MainScreen(
                                             echoToast.show("已屏蔽 $appName 的后续通知")
                                         }
                                     },
-                                    startPadding = 16.dp,
-                                    endPadding = 16.dp,
+                                    startPadding = 14.dp,
+                                    endPadding = 14.dp,
                                     topPadding = 2.dp,
                                     compactTopInset = true,
+                                    hideFloatingHeader = searchBarOpen || state.query.isNotEmpty(),
                                     modifier = Modifier
                                         .weight(1f)
                                         .fillMaxWidth()
@@ -3561,6 +3566,8 @@ private fun NotificationCard(
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = FontFamily.Monospace,
+                                maxLines = 1,
+                                softWrap = false,
                                 style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
                                 modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.5.dp)
                             )
@@ -3576,6 +3583,8 @@ private fun NotificationCard(
                                 color = if (item.isPickedUp) tokens.green else tokens.textSecondary,
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                softWrap = false,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.5.dp)
                             )
                         }
@@ -4007,16 +4016,16 @@ private fun LargeScreenAppDirectoryPane(
                 .echoLiquidGlass(
                     cornerRadius = 26.dp,
                     enabled = true,
-                    tintAlpha = if (isOverlayDrawer) 0.88f else 0.30f,
-                    blurRadius = if (isOverlayDrawer) 30.dp else 10.dp,
-                    lensHeight = if (isOverlayDrawer) 10.dp else 18.dp,
-                    lensAmount = if (isOverlayDrawer) 14.dp else 36.dp,
-                    minTintAlpha = if (isOverlayDrawer) 0.88f else 0f,
-                    minBlurRadius = if (isOverlayDrawer) 30.dp else 0.dp,
-                    maxLensAmount = if (isOverlayDrawer) 14.dp else androidx.compose.ui.unit.Dp.Unspecified,
+                    tintAlpha = if (isOverlayDrawer) 0.66f else 0.30f,
+                    blurRadius = if (isOverlayDrawer) 26.dp else 10.dp,
+                    lensHeight = if (isOverlayDrawer) 12.dp else 18.dp,
+                    lensAmount = if (isOverlayDrawer) 16.dp else 36.dp,
+                    minTintAlpha = if (isOverlayDrawer) 0.66f else 0f,
+                    minBlurRadius = if (isOverlayDrawer) 26.dp else 0.dp,
+                    maxLensAmount = if (isOverlayDrawer) 16.dp else androidx.compose.ui.unit.Dp.Unspecified,
                     allowChromatic = !isOverlayDrawer,
-                    shadowRadius = if (isOverlayDrawer) 26.dp else 16.dp,
-                    shadowAlpha = if (isOverlayDrawer) 0.14f else 0.06f,
+                    shadowRadius = if (isOverlayDrawer) 24.dp else 16.dp,
+                    shadowAlpha = if (isOverlayDrawer) 0.12f else 0.06f,
                     shadowOffsetY = 5.dp
                 )
                 .padding(horizontal = 10.dp, vertical = 10.dp)
@@ -5005,9 +5014,12 @@ private fun LargeScreenContentFeedPane(
     endPadding: Dp = 14.dp,
     topPadding: Dp = 12.dp,
     compactTopInset: Boolean = false,
+    hideFloatingHeader: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val tokens = LocalUxjlTokens.current
+    val density = LocalDensity.current
+    var floatingHeaderHeightPx by remember { mutableIntStateOf(0) }
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val visibleItems = remember(state.allItems, state.filteredItems, state.query, selectedAppKey) {
         if (selectedAppKey == null) {
@@ -5116,6 +5128,8 @@ private fun LargeScreenContentFeedPane(
                         color = if (isAppMuted) tokens.amber else tokens.textSecondary,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        softWrap = false,
                         modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
                     )
                 }
@@ -5271,7 +5285,17 @@ private fun LargeScreenContentFeedPane(
             val groupedItems = remember(pageItems) {
                 pageItems.groupBy { resolveTimeGroupLabel(it.timestamp) }.entries.toList()
             }
-            val feedTopPad = if (tokens.isLiquidGlass) 88.dp else 2.dp
+            val measuredHeaderDp = with(density) { floatingHeaderHeightPx.toDp() }
+            val feedTopPad = when {
+                !tokens.isLiquidGlass -> 2.dp
+                hideFloatingHeader -> 4.dp
+                else -> maxOf(84.dp, measuredHeaderDp + 16.dp)
+            }
+            val feedTopFade = when {
+                !tokens.isLiquidGlass -> 0.dp
+                hideFloatingHeader -> 16.dp
+                else -> maxOf(80.dp, measuredHeaderDp + 12.dp)
+            }
             val categoryListState = listStateForKey(targetCategoryKey)
             var pressedCardId by remember { mutableStateOf<Long?>(null) }
             val focusedCardId = activeContextItemId ?: pressedCardId
@@ -5279,7 +5303,7 @@ private fun LargeScreenContentFeedPane(
                 state = categoryListState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalFadingEdge(topFade = if (tokens.isLiquidGlass) 84.dp else 0.dp),
+                    .verticalFadingEdge(topFade = feedTopFade),
                 verticalArrangement = Arrangement.spacedBy(0.dp),
                 contentPadding = PaddingValues(
                     start = startPadding,
@@ -5387,12 +5411,13 @@ private fun LargeScreenContentFeedPane(
         }
         }
     }
-    if (tokens.isLiquidGlass) {
+    if (tokens.isLiquidGlass && !hideFloatingHeader) {
         Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .padding(start = startPadding, end = endPadding)
+                .onSizeChanged { floatingHeaderHeightPx = it.height }
                 .echoLiquidGlass(
                     cornerRadius = 24.dp,
                     enabled = true,

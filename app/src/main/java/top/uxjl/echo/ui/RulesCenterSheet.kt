@@ -65,6 +65,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -270,6 +272,8 @@ fun RulesCenterSheet(
 
     val settingsBackdrop = rememberLiquidGlassBackdropState()
     val settingsHeaderBackdrop = rememberCombinedGlassBackdrop(LocalLiquidGlassBackdrop.current, settingsBackdrop)
+    val settingsDensity = LocalDensity.current
+    var settingsHeaderHeightPx by remember { mutableIntStateOf(0) }
     val backInteraction = remember { MutableInteractionSource() }
 
     Box(
@@ -356,14 +360,14 @@ fun RulesCenterSheet(
                     .fillMaxWidth()
                     .verticalFadingEdge(
                         topFade = when {
-                            tokens.isLiquidGlass -> 26.dp
+                            tokens.isLiquidGlass -> maxOf(64.dp, with(settingsDensity) { settingsHeaderHeightPx.toDp() } + 10.dp)
                             sectionScroll.canScrollBackward -> 20.dp
                             else -> 0.dp
                         }
                     )
                     .verticalScroll(sectionScroll)
                     .padding(
-                        top = if (tokens.isLiquidGlass) 76.dp else 2.dp,
+                        top = if (tokens.isLiquidGlass) maxOf(74.dp, with(settingsDensity) { settingsHeaderHeightPx.toDp() } + 14.dp) else 2.dp,
                         bottom = navBarBottom + 24.dp
                     ),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -1705,15 +1709,19 @@ fun RulesCenterSheet(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
+                .onSizeChanged { settingsHeaderHeightPx = it.height }
                 .echoLiquidGlass(
                     cornerRadius = 22.dp,
                     enabled = true,
-                    tintAlpha = 0.28f,
-                    blurRadius = 8.dp,
-                    lensHeight = 16.dp,
-                    lensAmount = 34.dp,
+                    tintAlpha = 0.44f,
+                    blurRadius = 16.dp,
+                    lensHeight = 14.dp,
+                    lensAmount = 22.dp,
+                    minTintAlpha = 0.42f,
+                    minBlurRadius = 14.dp,
+                    maxLensAmount = 20.dp,
                     shadowRadius = 14.dp,
-                    shadowAlpha = 0.06f,
+                    shadowAlpha = 0.08f,
                     shadowOffsetY = 4.dp,
                     backdropOverride = settingsHeaderBackdrop
                 )
