@@ -293,44 +293,57 @@ fun Modifier.echoProgressiveTopBlur(
 
 private const val ADAPTIVE_GLASS_AGSL = """
 uniform shader content;
-uniform float2 size;
-uniform float darkEdgeStrength;
 uniform float adaptiveStrength;
 
 half4 main(float2 coord) {
     half4 baseHalf = content.eval(coord);
-    float3 baseRgb = float3(baseHalf.rgb);
-    float2 safeSize = max(size, float2(1.0, 1.0));
-    float2 stepPx = clamp(safeSize * 0.14, float2(6.0, 6.0), float2(36.0, 36.0));
-    float3 c1 = float3(content.eval(clamp(coord + float2(stepPx.x, 0.0), float2(0.0, 0.0), safeSize)).rgb);
-    float3 c2 = float3(content.eval(clamp(coord - float2(stepPx.x, 0.0), float2(0.0, 0.0), safeSize)).rgb);
-    float3 c3 = float3(content.eval(clamp(coord + float2(0.0, stepPx.y), float2(0.0, 0.0), safeSize)).rgb);
-    float3 c4 = float3(content.eval(clamp(coord - float2(0.0, stepPx.y), float2(0.0, 0.0), safeSize)).rgb);
-    float3 avgRgb = (baseRgb * 2.0 + c1 + c2 + c3 + c4) / 6.0;
+    float a = float(baseHalf.a);
+    if (a <= 0.001) {
+        return baseHalf;
+    }
+    float3 baseRgb = float3(baseHalf.rgb) / a;
+
+    // Coordinate-invariant 8-tap ring around coord so right-pane & scrolled glass never clamp to wrong origin
+    float r = 18.0;
+    float d = r * 0.7071;
+    half4 s1 = content.eval(coord + float2( r,  0.0));
+    half4 s2 = content.eval(coord + float2(-r,  0.0));
+    half4 s3 = content.eval(coord + float2( 0.0,  r));
+    half4 s4 = content.eval(coord + float2( 0.0, -r));
+    half4 s5 = content.eval(coord + float2( d,  d));
+    half4 s6 = content.eval(coord + float2(-d,  d));
+    half4 s7 = content.eval(coord + float2( d, -d));
+    half4 s8 = content.eval(coord + float2(-d, -d));
+
+    float3 sumRgb = baseRgb * 2.0
+        + float3(s1.rgb) / max(float(s1.a), 0.001)
+        + float3(s2.rgb) / max(float(s2.a), 0.001)
+        + float3(s3.rgb) / max(float(s3.a), 0.001)
+        + float3(s4.rgb) / max(float(s4.a), 0.001)
+        + float3(s5.rgb) / max(float(s5.a), 0.001)
+        + float3(s6.rgb) / max(float(s6.a), 0.001)
+        + float3(s7.rgb) / max(float(s7.a), 0.001)
+        + float3(s8.rgb) / max(float(s8.a), 0.001);
+    float3 avgRgb = clamp(sumRgb / 10.0, 0.0, 1.0);
     float luma = dot(avgRgb, float3(0.299, 0.587, 0.114));
 
-    float brightFactor = smoothstep(0.55, 0.92, luma);
-    float darkFactor = 1.0 - smoothstep(0.12, 0.52, luma);
-    float3 lifted = mix(baseRgb, clamp(baseRgb * 1.15 + float3(0.08, 0.08, 0.09), 0.0, 1.0), darkFactor * adaptiveStrength);
-    float3 diffused = mix(lifted, mix(lifted, avgRgb * 0.96 + float3(0.05, 0.05, 0.06), 0.34), brightFactor * adaptiveStrength);
+    // Gently lift dark regions and tame blown-out highlights without altering rounded-corner edges
+    float darkFactor = 1.0 - smoothstep(0.10, 0.42, luma);
+    float brightFactor = smoothstep(0.68, 0.96, luma);
 
-    float2 uv = coord / safeSize;
-    float edgeDist = min(min(uv.x, 1.0 - uv.x) * safeSize.x, min(uv.y, 1.0 - uv.y) * safeSize.y);
-    float rimDark = (1.0 - smoothstep(0.5, 4.2, edgeDist)) * darkEdgeStrength * (0.55 + 0.45 * brightFactor);
-    float topGather = (1.0 - smoothstep(0.0, 7.5, coord.y)) * 0.13 * adaptiveStrength;
-    float bottomGather = (1.0 - smoothstep(0.0, 6.5, safeSize.y - coord.y)) * 0.08 * adaptiveStrength;
+    float3 lifted = mix(baseRgb, clamp(baseRgb * 1.12 + float3(0.06, 0.065, 0.075), 0.0, 1.0), darkFactor * adaptiveStrength * 0.72);
+    float3 balanced = mix(lifted, clamp(lifted * 0.94 + float3(0.02, 0.022, 0.028), 0.0, 1.0), brightFactor * adaptiveStrength * 0.55);
 
-    float3 finalRgb = clamp(diffused * (1.0 - rimDark * 0.17) + float3(topGather + bottomGather), 0.0, 1.0);
-    return half4(finalRgb, float(baseHalf.a));
+    return half4(clamp(balanced, 0.0, 1.0) * a, a);
 }
 """
 
 data class SpatialGlassTuning(
-    val frost: Float = 0.25f,
-    val tint: Float = 0.40f,
-    val refraction: Float = 0.28f,
-    val lensHeight: Float = 0.19f,
-    val cardAlpha: Float = 0.84f,
+    val frost: Float = 0.44f,
+    val tint: Float = 0.48f,
+    val refraction: Float = 0.167f,
+    val lensHeight: Float = 0.094f,
+    val cardAlpha: Float = 0.88f,
     val depthEffect: Boolean = true,
     val chromatic: Boolean = false,
     val vibrancy: Boolean = true,
@@ -390,6 +403,10 @@ fun Modifier.echoLiquidGlass(
     shadowAlpha: Float = 0.06f,
     shadowOffsetY: Dp = 4.dp,
     innerSheenAlpha: Float = 0f,
+    minTintAlpha: Float = 0f,
+    minBlurRadius: Dp = 0.dp,
+    maxLensAmount: Dp = Dp.Unspecified,
+    allowChromatic: Boolean = true,
     interactionSource: InteractionSource? = null,
     backdropOverride: Backdrop? = null
 ): Modifier = composed {
@@ -400,10 +417,13 @@ fun Modifier.echoLiquidGlass(
         return@composed this
     }
 
-    val blurDp = (tuning.frost.coerceIn(0f, 1f) * 24f).dp
-    val baseTint = (tuning.tint.coerceIn(0f, 1f) * 0.75f)
-    val refractAmountDp = (tuning.refraction.coerceIn(0f, 1f) * 72f).dp
-    val refractHeightDp = (4f + tuning.lensHeight.coerceIn(0f, 1f) * 32f).dp
+    val blurDp = maxOf((tuning.frost.coerceIn(0f, 1f) * 24f).dp, minBlurRadius)
+    val baseTint = maxOf(tuning.tint.coerceIn(0f, 1f) * 0.75f, minTintAlpha)
+    val rawRefractDp = (tuning.refraction.coerceIn(0f, 1f) * 72f).dp
+    val rawHeightDp = (4f + tuning.lensHeight.coerceIn(0f, 1f) * 32f).dp
+    val refractAmountDp = if (maxLensAmount != Dp.Unspecified) minOf(rawRefractDp, maxLensAmount) else rawRefractDp
+    val refractHeightDp = if (maxLensAmount != Dp.Unspecified) minOf(rawHeightDp, 10.dp) else rawHeightDp
+    val useChromatic = tuning.chromatic && allowChromatic
 
     val pressed = if (interactionSource != null) {
         interactionSource.collectIsPressedAsState().value
@@ -448,15 +468,13 @@ fun Modifier.echoLiquidGlass(
                     refractionHeight = refractHeightDp.toPx() * pressBoost,
                     refractionAmount = refractAmountDp.toPx() * pressBoost,
                     depthEffect = tuning.depthEffect,
-                    chromaticAberration = tuning.chromatic
+                    chromaticAberration = useChromatic
                 )
             }
             if (tuning.experimentalAdaptive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 try {
                     val adaptiveShader = RuntimeShader(ADAPTIVE_GLASS_AGSL).apply {
-                        setFloatUniform("size", size.width.coerceAtLeast(1f), size.height.coerceAtLeast(1f))
-                        setFloatUniform("darkEdgeStrength", if (tuning.darkEdge) 1.0f else 0.35f)
-                        setFloatUniform("adaptiveStrength", 0.85f)
+                        setFloatUniform("adaptiveStrength", 0.80f)
                     }
                     effect(RenderEffect.createRuntimeShaderEffect(adaptiveShader, "content"))
                 } catch (_: Throwable) {
@@ -492,7 +510,7 @@ fun Modifier.echoLiquidGlass(
             }
         } else null,
         onDrawSurface = {
-            val effectiveTint = (baseTint + 0.08f * pressProgress).coerceIn(0f, 0.84f)
+            val effectiveTint = (baseTint + 0.08f * pressProgress).coerceIn(0f, 0.94f)
             drawRect(Color.White.copy(alpha = effectiveTint))
             if (pressProgress > 0.01f && touchPoint != Offset.Unspecified) {
                 val glowRadius = (maxOf(size.width, size.height) * 0.65f).coerceAtLeast(64.dp.toPx())
@@ -957,7 +975,7 @@ fun EchoLiquidSlider(
                     .fillMaxWidth()
                     .height(6.dp)
                     .clip(CircleShape)
-                    .background(tokens.borderHairline.copy(alpha = 0.85f))
+                    .background(if (tokens.isDark) Color.White.copy(alpha = 0.18f) else Color.Black.copy(alpha = 0.11f))
             ) {
                 Box(
                     modifier = Modifier
@@ -982,7 +1000,7 @@ fun EchoLiquidSlider(
                     translationX = thumbOffsetX
                 }
         ) {
-            val solidAlpha = (1f - morph * 0.92f).coerceIn(0.08f, 1f)
+            val solidAlpha = (1f - ((morph - 0.35f) / 0.55f).coerceIn(0f, 1f) * 0.92f).coerceIn(0.08f, 1f)
             if (solidAlpha > 0.02f) {
                 Box(
                     modifier = Modifier
@@ -993,15 +1011,15 @@ fun EchoLiquidSlider(
                             scaleY = 1f + 0.34f * morph + stretchY
                         }
                         .shadow(
-                            elevation = 4.dp,
+                            elevation = 6.dp,
                             shape = CircleShape,
                             clip = false,
-                            ambientColor = Color.Black.copy(alpha = 0.10f),
-                            spotColor = Color.Black.copy(alpha = 0.16f)
+                            ambientColor = Color.Black.copy(alpha = 0.14f),
+                            spotColor = Color.Black.copy(alpha = 0.22f)
                         )
                         .clip(CircleShape)
                         .background(Color.White)
-                        .border(0.6.dp, Color.Black.copy(alpha = 0.08f), CircleShape)
+                        .border(0.85.dp, Color.Black.copy(alpha = 0.14f), CircleShape)
                 )
             }
             if (tokens.isLiquidGlass && morph > 0.01f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

@@ -122,8 +122,9 @@ import java.util.Locale
 
 private enum class SettingsSection(val title: String) {
     NOISE_RULES("过滤规则"),
-    SMART_FILTER("内容提取"),
-    INTERACTION_PRIVACY("隐私安全"),
+    SMART_FILTER("内容识别"),
+    INTERACTION("交互操作"),
+    PRIVACY("隐私安全"),
     SYNC_EXTENSIONS("跨屏同步"),
     APPEARANCE("外观"),
     APP_ICON("应用图标"),
@@ -380,9 +381,15 @@ fun RulesCenterSheet(
                             )
                             SettingsGroupDivider()
                             SettingsNavRow(
-                                iconRes = R.drawable.ic_ph_set_sliders,
-                                title = "内容提取",
+                                iconRes = R.drawable.ic_ph_set_chart,
+                                title = "内容识别",
                                 onClick = { activeSection = SettingsSection.SMART_FILTER }
+                            )
+                            SettingsGroupDivider()
+                            SettingsNavRow(
+                                iconRes = R.drawable.ic_ph_set_sliders,
+                                title = "交互操作",
+                                onClick = { activeSection = SettingsSection.INTERACTION }
                             )
                         }
 
@@ -391,7 +398,7 @@ fun RulesCenterSheet(
                             SettingsNavRow(
                                 iconRes = R.drawable.ic_ph_set_privacy,
                                 title = "隐私安全",
-                                onClick = { activeSection = SettingsSection.INTERACTION_PRIVACY }
+                                onClick = { activeSection = SettingsSection.PRIVACY }
                             )
                             SettingsGroupDivider()
                             SettingsNavRow(
@@ -841,6 +848,21 @@ fun RulesCenterSheet(
                                 onCheckedChange = { v -> onUpdateFlags { it.copy(enableSafetyGuard = v) } }
                             )
                         }
+                        SettingsGroupHeader("过滤杂音")
+                        SettingsGroupCard {
+                            GroupedToggleRow(
+                                title = "忽略媒体播放刷新",
+                                checked = f.ignoreMediaPlayback,
+                                onCheckedChange = { v -> onUpdateFlags { it.copy(ignoreMediaPlayback = v) } }
+                            )
+                            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.5.dp, color = tokens.borderHairline)
+                            GroupedToggleRow(
+                                title = "忽略系统状态提示",
+                                subtitle = "跳过充电、USB 和下载进度提示",
+                                checked = f.ignoreSystemStatusNoise,
+                                onCheckedChange = { v -> onUpdateFlags { it.copy(ignoreSystemStatusNoise = v) } }
+                            )
+                        }
 
                         Row(
                             modifier = Modifier
@@ -1086,22 +1108,6 @@ fun RulesCenterSheet(
 
                     SettingsSection.SMART_FILTER -> {
                         val f = state.flags
-                        SettingsGroupHeader("过滤杂音")
-                        SettingsGroupCard {
-                            GroupedToggleRow(
-                                title = "忽略媒体播放刷新",
-                                checked = f.ignoreMediaPlayback,
-                                onCheckedChange = { v -> onUpdateFlags { it.copy(ignoreMediaPlayback = v) } }
-                            )
-                            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.5.dp, color = tokens.borderHairline)
-                            GroupedToggleRow(
-                                title = "忽略系统状态提示",
-                                subtitle = "跳过充电、USB 和下载进度提示",
-                                checked = f.ignoreSystemStatusNoise,
-                                onCheckedChange = { v -> onUpdateFlags { it.copy(ignoreSystemStatusNoise = v) } }
-                            )
-                        }
-                        SettingsGroupHeader("归类与识别")
                         SettingsGroupCard {
                             GroupedToggleRow(
                                 title = "自动归类应用",
@@ -1135,9 +1141,9 @@ fun RulesCenterSheet(
                         }
                     }
 
-                    SettingsSection.INTERACTION_PRIVACY -> {
+                    SettingsSection.INTERACTION -> {
                         val f = state.flags
-                        SettingsGroupHeader("交互")
+                        SettingsGroupHeader("点击行为")
                         SettingsGroupCard {
                             GroupedToggleRow(
                                 title = "轻点直接打开原应用",
@@ -1152,7 +1158,7 @@ fun RulesCenterSheet(
                                 onCheckedChange = { v -> onUpdateFlags { it.copy(enableDirectJump = v) } }
                             )
                         }
-                        SettingsGroupHeader("验证码与语音")
+                        SettingsGroupHeader("快捷处理")
                         SettingsGroupCard {
                             GroupedToggleRow(
                                 title = "自动复制验证码",
@@ -1182,7 +1188,10 @@ fun RulesCenterSheet(
                                 }
                             }
                         }
-                        SettingsGroupHeader("隐私")
+                    }
+
+                    SettingsSection.PRIVACY -> {
+                        val f = state.flags
                         SettingsGroupCard {
                             GroupedToggleRow(
                                 title = "应用锁",
@@ -1663,6 +1672,10 @@ fun RulesCenterSheet(
                             shadowAlpha = 0.14f,
                             shadowOffsetY = 10.dp,
                             innerSheenAlpha = 0.14f,
+                            minTintAlpha = 0.86f,
+                            minBlurRadius = 28.dp,
+                            maxLensAmount = 14.dp,
+                            allowChromatic = false,
                             backdropOverride = settingsHeaderBackdrop
                         )
                 ) {
@@ -2604,6 +2617,10 @@ internal fun WhatsNewDialog(
                         shadowAlpha = 0.14f,
                         shadowOffsetY = 10.dp,
                         innerSheenAlpha = 0.14f,
+                        minTintAlpha = 0.86f,
+                        minBlurRadius = 28.dp,
+                        maxLensAmount = 14.dp,
+                        allowChromatic = false,
                         backdropOverride = modalBackdrop
                     )
             ) {
@@ -3048,7 +3065,7 @@ private fun SpatialGlassTuningCard(
 
                 SpatialGlassSliderRow(
                     label = "背景模糊",
-                    valueText = String.format("%.1fdp", tuning.frost * 24f),
+                    valueText = "${(tuning.frost * 100f).toInt()}%",
                     value = tuning.frost,
                     onValueChange = { onUpdate(tuning.copy(frost = it)) }
                 )
@@ -3060,13 +3077,13 @@ private fun SpatialGlassTuningCard(
                 )
                 SpatialGlassSliderRow(
                     label = "边缘弯曲程度",
-                    valueText = if (tuning.refraction <= 0.01f) "关闭" else "${(tuning.refraction * 72f).toInt()}dp",
+                    valueText = if (tuning.refraction <= 0.01f) "关闭" else "${(tuning.refraction * 100f).toInt()}%",
                     value = tuning.refraction,
                     onValueChange = { onUpdate(tuning.copy(refraction = it)) }
                 )
                 SpatialGlassSliderRow(
                     label = "边缘厚度",
-                    valueText = "${(4f + tuning.lensHeight * 32f).toInt()}dp",
+                    valueText = "${(tuning.lensHeight * 100f).toInt()}%",
                     value = tuning.lensHeight,
                     onValueChange = { onUpdate(tuning.copy(lensHeight = it)) }
                 )

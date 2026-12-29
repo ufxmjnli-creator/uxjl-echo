@@ -1363,7 +1363,11 @@ fun MainScreen(
                         shadowRadius = 26.dp,
                         shadowAlpha = 0.14f,
                         shadowOffsetY = 10.dp,
-                        innerSheenAlpha = 0.14f
+                        innerSheenAlpha = 0.14f,
+                        minTintAlpha = 0.84f,
+                        minBlurRadius = 26.dp,
+                        maxLensAmount = 14.dp,
+                        allowChromatic = false
                     )
             ) {
                 Column(
@@ -2475,6 +2479,13 @@ private fun NotificationDetailSheet(
                             color = tokens.borderHairline,
                             modifier = Modifier.padding(horizontal = 16.dp)
                         )
+                        Text(
+                            text = "原通知按钮",
+                            color = tokens.textMuted,
+                            fontSize = 11.sp,
+                            fontFamily = EchoUiZhFontFamily,
+                            modifier = Modifier.padding(start = 16.dp, top = 8.dp)
+                        )
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -2716,7 +2727,7 @@ private fun NotificationDetailSheet(
                         modifier = Modifier.echoGelPress(ruleInteraction)
                     ) {
                         Text(
-                            text = "按此条建规则",
+                            text = "为这类通知建规则",
                             color = tokens.textSecondary,
                             fontSize = 12.sp,
                             fontFamily = EchoUiZhFontFamily,
@@ -2816,8 +2827,9 @@ private fun NotificationDetailSheet(
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
+                        val isConversationJump = hasDirect && (item.category == AppCategory.SOCIAL.code || replyAction != null)
                         Text(
-                            text = if (hasDirect) "直达原对话" else "打开原应用",
+                            text = if (isConversationJump) "直达原对话" else "打开原应用",
                             color = tokens.bgSurface,
                             fontSize = 13.5.sp,
                             fontFamily = EchoUiZhFontFamily,
@@ -3995,12 +4007,16 @@ private fun LargeScreenAppDirectoryPane(
                 .echoLiquidGlass(
                     cornerRadius = 26.dp,
                     enabled = true,
-                    tintAlpha = if (isOverlayDrawer) 0.64f else 0.30f,
-                    blurRadius = if (isOverlayDrawer) 22.dp else 10.dp,
-                    lensHeight = 18.dp,
-                    lensAmount = 36.dp,
-                    shadowRadius = if (isOverlayDrawer) 20.dp else 16.dp,
-                    shadowAlpha = if (isOverlayDrawer) 0.09f else 0.06f,
+                    tintAlpha = if (isOverlayDrawer) 0.88f else 0.30f,
+                    blurRadius = if (isOverlayDrawer) 30.dp else 10.dp,
+                    lensHeight = if (isOverlayDrawer) 10.dp else 18.dp,
+                    lensAmount = if (isOverlayDrawer) 14.dp else 36.dp,
+                    minTintAlpha = if (isOverlayDrawer) 0.88f else 0f,
+                    minBlurRadius = if (isOverlayDrawer) 30.dp else 0.dp,
+                    maxLensAmount = if (isOverlayDrawer) 14.dp else androidx.compose.ui.unit.Dp.Unspecified,
+                    allowChromatic = !isOverlayDrawer,
+                    shadowRadius = if (isOverlayDrawer) 26.dp else 16.dp,
+                    shadowAlpha = if (isOverlayDrawer) 0.14f else 0.06f,
                     shadowOffsetY = 5.dp
                 )
                 .padding(horizontal = 10.dp, vertical = 10.dp)
@@ -4231,9 +4247,10 @@ private fun LargeScreenAppDirectoryPane(
                     pillDeltaX.snapTo(prevBounds.third - activeBounds.third + pillDeltaX.value)
                     committedPillKey = activeSidebarKey
                     committedPillBounds = activeBounds
-                    launch { pillDeltaY.animateTo(0f, EchoMotion.spatialBouncy()) }
-                    launch { pillDeltaH.animateTo(0f, EchoMotion.spatialBouncy()) }
-                    launch { pillDeltaX.animateTo(0f, EchoMotion.spatialBouncy()) }
+                    val tapGlideSpec = EchoMotion.appleSpring(durationSec = 0.19f, bounce = 0.18f)
+                    launch { pillDeltaY.animateTo(0f, tapGlideSpec) }
+                    launch { pillDeltaH.animateTo(0f, tapGlideSpec) }
+                    launch { pillDeltaX.animateTo(0f, tapGlideSpec) }
                 } else if (prevKey != null && prevKey != activeSidebarKey) {
                     // Previous active item was scrolled off-screen: subtle in-place 0.96 -> 1.0 settle instead of flying from off-screen
                     pillDeltaY.snapTo(0f)
@@ -4378,7 +4395,7 @@ private fun LargeScreenAppDirectoryPane(
         val drawTop = if (isDraggingLens) dragLensTop else restingTop
         val smoothLensTop by animateFloatAsState(
             targetValue = drawTop,
-            animationSpec = EchoMotion.appleSpring(durationSec = 0.19f, bounce = 0.42f),
+            animationSpec = EchoMotion.appleSpring(durationSec = 0.11f, bounce = 0.24f),
             label = "sidebar_lens_lag_top"
         )
         val lagStretch = if (isDraggingLens) (abs(drawTop - smoothLensTop) / 26f).coerceIn(0f, 1f) else 0f
@@ -5262,7 +5279,7 @@ private fun LargeScreenContentFeedPane(
                 state = categoryListState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalFadingEdge(topFade = if (tokens.isLiquidGlass) 38.dp else 0.dp),
+                    .verticalFadingEdge(topFade = if (tokens.isLiquidGlass) 84.dp else 0.dp),
                 verticalArrangement = Arrangement.spacedBy(0.dp),
                 contentPadding = PaddingValues(
                     start = startPadding,
@@ -5371,34 +5388,6 @@ private fun LargeScreenContentFeedPane(
         }
     }
     if (tokens.isLiquidGlass) {
-        // Apple iOS 26 scrollEdgeEffect(.soft) mist layer behind the floating glass top bar
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .height(92.dp)
-                .background(
-                    Brush.verticalGradient(
-                        0.0f to tokens.bgCanvas.copy(alpha = 0.54f),
-                        0.52f to tokens.bgCanvas.copy(alpha = 0.24f),
-                        1.0f to Color.Transparent
-                    )
-                )
-        )
-        // Scroll Edge Effect: soft top veil behind the floating bar prevents status-gap text peeking & softens edge clip
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .height(80.dp)
-                .background(
-                    Brush.verticalGradient(
-                        0.0f to tokens.bgCanvas.copy(alpha = 0.86f),
-                        0.55f to tokens.bgCanvas.copy(alpha = 0.36f),
-                        1.0f to Color.Transparent
-                    )
-                )
-        )
         Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -5409,11 +5398,14 @@ private fun LargeScreenContentFeedPane(
                     enabled = true,
                     tintAlpha = 0.46f,
                     blurRadius = 16.dp,
-                    lensHeight = 18.dp,
-                    lensAmount = 36.dp,
+                    lensHeight = 14.dp,
+                    lensAmount = 22.dp,
                     shadowRadius = 18.dp,
                     shadowAlpha = 0.09f,
                     shadowOffsetY = 5.dp,
+                    minTintAlpha = 0.42f,
+                    minBlurRadius = 14.dp,
+                    maxLensAmount = 20.dp,
                     backdropOverride = headerBackdrop
                 )
         ) {
