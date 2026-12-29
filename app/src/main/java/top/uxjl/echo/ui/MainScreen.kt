@@ -4247,7 +4247,7 @@ private fun LargeScreenAppDirectoryPane(
                     pillDeltaX.snapTo(prevBounds.third - activeBounds.third + pillDeltaX.value)
                     committedPillKey = activeSidebarKey
                     committedPillBounds = activeBounds
-                    val tapGlideSpec = EchoMotion.appleSpring(durationSec = 0.19f, bounce = 0.18f)
+                    val tapGlideSpec = EchoMotion.appleSpring<Float>(durationSec = 0.19f, bounce = 0.18f)
                     launch { pillDeltaY.animateTo(0f, tapGlideSpec) }
                     launch { pillDeltaH.animateTo(0f, tapGlideSpec) }
                     launch { pillDeltaX.animateTo(0f, tapGlideSpec) }
