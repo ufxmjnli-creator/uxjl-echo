@@ -1637,6 +1637,7 @@ fun RulesCenterSheet(
                 onDismiss = { showImportBox = false },
                 alignment = Alignment.Center,
                 fromBottom = false,
+                scrimAlpha = 0.08f,
                 modifier = Modifier.imePadding()
             ) {
                 Surface(
@@ -1653,14 +1654,15 @@ fun RulesCenterSheet(
                         .echoLiquidGlass(
                             cornerRadius = 26.dp,
                             enabled = true,
-                            tintAlpha = 0.34f,
-                            blurRadius = 10.dp,
-                            lensHeight = 18.dp,
-                            lensAmount = 38.dp,
-                            chromaticAberration = true,
-                            shadowRadius = 20.dp,
-                            shadowAlpha = 0.12f,
-                            shadowOffsetY = 8.dp,
+                            tintAlpha = 0.84f,
+                            blurRadius = 28.dp,
+                            lensHeight = 10.dp,
+                            lensAmount = 14.dp,
+                            chromaticAberration = false,
+                            shadowRadius = 26.dp,
+                            shadowAlpha = 0.14f,
+                            shadowOffsetY = 10.dp,
+                            innerSheenAlpha = 0.14f,
                             backdropOverride = settingsHeaderBackdrop
                         )
                 ) {
@@ -2576,7 +2578,8 @@ internal fun WhatsNewDialog(
             visible = visible,
             onDismiss = onDismiss,
             alignment = Alignment.Center,
-            fromBottom = false
+            fromBottom = false,
+            scrimAlpha = 0.08f
         ) {
             Surface(
                 color = Color.Transparent,
@@ -2592,15 +2595,15 @@ internal fun WhatsNewDialog(
                     .echoLiquidGlass(
                         cornerRadius = 28.dp,
                         enabled = true,
-                        tintAlpha = 0.30f,
-                        blurRadius = 10.dp,
-                        lensHeight = 20.dp,
-                        lensAmount = 42.dp,
-                        chromaticAberration = true,
-                        shadowRadius = 26.dp,
-                        shadowAlpha = 0.18f,
+                        tintAlpha = 0.84f,
+                        blurRadius = 28.dp,
+                        lensHeight = 10.dp,
+                        lensAmount = 14.dp,
+                        chromaticAberration = false,
+                        shadowRadius = 28.dp,
+                        shadowAlpha = 0.14f,
                         shadowOffsetY = 10.dp,
-                        innerSheenAlpha = 0.16f,
+                        innerSheenAlpha = 0.14f,
                         backdropOverride = modalBackdrop
                     )
             ) {
@@ -2949,24 +2952,10 @@ private fun SpatialGlassTuningCard(
             SpatialGlassPreset(
                 "透亮",
                 SpatialGlassTuning(
-                    frost = 0.09f,
-                    tint = 0.12f,
-                    refraction = 0.32f,
-                    lensHeight = 0.22f,
-                    cardAlpha = 0.82f,
-                    depthEffect = true,
-                    chromatic = true,
-                    vibrancy = true,
-                    darkEdge = false
-                )
-            ),
-            SpatialGlassPreset(
-                "默认",
-                SpatialGlassTuning(
-                    frost = 0.25f,
-                    tint = 0.40f,
-                    refraction = 0.28f,
-                    lensHeight = 0.19f,
+                    frost = 0.23f,
+                    tint = 0.27f,
+                    refraction = 0.195f,
+                    lensHeight = 0.125f,
                     cardAlpha = 0.84f,
                     depthEffect = true,
                     chromatic = false,
@@ -2975,13 +2964,27 @@ private fun SpatialGlassTuningCard(
                 )
             ),
             SpatialGlassPreset(
-                "磨砂",
+                "默认",
                 SpatialGlassTuning(
-                    frost = 0.625f,
-                    tint = 0.77f,
-                    refraction = 0.17f,
-                    lensHeight = 0.125f,
-                    cardAlpha = 0.92f,
+                    frost = 0.44f,
+                    tint = 0.48f,
+                    refraction = 0.167f,
+                    lensHeight = 0.094f,
+                    cardAlpha = 0.88f,
+                    depthEffect = true,
+                    chromatic = false,
+                    vibrancy = true,
+                    darkEdge = true
+                )
+            ),
+            SpatialGlassPreset(
+                "柔雾",
+                SpatialGlassTuning(
+                    frost = 0.75f,
+                    tint = 0.85f,
+                    refraction = 0.10f,
+                    lensHeight = 0.0625f,
+                    cardAlpha = 0.94f,
                     depthEffect = false,
                     chromatic = false,
                     vibrancy = true,

@@ -73,11 +73,11 @@ data class EchoFeatureFlags(
     val uiThemeKey: String = EchoUiTheme.ECHO_2019.key,
     val followSystemDark: Boolean = true,
     // Glass physical optical parameters (default: 光学玻璃 / iOS 27 Regular official kit calibration)
-    val glassFrost: Float = 0.25f,          // Blur normalized 0..1 -> 0..24dp (default 6.0dp / Frost 6)
-    val glassTint: Float = 0.40f,           // Surface white veil normalized 0..1 -> 0..75% (default 30% / Regular)
-    val glassRefraction: Float = 0.28f,     // Lens displacement amount 0..1 -> 0..72dp (default 20dp)
-    val glassLensHeight: Float = 0.19f,     // Lens bevel band width 0..1 -> 4..36dp (default 10dp)
-    val glassCardAlpha: Float = 0.84f,      // Feed card opacity 0.45..0.98
+    val glassFrost: Float = 0.44f,          // Blur normalized 0..1 -> 0..24dp (default 10.5dp / iOS 27 Regular)
+    val glassTint: Float = 0.48f,           // Surface white veil normalized 0..1 -> 0..75% (default 36% / Regular)
+    val glassRefraction: Float = 0.167f,    // Lens displacement amount 0..1 -> 0..72dp (default 12dp)
+    val glassLensHeight: Float = 0.094f,    // Lens bevel band width 0..1 -> 4..36dp (default 7dp)
+    val glassCardAlpha: Float = 0.88f,      // Feed card opacity 0.45..0.98
     val glassDepthEffect: Boolean = true,   // 3D radial normal bending inside SDF lens
     val glassChromatic: Boolean = false,    // Prism RGB dispersion (off by default in 光学玻璃 for crisp text)
     val glassVibrancy: Boolean = true,      // Backdrop color vibrancy boost
@@ -166,11 +166,11 @@ object EchoFeatureConfig {
                 enableHolidayAutoIcon = prefs.getBoolean(KEY_HOLIDAY_AUTO_ICON, true),
                 uiThemeKey = prefs.getString(KEY_UI_THEME, EchoUiTheme.ECHO_2019.key) ?: EchoUiTheme.ECHO_2019.key,
                 followSystemDark = prefs.getBoolean(KEY_FOLLOW_SYSTEM_DARK, true),
-                glassFrost = prefs.getFloat(KEY_GLASS_FROST, 0.25f).coerceIn(0f, 1f),
-                glassTint = prefs.getFloat(KEY_GLASS_TINT, 0.40f).coerceIn(0f, 1f),
-                glassRefraction = prefs.getFloat(KEY_GLASS_REFRACTION, 0.28f).coerceIn(0f, 1f),
-                glassLensHeight = prefs.getFloat(KEY_GLASS_LENS_HEIGHT, 0.19f).coerceIn(0f, 1f),
-                glassCardAlpha = prefs.getFloat(KEY_GLASS_CARD_ALPHA, 0.84f).coerceIn(0.45f, 0.98f),
+                glassFrost = prefs.getFloat(KEY_GLASS_FROST, 0.44f).coerceIn(0f, 1f),
+                glassTint = prefs.getFloat(KEY_GLASS_TINT, 0.48f).coerceIn(0f, 1f),
+                glassRefraction = prefs.getFloat(KEY_GLASS_REFRACTION, 0.167f).coerceIn(0f, 1f),
+                glassLensHeight = prefs.getFloat(KEY_GLASS_LENS_HEIGHT, 0.094f).coerceIn(0f, 1f),
+                glassCardAlpha = prefs.getFloat(KEY_GLASS_CARD_ALPHA, 0.88f).coerceIn(0.45f, 0.98f),
                 glassDepthEffect = prefs.getBoolean(KEY_GLASS_DEPTH, true),
                 glassChromatic = prefs.getBoolean(KEY_GLASS_CHROMATIC, false),
                 glassVibrancy = prefs.getBoolean(KEY_GLASS_VIBRANCY, true),

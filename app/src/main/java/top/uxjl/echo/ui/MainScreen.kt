@@ -194,10 +194,7 @@ import top.uxjl.echo.ui.theme.rememberLiquidGlassBackdropState
 import top.uxjl.echo.ui.theme.arcGlassBorder
 import top.uxjl.echo.ui.theme.verticalFadingEdge
 import top.uxjl.echo.ui.theme.echoProgressiveTopBlur
-import top.uxjl.echo.ui.theme.rememberMercuryRippleController
-import top.uxjl.echo.ui.theme.echoMercuryShockwave
 import top.uxjl.echo.ui.theme.MercurySplitBridge
-import top.uxjl.echo.ui.theme.LocalMercuryRippleTrigger
 import top.uxjl.echo.util.AlertDispatcher
 import top.uxjl.echo.util.AppCategory
 import top.uxjl.echo.util.BillExtractor
@@ -393,18 +390,8 @@ fun MainScreen(
 
     val glassBackdropState = rememberLiquidGlassBackdropState()
     val mainUiBackdrop = rememberLiquidGlassBackdropState()
-    val mercuryRipple = rememberMercuryRippleController()
-    var lastRootTapOffset by remember { mutableStateOf(Offset(540f, 800f)) }
-    val triggerMercuryRipple: (Offset) -> Unit = remember(tokens.isLiquidGlass, mercuryRipple) {
-        { origin ->
-            if (tokens.isLiquidGlass) {
-                mercuryRipple.trigger(origin)
-            }
-        }
-    }
     CompositionLocalProvider(
         LocalEchoToast provides echoToast,
-        LocalMercuryRippleTrigger provides triggerMercuryRipple,
         LocalLiquidGlassBackdrop provides glassBackdropState,
         LocalSpatialGlassTuning provides SpatialGlassTuning(
             frost = state.flags.glassFrost,
@@ -420,21 +407,7 @@ fun MainScreen(
         )
     ) {
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .pointerInput(tokens.isLiquidGlass) {
-                if (!tokens.isLiquidGlass) return@pointerInput
-                awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        val down = event.changes.firstOrNull { it.pressed }
-                        if (down != null) {
-                            lastRootTapOffset = down.position
-                        }
-                    }
-                }
-            }
-            .echoMercuryShockwave(mercuryRipple, enabled = tokens.isLiquidGlass)
+        modifier = Modifier.fillMaxSize()
     ) {
         Box(
             modifier = Modifier
@@ -444,7 +417,10 @@ fun MainScreen(
         )
     val contextBgBlur by animateDpAsState(
         targetValue = if (tokens.isLiquidGlass && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && contextMenuItem != null) 12.dp else 0.dp,
-        animationSpec = EchoMotion.effectsFast(),
+        animationSpec = tween(
+            durationMillis = 155,
+            easing = androidx.compose.animation.core.CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
+        ),
         label = "context_overlay_bg_blur"
     )
     BoxWithConstraints(
@@ -1379,15 +1355,15 @@ fun MainScreen(
                     .echoLiquidGlass(
                         cornerRadius = 28.dp,
                         enabled = true,
-                        tintAlpha = 0.28f,
-                        blurRadius = 10.dp,
-                        lensHeight = 20.dp,
-                        lensAmount = 42.dp,
-                        chromaticAberration = true,
-                        shadowRadius = 24.dp,
-                        shadowAlpha = 0.16f,
-                        shadowOffsetY = 8.dp,
-                        innerSheenAlpha = 0.16f
+                        tintAlpha = 0.84f,
+                        blurRadius = 28.dp,
+                        lensHeight = 10.dp,
+                        lensAmount = 14.dp,
+                        chromaticAberration = false,
+                        shadowRadius = 26.dp,
+                        shadowAlpha = 0.14f,
+                        shadowOffsetY = 10.dp,
+                        innerSheenAlpha = 0.14f
                     )
             ) {
                 Column(
@@ -1432,9 +1408,11 @@ fun MainScreen(
     }
     var lastContextItem by remember { mutableStateOf<NotificationEntity?>(null) }
     var lastContextAnchor by remember { mutableStateOf<Rect?>(null) }
+    var contextDismissForNav by remember { mutableStateOf(false) }
     if (contextMenuItem != null) {
         lastContextItem = contextMenuItem
         lastContextAnchor = contextMenuAnchor
+        contextDismissForNav = false
     }
     BackHandler(enabled = contextMenuItem != null) {
         contextMenuItem = null
@@ -1470,7 +1448,7 @@ fun MainScreen(
                         .fillMaxSize()
                         .animateEnterExit(
                             enter = fadeIn(animationSpec = EchoMotion.effectsDefault()),
-                            exit = fadeOut(animationSpec = EchoMotion.effectsFast())
+                            exit = fadeOut(animationSpec = if (contextDismissForNav) tween(85) else EchoMotion.effectsFast())
                         )
                         .background(Color.Black.copy(alpha = if (tokens.isDark) 0.52f else 0.24f))
                         .clickable(
@@ -1514,7 +1492,11 @@ fun MainScreen(
                             .width(cardWDp)
                             .animateEnterExit(
                                 enter = scaleIn(EchoMotion.appleSpring(durationSec = 0.24f, bounce = 0.08f), initialScale = 0.992f),
-                                exit = scaleOut(EchoMotion.spatialExit(), targetScale = 1.0f)
+                                exit = if (contextDismissForNav) {
+                                    fadeOut(tween(75)) + scaleOut(tween(80), targetScale = 0.96f)
+                                } else {
+                                    scaleOut(EchoMotion.spatialExit(), targetScale = 1.0f)
+                                }
                             )
                     ) {
                         NotificationCard(
@@ -1525,6 +1507,7 @@ fun MainScreen(
                             isFirstInGroup = true,
                             isLastInGroup = true,
                             onOpenDetail = {
+                                contextDismissForNav = true
                                 contextMenuItem = null
                                 activeDetailItem = menuItem
                             },
@@ -1533,12 +1516,14 @@ fun MainScreen(
                                 handleJump(menuItem)
                             },
                             onOpenImage = { path ->
+                                contextDismissForNav = true
                                 contextMenuItem = null
                                 previewImagePath = path
                             },
                             onToggleStar = { viewModel.toggleStar(menuItem) },
                             onTogglePickedUp = { viewModel.togglePickedUp(menuItem) },
                             onDelete = {
+                                contextDismissForNav = true
                                 contextMenuItem = null
                                 deleteWithUndo(menuItem)
                             },
@@ -1554,17 +1539,34 @@ fun MainScreen(
                     tokens.isDark -> 12.dp
                     else -> 8.dp
                 }
+                val menuTextAlpha = remember(menuItem.id) { Animatable(0f) }
+                LaunchedEffect(menuItem.id, contextMenuItem != null) {
+                    if (contextMenuItem != null) {
+                        menuTextAlpha.animateTo(1f, tween(durationMillis = 80, delayMillis = 42))
+                    } else {
+                        menuTextAlpha.animateTo(0f, tween(durationMillis = 55))
+                    }
+                }
+                val menuTransformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, if (placeMenuAbove) 1f else 0f)
                 val menuCard: @Composable () -> Unit = {
                     Surface(
-                        color = if (tokens.isLiquidGlass) Color.White.copy(alpha = 0.30f) else tokens.bgSurfaceSolid,
+                        color = if (tokens.isLiquidGlass) Color.White.copy(alpha = 0.40f) else tokens.bgSurfaceSolid,
                         shape = RoundedCornerShape(menuCorner),
                         border = if (tokens.isLiquidGlass) null else arcGlassBorder(tokens),
                         shadowElevation = if (tokens.isLiquidGlass) 0.dp else 12.dp,
                         modifier = Modifier
                             .width(248.dp)
                             .animateEnterExit(
-                                enter = scaleIn(EchoMotion.appleSpring(durationSec = 0.24f, bounce = 0.14f), initialScale = 0.88f) + fadeIn(EchoMotion.effectsFast()),
-                                exit = scaleOut(tween(110), targetScale = 0.90f) + fadeOut(tween(105))
+                                enter = scaleIn(
+                                    animationSpec = EchoMotion.appleSpring(durationSec = 0.24f, bounce = 0.14f),
+                                    initialScale = 0.88f,
+                                    transformOrigin = menuTransformOrigin
+                                ) + fadeIn(tween(durationMillis = 55)),
+                                exit = scaleOut(
+                                    animationSpec = tween(durationMillis = 90),
+                                    targetScale = 0.90f,
+                                    transformOrigin = menuTransformOrigin
+                                ) + fadeOut(tween(durationMillis = 85))
                             )
                             .echoLiquidGlass(
                                 cornerRadius = menuCorner,
@@ -1579,15 +1581,20 @@ fun MainScreen(
                                 backdropOverride = menuBackdrop
                             )
                     ) {
-                        Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 6.dp)
+                                .graphicsLayer { alpha = menuTextAlpha.value }
+                        ) {
                             ContextMenuActionRow("查看详情") {
+                                contextDismissForNav = true
                                 contextMenuItem = null
                                 activeDetailItem = menuItem
                             }
                             ContextMenuActionRow("复制全文") {
                                 contextMenuItem = null
                                 copyToClipboard(context, fullCopyText)
-                                triggerMercuryRipple(lastRootTapOffset)
                                 echoToast.show("已复制全文", EchoToastKind.SUCCESS)
                             }
                             if (!menuItem.isClipboard) {
@@ -1598,11 +1605,11 @@ fun MainScreen(
                             }
                             ContextMenuActionRow(if (menuItem.isStarred) "取消标星" else "标星") {
                                 contextMenuItem = null
-                                triggerMercuryRipple(lastRootTapOffset)
                                 viewModel.toggleStar(menuItem)
                             }
                             if (!menuItem.isClipboard) {
                                 ContextMenuActionRow("为这类通知建规则") {
+                                    contextDismissForNav = true
                                     contextMenuItem = null
                                     rulePrefill = RulePrefill(
                                         name = "处理 ${menuItem.appName} 类似通知",
@@ -1614,6 +1621,7 @@ fun MainScreen(
                             }
                             HorizontalDivider(thickness = 0.5.dp, color = tokens.borderHairline)
                             ContextMenuActionRow("删除", destructive = true) {
+                                contextDismissForNav = true
                                 contextMenuItem = null
                                 deleteWithUndo(menuItem)
                             }
@@ -4065,11 +4073,34 @@ private fun LargeScreenAppDirectoryPane(
             }
         }
 
-        // Expandable search bar with spring reveal, auto-focus & inline clear button
+        // Expandable search bar: Echo 2024 splits from top-right search icon via MercurySplitBridge
+        val searchVisible = showSearchButton && (searchExpanded || state.query.isNotEmpty())
+        val searchMercuryMorph by animateFloatAsState(
+            targetValue = if (searchVisible) 1f else 0f,
+            animationSpec = EchoMotion.appleSpring(durationSec = 0.30f, bounce = 0.24f),
+            label = "sidebar_search_mercury_morph"
+        )
+        val searchOrigin = androidx.compose.ui.graphics.TransformOrigin(0.92f, 0f)
         AnimatedVisibility(
-            visible = showSearchButton && (searchExpanded || state.query.isNotEmpty()),
-            enter = expandVertically(EchoMotion.spatialFast()) + fadeIn(EchoMotion.effectsFast()),
-            exit = shrinkVertically(EchoMotion.spatialExit()) + fadeOut(EchoMotion.effectsFast())
+            visible = searchVisible,
+            enter = expandVertically(EchoMotion.spatialFast()) +
+                (if (tokens.isLiquidGlass) {
+                    scaleIn(
+                        animationSpec = EchoMotion.appleSpring(durationSec = 0.28f, bounce = 0.22f),
+                        initialScale = 0.84f,
+                        transformOrigin = searchOrigin
+                    )
+                } else EnterTransition.None) +
+                fadeIn(tween(durationMillis = 110)),
+            exit = shrinkVertically(EchoMotion.spatialExit()) +
+                (if (tokens.isLiquidGlass) {
+                    scaleOut(
+                        animationSpec = tween(durationMillis = 125),
+                        targetScale = 0.86f,
+                        transformOrigin = searchOrigin
+                    )
+                } else ExitTransition.None) +
+                fadeOut(tween(durationMillis = 95))
         ) {
             val sidebarFocusRequester = remember { FocusRequester() }
             LaunchedEffect(searchExpanded) {
@@ -4077,14 +4108,38 @@ private fun LargeScreenAppDirectoryPane(
                     runCatching { sidebarFocusRequester.requestFocus() }
                 }
             }
-            Surface(
-                color = if (tokens.isLiquidGlass) Color.White.copy(alpha = 0.84f) else tokens.bgSurface,
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(0.5.dp, if (tokens.isLiquidGlass) Color.White else tokens.borderHairline),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 10.dp)
-            ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                if (tokens.isLiquidGlass && searchMercuryMorph in 0.04f..0.96f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .padding(end = 6.dp),
+                        contentAlignment = Alignment.CenterEnd
+                    ) {
+                        Box(modifier = Modifier.width(36.dp).height(6.dp), contentAlignment = Alignment.Center) {
+                            MercurySplitBridge(splitProgress = searchMercuryMorph)
+                        }
+                    }
+                }
+                Surface(
+                    color = if (tokens.isLiquidGlass) Color.White.copy(alpha = 0.88f) else tokens.bgSurface,
+                    shape = if (tokens.isLiquidGlass) CircleShape else RoundedCornerShape(12.dp),
+                    border = BorderStroke(
+                        0.6.dp,
+                        if (tokens.isLiquidGlass) Color.Black.copy(alpha = 0.06f) else tokens.borderHairline
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 10.dp)
+                        .graphicsLayer {
+                            if (tokens.isLiquidGlass) {
+                                val stretch = (1f - searchMercuryMorph).coerceIn(0f, 1f)
+                                scaleY = 1f + 0.05f * stretch
+                                scaleX = 1f - 0.03f * stretch
+                            }
+                        }
+                ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -4130,6 +4185,7 @@ private fun LargeScreenAppDirectoryPane(
                                 .clickable { viewModel.updateQuery("") }
                         )
                     }
+                }
                 }
             }
         }
@@ -4203,7 +4259,6 @@ private fun LargeScreenAppDirectoryPane(
             animationSpec = EchoMotion.effectsFast(),
             label = "sidebar_sliding_pill_alpha"
         )
-        val useSlidingPill = activeBounds != null
         val sidebarItemsBackdrop = rememberLiquidGlassBackdropState()
         val combinedSidebarBackdrop = rememberCombinedGlassBackdrop(LocalLiquidGlassBackdrop.current, sidebarItemsBackdrop)
         val lensCombinedBackdrop = if (isOverlayDrawer) sidebarItemsBackdrop else combinedSidebarBackdrop
@@ -4217,6 +4272,7 @@ private fun LargeScreenAppDirectoryPane(
         var dragVelStretch by remember { mutableFloatStateOf(0f) }
         var brakeBulgePulse by remember { mutableFloatStateOf(0f) }
         var hoveredSidebarKey by remember { mutableStateOf<String?>(null) }
+        val useSlidingPill = activeBounds != null || isDraggingLens || isLensPressed
         var releaseSyncY by remember { mutableFloatStateOf(0f) }
         var releaseSyncH by remember { mutableFloatStateOf(0f) }
         var releaseSyncX by remember { mutableFloatStateOf(0f) }
@@ -4463,32 +4519,39 @@ private fun LargeScreenAppDirectoryPane(
                 val heightDp = with(density) { drawHeight.toDp() }
                 val startDp = with(density) { drawStart.toDp() }
                 val pillShape = RoundedCornerShape(tokens.navPillCorner)
-                Surface(
-                    color = if (tokens.isLiquidGlass) Color.White.copy(alpha = 0.90f) else tokens.bgSubtle,
-                    shape = pillShape,
-                    border = if (tokens.isLiquidGlass) BorderStroke(0.6.dp, Color.Black.copy(alpha = 0.06f)) else null,
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = startDp)
-                        .height(heightDp)
-                        .graphicsLayer {
-                            translationY = drawTop
-                            alpha = restingPillAlpha * pillPopAlpha.value
-                            scaleY = (1f + 0.10f * flightStretch) * pillPopScale.value
-                            scaleX = (1f - 0.03f * flightStretch) * pillPopScale.value
-                        }
-                        .then(
-                            if (tokens.isLiquidGlass) {
-                                Modifier.shadow(
-                                    elevation = 4.dp,
-                                    shape = pillShape,
-                                    clip = false,
-                                    ambientColor = Color.Black.copy(alpha = 0.05f),
-                                    spotColor = Color.Black.copy(alpha = 0.08f)
-                                )
-                            } else Modifier
-                        )
-                ) {}
+                        .fillMaxSize()
+                        .clipToBounds()
+                        .verticalFadingEdge(topFade = topFade, bottomFade = bottomFade)
+                ) {
+                    Surface(
+                        color = if (tokens.isLiquidGlass) Color.White.copy(alpha = 0.90f) else tokens.bgSubtle,
+                        shape = pillShape,
+                        border = if (tokens.isLiquidGlass) BorderStroke(0.6.dp, Color.Black.copy(alpha = 0.06f)) else null,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = startDp)
+                            .height(heightDp)
+                            .graphicsLayer {
+                                translationY = drawTop
+                                alpha = restingPillAlpha * pillPopAlpha.value
+                                scaleY = (1f + 0.10f * flightStretch) * pillPopScale.value
+                                scaleX = (1f - 0.03f * flightStretch) * pillPopScale.value
+                            }
+                            .then(
+                                if (tokens.isLiquidGlass) {
+                                    Modifier.shadow(
+                                        elevation = 4.dp,
+                                        shape = pillShape,
+                                        clip = false,
+                                        ambientColor = Color.Black.copy(alpha = 0.05f),
+                                        spotColor = Color.Black.copy(alpha = 0.08f)
+                                    )
+                                } else Modifier
+                            )
+                    ) {}
+                }
             }
 
             // Layer 2: Sidebar items (clipped inside LazyColumn & captured into sidebarItemsBackdrop)
@@ -5322,6 +5385,20 @@ private fun LargeScreenContentFeedPane(
                     )
                 )
         )
+        // Scroll Edge Effect: soft top veil behind the floating bar prevents status-gap text peeking & softens edge clip
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .height(80.dp)
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to tokens.bgCanvas.copy(alpha = 0.86f),
+                        0.55f to tokens.bgCanvas.copy(alpha = 0.36f),
+                        1.0f to Color.Transparent
+                    )
+                )
+        )
         Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -5334,9 +5411,9 @@ private fun LargeScreenContentFeedPane(
                     blurRadius = 16.dp,
                     lensHeight = 18.dp,
                     lensAmount = 36.dp,
-                    shadowRadius = 16.dp,
-                    shadowAlpha = 0.07f,
-                    shadowOffsetY = 4.dp,
+                    shadowRadius = 18.dp,
+                    shadowAlpha = 0.09f,
+                    shadowOffsetY = 5.dp,
                     backdropOverride = headerBackdrop
                 )
         ) {
