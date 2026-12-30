@@ -23,7 +23,7 @@ data class PatternValidationResult(
 object RuleEngine {
     private const val MAX_COOLDOWN_KEYS = 250
     private const val REGEX_CACHE_SIZE = 128
-    const val MAX_PATTERN_LENGTH = 256
+    const val MAX_PATTERN_LENGTH = 512
     private const val MAX_EVAL_TEXT_LENGTH = 4_096
 
     private val cooldownLock = Any()
