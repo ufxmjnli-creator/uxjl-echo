@@ -73,7 +73,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
-    implementation("androidx.activity:activity-compose:1.13.1")
+    implementation("androidx.activity:activity-compose:1.11.0")
     implementation("androidx.biometric:biometric:1.1.0")
 
     implementation("androidx.compose.ui:ui")
@@ -83,7 +83,7 @@ dependencies {
     implementation("androidx.compose.material3:material3-window-size-class")
 
     implementation("io.github.kyant0:backdrop:1.0.6")
-    implementation("io.github.kyant0:capsule:2.1.4")
+    implementation("io.github.kyant0:capsule:2.1.3")
     implementation("androidx.graphics:graphics-shapes:1.1.0")
 
     val roomVersion = "2.7.2"
