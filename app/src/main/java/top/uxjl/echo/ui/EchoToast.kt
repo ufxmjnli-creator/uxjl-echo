@@ -301,7 +301,7 @@ fun EchoToastHost(
             val pillText = if (tokens.isDark) tokens.textPrimary else tokens.bgSurface
             Surface(
                 color = pillBg,
-                shape = echoG2Shape(tokens.cardCorner),
+                shape = echoG2Shape(tokens.containerCorner),
                 border = if (tokens.isDark) BorderStroke(0.75.dp, tokens.borderHairline) else null,
                 shadowElevation = 0.dp,
                 modifier = Modifier

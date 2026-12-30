@@ -150,7 +150,7 @@ class MainActivity : FragmentActivity() {
                                     },
                                     interactionSource = unlockInteraction,
                                     color = tokens.textPrimary,
-                                    shape = echoG2Shape(tokens.pillCorner),
+                                    shape = echoG2Shape(tokens.navPillCorner),
                                     modifier = Modifier.echoGelPress(unlockInteraction)
                                 ) {
                                     Text(

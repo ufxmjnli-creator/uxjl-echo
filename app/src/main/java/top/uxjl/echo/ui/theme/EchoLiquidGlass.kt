@@ -1798,7 +1798,7 @@ fun EchoPressExpandButtonGroup(
                 label = "echo_btn_group_weight_$idx"
             )
             val selected = idx == selectedIndex
-            val itemShape = echoG2Shape(tokens.pillCorner)
+            val itemShape = echoG2Shape(tokens.navPillCorner)
             Box(
                 modifier = Modifier
                     .weight(weight)
@@ -1806,7 +1806,7 @@ fun EchoPressExpandButtonGroup(
                     .clip(itemShape)
                     .background(
                         if (selected) tokens.textPrimary
-                        else tokens.bgSurfaceMuted.copy(alpha = if (tokens.isLiquidGlass) 0.72f else 1f)
+                        else tokens.bgSubtle.copy(alpha = if (tokens.isLiquidGlass) 0.72f else 1f)
                     )
                     .border(
                         width = if (selected) 0.dp else 0.75.dp,

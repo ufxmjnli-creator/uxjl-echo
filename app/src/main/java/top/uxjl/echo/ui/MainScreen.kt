@@ -5519,7 +5519,7 @@ private fun LargeScreenContentFeedPane(
     }
     if (tokens.isLiquidGlass && !hideFloatingHeader) {
         EchoProgressiveTopScrim(
-            height = maxOf(80.dp, measuredHeaderDp + 14.dp),
+            height = maxOf(80.dp, with(LocalDensity.current) { floatingHeaderHeightPx.toDp() } + 14.dp),
             modifier = Modifier.align(Alignment.TopCenter)
         )
         Box(
