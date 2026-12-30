@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.view.WindowManager
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -49,6 +50,7 @@ class MainActivity : FragmentActivity() {
 
     private var listenerGranted by mutableStateOf(false)
     private var isLocked by mutableStateOf(false)
+    private var lockErrorHint by mutableStateOf<String?>(null)
     private var lastBackgroundAtMs: Long = 0L
 
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
@@ -59,7 +61,7 @@ class MainActivity : FragmentActivity() {
         listenerGranted = isNotificationServiceEnabled()
 
         if (shouldRequireLock()) {
-            isLocked = true
+            setLockedState(true)
             promptBiometricUnlock()
         }
 
@@ -76,6 +78,16 @@ class MainActivity : FragmentActivity() {
 
             LaunchedEffect(effectiveTheme) {
                 applyImmersiveEdgeToEdge(isDarkTheme = effectiveTheme == EchoUiTheme.ECHO_2022)
+            }
+
+            LaunchedEffect(flags.enableBiometricLock) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    setRecentsScreenshotEnabled(!flags.enableBiometricLock)
+                }
+            }
+
+            LaunchedEffect(isLocked) {
+                updateWindowSecureFlag(isLocked)
             }
 
             EchoTheme(theme = effectiveTheme) {
@@ -100,7 +112,7 @@ class MainActivity : FragmentActivity() {
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "通知归档与聊天记录已受隐私锁保护",
+                                text = lockErrorHint ?: "通知归档与聊天记录已受隐私锁保护",
                                 color = tokens.textMuted,
                                 fontSize = 13.5.sp
                             )
@@ -127,6 +139,22 @@ class MainActivity : FragmentActivity() {
                     )
                 }
             }
+        }
+    }
+
+    private fun setLockedState(locked: Boolean) {
+        isLocked = locked
+        if (!locked) {
+            lockErrorHint = null
+        }
+        updateWindowSecureFlag(locked)
+    }
+
+    private fun updateWindowSecureFlag(locked: Boolean) {
+        if (locked) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
         }
     }
 
@@ -166,7 +194,7 @@ class MainActivity : FragmentActivity() {
         listenerGranted = isNotificationServiceEnabled()
         if (lastBackgroundAtMs > 0L && (System.currentTimeMillis() - lastBackgroundAtMs) > 30_000L) {
             if (shouldRequireLock() && !isLocked) {
-                isLocked = true
+                setLockedState(true)
                 promptBiometricUnlock()
             }
         }
@@ -193,13 +221,27 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun promptBiometricUnlock() {
+        lockErrorHint = null
         val executor = ContextCompat.getMainExecutor(this)
         val prompt = BiometricPrompt(
             this,
             executor,
             object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                    isLocked = false
+                    setLockedState(false)
+                }
+
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    setLockedState(true)
+                    lockErrorHint = when (errorCode) {
+                        BiometricPrompt.ERROR_USER_CANCELED,
+                        BiometricPrompt.ERROR_NEGATIVE_BUTTON,
+                        BiometricPrompt.ERROR_CANCELED,
+                        BiometricPrompt.ERROR_TIMEOUT -> "验证已取消，点按下方按钮重试"
+                        BiometricPrompt.ERROR_LOCKOUT,
+                        BiometricPrompt.ERROR_LOCKOUT_PERMANENT -> "验证失败次数过多，请稍后再试或使用锁屏密码"
+                        else -> "验证未完成，请点按下方按钮重试"
+                    }
                 }
             }
         )
@@ -218,7 +260,9 @@ class MainActivity : FragmentActivity() {
         try {
             prompt.authenticate(builder.build())
         } catch (_: Throwable) {
-            isLocked = false
+            // Fail closed: never unlock on biometric prompt exceptions
+            setLockedState(true)
+            lockErrorHint = "暂时无法调起系统验证，请重试"
         }
     }
 

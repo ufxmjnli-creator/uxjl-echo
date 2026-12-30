@@ -12,6 +12,9 @@ interface NotificationDao {
     @Query("SELECT * FROM notifications ORDER BY timestamp DESC LIMIT 2000")
     fun observeAll(): Flow<List<NotificationEntity>>
 
+    @Query("SELECT * FROM notifications ORDER BY timestamp DESC LIMIT :limit OFFSET :offset")
+    suspend fun getExportPage(limit: Int, offset: Int): List<NotificationEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(entity: NotificationEntity): Long
 
@@ -44,6 +47,9 @@ interface NotificationDao {
 
     @Query("SELECT COUNT(*) FROM notifications WHERE packageName = :pkg AND title = :title AND timestamp = :ts")
     suspend fun countExactNotification(pkg: String, title: String, ts: Long): Int
+
+    @Query("SELECT COUNT(*) FROM notifications WHERE packageName = :pkg AND title = :title AND content = :content AND timestamp = :ts")
+    suspend fun countExactNotificationWithContent(pkg: String, title: String, content: String, ts: Long): Int
 
     @Query("DELETE FROM notifications WHERE id = :id")
     suspend fun deleteById(id: Long)

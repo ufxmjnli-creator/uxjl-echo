@@ -28,8 +28,9 @@ object WebhookDispatcher {
         timestamp: Long
     ): WebhookResult = withContext(Dispatchers.IO) {
         val trimmed = rawUrl.trim()
-        if (!trimmed.startsWith("https://", ignoreCase = true)) {
-            return@withContext WebhookResult(false, "安全策略仅允许 https:// 加密地址")
+        val validation = NetworkSecurityGuard.validateHttpsPublicUrl(trimmed)
+        if (!validation.ok) {
+            return@withContext WebhookResult(false, validation.errorMessage)
         }
 
         val effectiveMethod = if (method.equals("GET", ignoreCase = true)) "GET" else "POST"
@@ -45,8 +46,8 @@ object WebhookDispatcher {
                 requestMethod = effectiveMethod
                 connectTimeout = CONNECT_TIMEOUT_MS
                 readTimeout = READ_TIMEOUT_MS
-                instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "Echo-Android/1.6")
+                instanceFollowRedirects = false
+                setRequestProperty("User-Agent", "Echo-Android/26.12")
                 if (effectiveMethod == "POST") {
                     doOutput = true
                     setRequestProperty("Content-Type", "application/json; charset=utf-8")
@@ -73,10 +74,10 @@ object WebhookDispatcher {
             }
 
             val code = conn.responseCode
-            if (code in 200..299) {
-                WebhookResult(true, "转发成功 (HTTP $code)")
-            } else {
-                WebhookResult(false, "服务端返回 HTTP $code")
+            when {
+                code in 200..299 -> WebhookResult(true, "转发成功 (HTTP $code)")
+                code in 300..399 -> WebhookResult(false, "服务端发生重定向，已中止转发")
+                else -> WebhookResult(false, "服务端返回 HTTP $code")
             }
         } catch (t: Throwable) {
             WebhookResult(false, "转发失败：${t.message ?: "网络异常"}")

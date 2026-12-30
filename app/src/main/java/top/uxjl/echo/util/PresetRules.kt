@@ -1,6 +1,8 @@
 package top.uxjl.echo.util
 
 import android.content.Context
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 import top.uxjl.echo.data.FilterRuleEntity
@@ -12,6 +14,7 @@ object PresetRules {
     const val PRESET_RULES_VERSION = 3
     private const val PREFS_NAME = "echo_preset_rules_meta"
     private const val KEY_VERSION = "preset_rules_version"
+    private val syncMutex = Mutex()
 
     fun defaults(): List<FilterRuleEntity> = listOf(
         FilterRuleEntity(
@@ -56,15 +59,15 @@ object PresetRules {
         )
     )
 
-    suspend fun syncPresetsIfNeeded(context: Context, dao: NotificationDao) {
+    suspend fun syncPresetsIfNeeded(context: Context, dao: NotificationDao) = syncMutex.withLock {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         if (dao.countRules() == 0) {
             dao.insertRules(defaults())
             prefs.edit().putInt(KEY_VERSION, PRESET_RULES_VERSION).apply()
-            return
+            return@withLock
         }
         val savedVersion = prefs.getInt(KEY_VERSION, 0)
-        if (savedVersion >= PRESET_RULES_VERSION) return
+        if (savedVersion >= PRESET_RULES_VERSION) return@withLock
 
         val latestByName = defaults().associateBy { it.name }
         val existingPresets = dao.getPresetRules()
@@ -117,23 +120,33 @@ object PresetRules {
 
     fun importFromJson(rawJson: String): List<FilterRuleEntity> {
         val trimmed = rawJson.trim()
-        val arr = if (trimmed.startsWith("[")) {
-            JSONArray(trimmed)
-        } else {
-            JSONObject(trimmed).getJSONArray("rules")
+        if (trimmed.isEmpty()) return emptyList()
+        val arr = try {
+            if (trimmed.startsWith("[")) {
+                JSONArray(trimmed)
+            } else {
+                JSONObject(trimmed).optJSONArray("rules") ?: return emptyList()
+            }
+        } catch (_: Throwable) {
+            return emptyList()
         }
         val result = mutableListOf<FilterRuleEntity>()
         for (i in 0 until arr.length()) {
-            val obj = arr.getJSONObject(i)
+            val obj = arr.optJSONObject(i) ?: continue
             val name = obj.optString("name").trim()
             if (name.isEmpty()) continue
+            val pattern = obj.optString("pattern", "")
+            val isRegex = obj.optBoolean("isRegex", true)
+            if (pattern.isNotBlank() && !RuleEngine.validatePattern(pattern, isRegex).ok) {
+                continue
+            }
             result.add(
                 FilterRuleEntity(
                     name = name,
                     enabled = obj.optBoolean("enabled", true),
                     packageFilter = obj.optString("packageFilter", "*").ifBlank { "*" },
-                    pattern = obj.optString("pattern", ""),
-                    isRegex = obj.optBoolean("isRegex", true),
+                    pattern = pattern,
+                    isRegex = isRegex,
                     action = obj.optString("action", RuleAction.DISMISS_ARCHIVE),
                     cooldownSec = obj.optInt("cooldownSec", 0).coerceAtLeast(0),
                     isPreset = false,

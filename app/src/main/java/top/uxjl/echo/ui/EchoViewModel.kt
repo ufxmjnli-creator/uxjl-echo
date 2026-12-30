@@ -10,11 +10,18 @@ import android.content.ContentValues
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.uxjl.echo.EchoApp
@@ -35,7 +42,7 @@ import top.uxjl.echo.util.LanMirrorServer
 import top.uxjl.echo.util.LocalStressTestGenerator
 import top.uxjl.echo.util.StressTestReport
 import top.uxjl.echo.util.LanMirrorState
-import java.util.Calendar
+import androidx.room.withTransaction
 import top.uxjl.echo.util.NotificationActionCache
 import top.uxjl.echo.widget.EchoWidgetProvider
 import top.uxjl.echo.util.WebhookDispatcher
@@ -115,31 +122,32 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    @OptIn(FlowPreview::class)
+    private val debouncedQuery = _query
+        .debounce { if (it.isBlank()) 0L else 150L }
+        .distinctUntilChanged()
+
     private val filterCriteria = combine(
         _view,
         _selectedCategory,
         _selectedPackage,
-        _query
+        debouncedQuery
     ) { view, category, pkg, query ->
         FilterCriteria(view, category, pkg, query)
     }
 
-    private val metaState = combine(EchoFeatureConfig.flags, LanMirrorServer.state) { f, lan -> f to lan }
-
-    val uiState: StateFlow<UiState> = combine(
+    private val coreUiState = combine(
         dao.observeAll(),
         dao.observeMutedApps(),
         dao.observeRules(),
-        metaState,
+        EchoFeatureConfig.flags,
         filterCriteria
-    ) { items, mutedApps, rules, meta, criteria ->
-        val flags = meta.first
-        val lanMirror = meta.second
+    ) { items, mutedApps, rules, flags, criteria ->
         val q = criteria.query.trim().lowercase()
         val effectiveCategory = if (flags.enableAutoCategorize) criteria.selectedCategory else null
         val rawFiltered = items.filter { item ->
             val matchView = when (criteria.view) {
-                NavView.ALL -> true
+                NavView.ALL -> !item.isClipboard && !item.wasFiltered
                 NavView.THREADS -> !item.isClipboard
                 NavView.OTP -> item.otpCode != null
                 NavView.PICKUP -> !item.pickupCode.isNullOrBlank()
@@ -206,19 +214,16 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
             }
             .sortedByDescending { it.latestItem.timestamp }
 
-        val nowCal = Calendar.getInstance()
-        val curYear = nowCal.get(Calendar.YEAR)
-        val curMonth = nowCal.get(Calendar.MONTH)
-        val curDay = nowCal.get(Calendar.DAY_OF_YEAR)
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.now(zone)
         var tExp = 0L; var tInc = 0L; var mExp = 0L; var mInc = 0L
-        val itemCal = Calendar.getInstance()
         for (it in items) {
             val cents = it.billAmountCents ?: continue
-            itemCal.timeInMillis = it.timestamp
-            if (itemCal.get(Calendar.YEAR) == curYear && itemCal.get(Calendar.MONTH) == curMonth) {
+            val d = Instant.ofEpochMilli(it.timestamp).atZone(zone).toLocalDate()
+            if (d.year == today.year && d.monthValue == today.monthValue) {
                 val isInc = it.billType == "INCOME"
                 if (isInc) mInc += cents else mExp += cents
-                if (itemCal.get(Calendar.DAY_OF_YEAR) == curDay) {
+                if (d.dayOfMonth == today.dayOfMonth) {
                     if (isInc) tInc += cents else tExp += cents
                 }
             }
@@ -230,7 +235,6 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
             filteredItems = filtered,
             threads = threads,
             billSummary = billSummary,
-            lanMirror = lanMirror,
             mutedApps = mutedApps,
             rules = rules,
             noiseStats = stats,
@@ -240,10 +244,22 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
             selectedPackage = criteria.selectedPackage,
             query = criteria.query
         )
+    }.flowOn(Dispatchers.Default)
+
+    val uiState: StateFlow<UiState> = combine(
+        coreUiState,
+        _query,
+        LanMirrorServer.state
+    ) { core, rawQuery, lanMirror ->
+        core.copy(query = rawQuery, lanMirror = lanMirror)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState())
 
     fun updateFeatureFlags(transform: (EchoFeatureFlags) -> EchoFeatureFlags) {
-        EchoFeatureConfig.update(getApplication(), transform)
+        val before = EchoFeatureConfig.current(getApplication())
+        val after = EchoFeatureConfig.update(getApplication(), transform)
+        if (before.enableBiometricLock != after.enableBiometricLock) {
+            EchoWidgetProvider.requestUpdate(getApplication())
+        }
     }
 
     fun selectView(view: NavView) {
@@ -351,7 +367,7 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
                 appName = "Echo 回声",
                 packageName = "top.uxjl.echo",
                 title = "Webhook 测试通知",
-                content = "你的验证码是 849201，这是一条来自 Echo v1.6.0 的转发测试。",
+                content = "你的验证码是 849201，这是一条来自 Echo 26.12.57 的转发测试。",
                 otpCode = "849201",
                 category = AppCategory.TOOLS.code,
                 timestamp = System.currentTimeMillis()
@@ -470,9 +486,27 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private suspend fun loadAllNotificationsForExport(): List<NotificationEntity> {
+        val db = NotiDatabase.getInstance(getApplication())
+        return db.withTransaction {
+            val all = ArrayList<NotificationEntity>(512)
+            val pageSize = 500
+            var offset = 0
+            while (true) {
+                val page = dao.getExportPage(limit = pageSize, offset = offset)
+                if (page.isEmpty()) break
+                all.addAll(page)
+                if (page.size < pageSize) break
+                offset += pageSize
+            }
+            all
+        }
+    }
+
     fun exportCsvToUri(uri: Uri, onDone: (Boolean, String) -> Unit) {
-        viewModelScope.launch {
-            val res = CsvExporter.exportToUri(getApplication(), uri, uiState.value.allItems)
+        viewModelScope.launch(Dispatchers.IO) {
+            val allItems = loadAllNotificationsForExport()
+            val res = CsvExporter.exportToUri(getApplication(), uri, allItems)
             onDone(res.first, res.second)
         }
     }
@@ -485,21 +519,23 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun exportBackupToUri(uri: Uri, onDone: (Boolean, String) -> Unit) {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             val s = uiState.value
-            val res = EchoBackupManager.exportBackup(getApplication(), uri, s.allItems, s.rules, s.mutedApps)
+            val allItems = loadAllNotificationsForExport()
+            val res = EchoBackupManager.exportBackup(getApplication(), uri, allItems, s.rules, s.mutedApps)
             onDone(res.first, res.second)
         }
     }
 
     fun exportCsvToDownloads(fileName: String, onDone: (Boolean, String) -> Unit) {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             val uri = createDownloadsUri(fileName, "text/csv")
             if (uri == null) {
                 onDone(false, "无法创建导出文件")
                 return@launch
             }
-            val res = CsvExporter.exportToUri(getApplication(), uri, uiState.value.allItems)
+            val allItems = loadAllNotificationsForExport()
+            val res = CsvExporter.exportToUri(getApplication(), uri, allItems)
             if (res.first) {
                 onDone(true, "已保存至下载目录/Echo/$fileName")
             } else {
@@ -509,14 +545,15 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun exportBackupToDownloads(fileName: String, onDone: (Boolean, String) -> Unit) {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             val uri = createDownloadsUri(fileName, "application/json")
             if (uri == null) {
                 onDone(false, "无法创建备份文件")
                 return@launch
             }
             val s = uiState.value
-            val res = EchoBackupManager.exportBackup(getApplication(), uri, s.allItems, s.rules, s.mutedApps)
+            val allItems = loadAllNotificationsForExport()
+            val res = EchoBackupManager.exportBackup(getApplication(), uri, allItems, s.rules, s.mutedApps)
             if (res.first) {
                 onDone(true, "已保存至下载目录/Echo/$fileName")
             } else {

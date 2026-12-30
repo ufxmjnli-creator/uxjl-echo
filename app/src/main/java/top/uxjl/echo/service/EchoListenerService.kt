@@ -3,21 +3,27 @@ package top.uxjl.echo.service
 import android.app.Notification
 import android.app.Person
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PersistableBundle
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.widget.Toast
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import top.uxjl.echo.EchoApp
 import top.uxjl.echo.config.EchoFeatureConfig
 import top.uxjl.echo.data.NotificationEntity
@@ -36,11 +42,15 @@ import top.uxjl.echo.util.RuleEvaluation
 import top.uxjl.echo.util.VoiceAnnouncer
 import top.uxjl.echo.util.WebhookDispatcher
 import top.uxjl.echo.widget.EchoWidgetProvider
+import java.util.concurrent.atomic.AtomicLong
 
 class EchoListenerService : NotificationListenerService() {
 
-    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val exceptionHandler = CoroutineExceptionHandler { _, _ -> }
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + exceptionHandler)
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val insertDedupMutex = Mutex()
+    private val lastRebindAttemptMs = AtomicLong(0L)
 
     private val screenshotHintRegex = Regex("""截屏|截图|(?i)screenshot""")
     private val systemNoiseRegex = Regex(
@@ -49,6 +59,23 @@ class EchoListenerService : NotificationListenerService() {
     private val progressTextRegex = Regex(
         """(?:正在下载|下载中|正在上传|上传中|正在安装|正在更新|同步中|备份中|传输中).*\d{1,3}%"""
     )
+
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        lastRebindAttemptMs.set(0L)
+    }
+
+    override fun onListenerDisconnected() {
+        super.onListenerDisconnected()
+        val now = System.currentTimeMillis()
+        val prev = lastRebindAttemptMs.get()
+        if (now - prev >= 60_000L && lastRebindAttemptMs.compareAndSet(prev, now)) {
+            try {
+                requestRebind(ComponentName(this, EchoListenerService::class.java))
+            } catch (_: Throwable) {
+            }
+        }
+    }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         val statusBarNoti = sbn ?: return
@@ -95,7 +122,13 @@ class EchoListenerService : NotificationListenerService() {
         } else {
             AppCategory.OTHER
         }
-        val now = System.currentTimeMillis()
+        val sysNow = System.currentTimeMillis()
+        val rawPostTime = statusBarNoti.postTime
+        val eventTime = if (rawPostTime in (sysNow - 86_400_000L)..(sysNow + 300_000L)) {
+            rawPostTime
+        } else {
+            sysNow
+        }
         val dao = (application as EchoApp).database.notificationDao()
 
         serviceScope.launch {
@@ -111,7 +144,7 @@ class EchoListenerService : NotificationListenerService() {
                     title = title,
                     content = content,
                     otpCode = otp,
-                    nowMs = now,
+                    nowMs = eventTime,
                     enableSafetyGuard = featureFlags.enableSafetyGuard
                 )
             } else {
@@ -129,7 +162,7 @@ class EchoListenerService : NotificationListenerService() {
             if (evaluation.shouldDropFromArchive) return@launch
 
             val savedImagePath = if (featureFlags.enableImageCapture) {
-                NotificationMediaStore.extractAndSaveImage(applicationContext, extras, now)
+                NotificationMediaStore.extractAndSaveImage(applicationContext, extras, eventTime)
             } else {
                 null
             }
@@ -139,37 +172,39 @@ class EchoListenerService : NotificationListenerService() {
             val effectiveContent = content.ifEmpty { if (savedImagePath != null) "[图片通知]" else "" }
 
             val dedupWindowMs = if (savedImagePath != null) 1_500L else 30_000L
-            val dupCount = dao.countRecentDuplicate(
-                pkg = pkg,
-                title = effectiveTitle,
-                content = effectiveContent,
-                sinceMs = now - dedupWindowMs
-            )
-            if (dupCount > 0) {
-                NotificationMediaStore.deleteFile(applicationContext, savedImagePath)
-                return@launch
-            }
-
-            val insertedId = dao.insert(
-                NotificationEntity(
-                    packageName = pkg,
-                    appName = appName,
+            val insertedId = insertDedupMutex.withLock {
+                val dupCount = dao.countRecentDuplicate(
+                    pkg = pkg,
                     title = effectiveTitle,
                     content = effectiveContent,
-                    otpCode = otp,
-                    pickupCode = pickupCode,
-                    billAmountCents = bill?.amountCents,
-                    billType = bill?.type,
-                    timestamp = now,
-                    isStarred = evaluation.shouldAutoStar,
-                    sourceDevice = "本机",
-                    category = category.code,
-                    imagePath = savedImagePath,
-                    wasFiltered = evaluation.shouldCancelFromShade,
-                    matchedRuleName = evaluation.matchedRuleName,
-                    isCloneApp = isCloneApp
+                    sinceMs = eventTime - dedupWindowMs
                 )
-            )
+                if (dupCount > 0) {
+                    NotificationMediaStore.deleteFile(applicationContext, savedImagePath)
+                    return@withLock -1L
+                }
+                dao.insert(
+                    NotificationEntity(
+                        packageName = pkg,
+                        appName = appName,
+                        title = effectiveTitle,
+                        content = effectiveContent,
+                        otpCode = otp,
+                        pickupCode = pickupCode,
+                        billAmountCents = bill?.amountCents,
+                        billType = bill?.type,
+                        timestamp = eventTime,
+                        isStarred = evaluation.shouldAutoStar,
+                        sourceDevice = "本机",
+                        category = category.code,
+                        imagePath = savedImagePath,
+                        wasFiltered = evaluation.shouldCancelFromShade,
+                        matchedRuleName = evaluation.matchedRuleName,
+                        isCloneApp = isCloneApp
+                    )
+                )
+            }
+            if (insertedId < 0L) return@launch
 
             if (featureFlags.enableDirectJump) {
                 PendingIntentCache.put(insertedId, contentIntent)
@@ -188,13 +223,23 @@ class EchoListenerService : NotificationListenerService() {
                 )
             }
 
-            // Feature: Auto-copy OTP to clipboard
+            // Feature: Auto-copy OTP to clipboard with Android 13+ sensitive flag
             if (otp != null && featureFlags.enableAutoCopyOtp) {
                 mainHandler.post {
                     try {
                         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                        cm?.setPrimaryClip(ClipData.newPlainText("Echo OTP", otp))
-                        Toast.makeText(applicationContext, "Echo 已复制验证码: $otp", Toast.LENGTH_SHORT).show()
+                        val clip = ClipData.newPlainText("Echo OTP", otp).apply {
+                            description.extras = PersistableBundle().apply {
+                                val key = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    ClipDescription.EXTRA_IS_SENSITIVE
+                                } else {
+                                    "android.content.extra.IS_SENSITIVE"
+                                }
+                                putBoolean(key, true)
+                            }
+                        }
+                        cm?.setPrimaryClip(clip)
+                        Toast.makeText(applicationContext, "Echo 已复制验证码", Toast.LENGTH_SHORT).show()
                     } catch (_: Throwable) {
                     }
                 }
@@ -232,7 +277,7 @@ class EchoListenerService : NotificationListenerService() {
                     content = effectiveContent,
                     otpCode = otp,
                     category = category.code,
-                    timestamp = now
+                    timestamp = eventTime
                 )
             }
         }
@@ -307,7 +352,7 @@ class EchoListenerService : NotificationListenerService() {
         @Suppress("DEPRECATION")
         val msgParcelables = extras.getParcelableArray(Notification.EXTRA_MESSAGES)
         if (!msgParcelables.isNullOrEmpty()) {
-            val formatted = msgParcelables.takeLast(1).mapNotNull { item ->
+            val formatted = msgParcelables.takeLast(3).mapNotNull { item ->
                 val b = item as? Bundle ?: return@mapNotNull null
                 val body = b.getCharSequence("text")?.toString()?.trim().orEmpty()
                 if (body.isEmpty()) return@mapNotNull null

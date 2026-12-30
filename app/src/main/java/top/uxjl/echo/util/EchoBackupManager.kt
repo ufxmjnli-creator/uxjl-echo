@@ -2,6 +2,7 @@ package top.uxjl.echo.util
 
 import android.content.Context
 import android.net.Uri
+import androidx.room.withTransaction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -9,10 +10,15 @@ import org.json.JSONObject
 import top.uxjl.echo.config.EchoFeatureConfig
 import top.uxjl.echo.data.FilterRuleEntity
 import top.uxjl.echo.data.MutedAppEntity
+import top.uxjl.echo.data.NotiDatabase
 import top.uxjl.echo.data.NotificationDao
 import top.uxjl.echo.data.NotificationEntity
+import java.io.ByteArrayOutputStream
+import java.io.File
 
 object EchoBackupManager {
+
+    private const val MAX_IMPORT_BYTES = 10 * 1024 * 1024
 
     suspend fun exportBackup(
         context: Context,
@@ -90,7 +96,8 @@ object EchoBackupManager {
                             put("isPickedUp", n.isPickedUp)
                             put("billAmountCents", n.billAmountCents ?: JSONObject.NULL)
                             put("billType", n.billType ?: JSONObject.NULL)
-                        put("isCloneApp", n.isCloneApp)
+                            put("isCloneApp", n.isCloneApp)
+                            put("imagePath", n.imagePath ?: JSONObject.NULL)
                             put("timestamp", n.timestamp)
                             put("isStarred", n.isStarred)
                             put("isClipboard", n.isClipboard)
@@ -119,8 +126,20 @@ object EchoBackupManager {
         existingRules: List<FilterRuleEntity>
     ): Pair<Boolean, String> = withContext(Dispatchers.IO) {
         try {
-            val raw = context.contentResolver.openInputStream(uri)?.use {
-                it.readBytes().toString(Charsets.UTF_8)
+            val raw = context.contentResolver.openInputStream(uri)?.use { input ->
+                val out = ByteArrayOutputStream()
+                val buf = ByteArray(8_192)
+                var total = 0
+                while (true) {
+                    val n = input.read(buf)
+                    if (n == -1) break
+                    total += n
+                    if (total > MAX_IMPORT_BYTES) {
+                        return@withContext false to "备份文件超过 10 MB 上限"
+                    }
+                    out.write(buf, 0, n)
+                }
+                out.toByteArray().toString(Charsets.UTF_8)
             } ?: return@withContext false to "无法读取备份文件"
 
             val root = JSONObject(raw)
@@ -128,6 +147,127 @@ object EchoBackupManager {
                 return@withContext false to "文件格式不匹配，请选择 Echo 备份 JSON"
             }
 
+            val mediaDirCanonical = try {
+                File(context.filesDir, "media").canonicalPath + File.separator
+            } catch (_: Throwable) {
+                ""
+            }
+
+            var mutedCount = 0
+            var ruleCount = 0
+            var notiCount = 0
+
+            val db = NotiDatabase.getInstance(context)
+            db.withTransaction {
+                root.optJSONArray("mutedApps")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val o = arr.optJSONObject(i) ?: continue
+                        val pkg = o.optString("packageName").trim()
+                        if (pkg.isNotEmpty()) {
+                            dao.muteApp(
+                                MutedAppEntity(
+                                    packageName = pkg,
+                                    appName = o.optString("appName", pkg),
+                                    createdAt = o.optLong("createdAt", System.currentTimeMillis())
+                                )
+                            )
+                            mutedCount++
+                        }
+                    }
+                }
+
+                val byName = existingRules.associateBy { it.name }
+                root.optJSONArray("rules")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val o = arr.optJSONObject(i) ?: continue
+                        val name = o.optString("name").trim()
+                        if (name.isEmpty()) continue
+                        val pattern = o.optString("pattern", "")
+                        val isRegex = o.optBoolean("isRegex", true)
+                        if (pattern.isNotBlank() && !RuleEngine.validatePattern(pattern, isRegex).ok) {
+                            continue
+                        }
+                        val prev = byName[name]
+                        dao.insertRule(
+                            FilterRuleEntity(
+                                id = prev?.id ?: 0,
+                                name = name,
+                                enabled = o.optBoolean("enabled", true),
+                                packageFilter = o.optString("packageFilter", "*").ifBlank { "*" },
+                                pattern = pattern,
+                                isRegex = isRegex,
+                                action = o.optString("action", "DISMISS_ARCHIVE"),
+                                cooldownSec = o.optInt("cooldownSec", 0).coerceAtLeast(0),
+                                isPreset = prev?.isPreset ?: o.optBoolean("isPreset", false),
+                                activeTimeRange = o.optString("activeTimeRange", "").let { if (RuleEngine.validateTimeRange(it).ok) it else "" }
+                            )
+                        )
+                        ruleCount++
+                    }
+                }
+
+                root.optJSONArray("notifications")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val o = arr.optJSONObject(i) ?: continue
+                        val pkg = o.optString("packageName").trim()
+                        if (pkg.isEmpty()) continue
+                        val ts = o.optLong("timestamp", System.currentTimeMillis())
+                        val title = o.optString("title", "")
+                        val content = o.optString("content", "")
+                        val dup = dao.countExactNotificationWithContent(pkg, title, content, ts)
+                        if (dup > 0) continue
+
+                        val rawImagePath = if (o.isNull("imagePath")) null else o.optString("imagePath").ifBlank { null }
+                        val safeImagePath = rawImagePath?.let { rel ->
+                            if (rel.startsWith("/") || rel.startsWith("\\")) return@let null
+                            try {
+                                val resolved = File(context.filesDir, rel).canonicalPath
+                                if (mediaDirCanonical.isNotEmpty() && resolved.startsWith(mediaDirCanonical)) rel else null
+                            } catch (_: Throwable) {
+                                null
+                            }
+                        }
+
+                        val rawBillCents = if (o.isNull("billAmountCents")) {
+                            null
+                        } else {
+                            when (val v = o.opt("billAmountCents")) {
+                                is Number -> v.toLong()
+                                else -> null
+                            }
+                        }
+
+                        dao.insert(
+                            NotificationEntity(
+                                packageName = pkg,
+                                appName = o.optString("appName", pkg),
+                                title = title,
+                                content = content,
+                                otpCode = if (o.isNull("otpCode")) null else o.optString("otpCode").ifBlank { null },
+                                pickupCode = if (o.isNull("pickupCode")) null else o.optString("pickupCode").ifBlank { null },
+                                isPickedUp = o.optBoolean("isPickedUp", false),
+                                billAmountCents = rawBillCents,
+                                billType = if (o.isNull("billType")) null else o.optString("billType").ifBlank { null },
+                                isCloneApp = o.optBoolean("isCloneApp", false),
+                                imagePath = safeImagePath,
+                                timestamp = ts,
+                                isStarred = o.optBoolean("isStarred", false),
+                                isClipboard = o.optBoolean("isClipboard", false),
+                                sourceDevice = o.optString("sourceDevice", "备份恢复"),
+                                category = o.optString("category", "OTHER"),
+                                wasFiltered = o.optBoolean("wasFiltered", false),
+                                matchedRuleName = if (o.isNull("matchedRuleName")) null else o.optString("matchedRuleName").ifBlank { null }
+                            )
+                        )
+                        notiCount++
+                    }
+                }
+            }
+
+            // Apply only non-sensitive preference flags after DB transaction succeeds.
+            // Security & network exfiltration settings (enableBiometricLock, enableSafetyGuard,
+            // enableOnlineRuleSync, ruleSyncUrl, dictSyncUrl, enableWebhook, webhookUrl,
+            // webhookMethod, webhookOnlyOtp, retentionDays) are preserved from current device.
             root.optJSONObject("flags")?.let { fj ->
                 EchoFeatureConfig.update(context) { cur ->
                     cur.copy(
@@ -145,98 +285,9 @@ object EchoBackupManager {
                         ignoreSystemStatusNoise = fj.optBoolean("ignoreSystemStatusNoise", cur.ignoreSystemStatusNoise),
                         enableAutoCopyOtp = fj.optBoolean("enableAutoCopyOtp", cur.enableAutoCopyOtp),
                         enableAutoDismissOtp = fj.optBoolean("enableAutoDismissOtp", cur.enableAutoDismissOtp),
-                        enableSafetyGuard = fj.optBoolean("enableSafetyGuard", cur.enableSafetyGuard),
-                        enableBiometricLock = fj.optBoolean("enableBiometricLock", cur.enableBiometricLock),
-                        enableOnlineRuleSync = fj.optBoolean("enableOnlineRuleSync", cur.enableOnlineRuleSync),
-                        ruleSyncUrl = fj.optString("ruleSyncUrl", cur.ruleSyncUrl),
-                        dictSyncUrl = fj.optString("dictSyncUrl", cur.dictSyncUrl),
-                        enableWebhook = fj.optBoolean("enableWebhook", cur.enableWebhook),
-                        webhookUrl = fj.optString("webhookUrl", cur.webhookUrl),
-                        webhookMethod = fj.optString("webhookMethod", cur.webhookMethod),
-                        webhookOnlyOtp = fj.optBoolean("webhookOnlyOtp", cur.webhookOnlyOtp),
-                        retentionDays = fj.optInt("retentionDays", cur.retentionDays),
                         selectedIconKey = fj.optString("selectedIconKey", cur.selectedIconKey),
                         enableHolidayAutoIcon = fj.optBoolean("enableHolidayAutoIcon", cur.enableHolidayAutoIcon)
                     )
-                }
-            }
-
-            var mutedCount = 0
-            root.optJSONArray("mutedApps")?.let { arr ->
-                for (i in 0 until arr.length()) {
-                    val o = arr.getJSONObject(i)
-                    val pkg = o.optString("packageName").trim()
-                    if (pkg.isNotEmpty()) {
-                        dao.muteApp(
-                            MutedAppEntity(
-                                packageName = pkg,
-                                appName = o.optString("appName", pkg),
-                                createdAt = o.optLong("createdAt", System.currentTimeMillis())
-                            )
-                        )
-                        mutedCount++
-                    }
-                }
-            }
-
-            var ruleCount = 0
-            val byName = existingRules.associateBy { it.name }
-            root.optJSONArray("rules")?.let { arr ->
-                for (i in 0 until arr.length()) {
-                    val o = arr.getJSONObject(i)
-                    val name = o.optString("name").trim()
-                    if (name.isEmpty()) continue
-                    val prev = byName[name]
-                    dao.insertRule(
-                        FilterRuleEntity(
-                            id = prev?.id ?: 0,
-                            name = name,
-                            enabled = o.optBoolean("enabled", true),
-                            packageFilter = o.optString("packageFilter", "*"),
-                            pattern = o.optString("pattern", ""),
-                            isRegex = o.optBoolean("isRegex", true),
-                            action = o.optString("action", "DISMISS_ARCHIVE"),
-                            cooldownSec = o.optInt("cooldownSec", 0),
-                            isPreset = prev?.isPreset ?: o.optBoolean("isPreset", false),
-                            activeTimeRange = o.optString("activeTimeRange", "")
-                        )
-                    )
-                    ruleCount++
-                }
-            }
-
-            var notiCount = 0
-            root.optJSONArray("notifications")?.let { arr ->
-                for (i in 0 until arr.length()) {
-                    val o = arr.getJSONObject(i)
-                    val pkg = o.optString("packageName").trim()
-                    if (pkg.isEmpty()) continue
-                    val ts = o.optLong("timestamp", System.currentTimeMillis())
-                    val title = o.optString("title", "")
-                    val content = o.optString("content", "")
-                    val dup = dao.countExactNotification(pkg, title, ts)
-                    if (dup > 0) continue
-                    dao.insert(
-                        NotificationEntity(
-                            packageName = pkg,
-                            appName = o.optString("appName", pkg),
-                            title = title,
-                            content = content,
-                            otpCode = if (o.isNull("otpCode")) null else o.optString("otpCode").ifBlank { null },
-                            pickupCode = if (o.isNull("pickupCode")) null else o.optString("pickupCode").ifBlank { null },
-                            isPickedUp = o.optBoolean("isPickedUp", false),
-                            billAmountCents = if (o.isNull("billAmountCents")) null else o.optLong("billAmountCents"),
-                            billType = if (o.isNull("billType")) null else o.optString("billType").ifBlank { null },
-                            timestamp = ts,
-                            isStarred = o.optBoolean("isStarred", false),
-                            isClipboard = o.optBoolean("isClipboard", false),
-                            sourceDevice = o.optString("sourceDevice", "备份恢复"),
-                            category = o.optString("category", "OTHER"),
-                            wasFiltered = o.optBoolean("wasFiltered", false),
-                            matchedRuleName = if (o.isNull("matchedRuleName")) null else o.optString("matchedRuleName").ifBlank { null }
-                        )
-                    )
-                    notiCount++
                 }
             }
 

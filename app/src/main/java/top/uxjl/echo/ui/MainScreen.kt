@@ -195,7 +195,6 @@ import top.uxjl.echo.ui.theme.rememberCombinedGlassBackdrop
 import top.uxjl.echo.ui.theme.rememberLiquidGlassBackdropState
 import top.uxjl.echo.ui.theme.arcGlassBorder
 import top.uxjl.echo.ui.theme.verticalFadingEdge
-import top.uxjl.echo.ui.theme.echoProgressiveTopBlur
 import top.uxjl.echo.ui.theme.MercurySplitBridge
 import top.uxjl.echo.util.AlertDispatcher
 import top.uxjl.echo.util.AppCategory
@@ -205,13 +204,21 @@ import top.uxjl.echo.util.NotificationActionCache
 import top.uxjl.echo.util.JumpOutcome
 import top.uxjl.echo.util.NotificationMediaStore
 import top.uxjl.echo.util.PendingIntentCache
-import java.text.SimpleDateFormat
-import java.util.Date
+import android.util.LruCache
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Collections
 import java.util.Locale
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 
-private val iconCache = mutableMapOf<String, ImageBitmap?>()
+private val iconCache = LruCache<String, ImageBitmap>(96)
+private val missingIconPackages: MutableSet<String> = Collections.synchronizedSet(mutableSetOf())
+private val TIME_ONLY_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault())
+private val SAME_YEAR_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("MM-dd HH:mm", Locale.getDefault())
+private val FULL_DATE_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.getDefault())
 
 private fun openNotificationListenerSettings(context: Context) {
     val needsNewTask = context !is android.app.Activity
@@ -306,8 +313,8 @@ fun MainScreen(
         runCatching {
             val pi = context.packageManager.getPackageInfo(context.packageName, 0)
             val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) pi.longVersionCode else @Suppress("DEPRECATION") pi.versionCode.toLong()
-            code to (pi.versionName ?: "26.12.13")
-        }.getOrDefault(261214L to "26.12.13")
+            code to (pi.versionName ?: "26.12.57")
+        }.getOrDefault(261258L to "26.12.57")
     }
     LaunchedEffect(hasListenerPermission, browseWithoutPermission) {
         val prefs = context.getSharedPreferences("echo_release_notes", Context.MODE_PRIVATE)
@@ -460,11 +467,13 @@ fun MainScreen(
                 Row(
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    val leftMod = when {
-                        isFoldablePortrait -> Modifier.width(246.dp).fillMaxHeight()
-                        isTabletLandscape3Pane -> Modifier.width(252.dp).fillMaxHeight()
-                        else -> Modifier.width(if (windowWidth >= 760.dp) 264.dp else 248.dp).fillMaxHeight()
+                    val sidebarWidth = if (isTabletLandscape3Pane) {
+                        (windowWidth * 0.24f).coerceIn(248.dp, 280.dp)
+                    } else {
+                        val minW = (260f * fontScale.coerceAtMost(1.15f)).dp
+                        (windowWidth * 0.36f).coerceIn(minW, 300.dp)
                     }
+                    val leftMod = Modifier.width(sidebarWidth).fillMaxHeight()
                     LargeScreenAppDirectoryPane(
                         state = state,
                         selectedAppKey = selectedAppPkg,
@@ -668,6 +677,8 @@ fun MainScreen(
                         LargeScreenContentFeedPane(
                             state = state,
                             selectedAppKey = selectedAppPkg,
+                            selectedItemId = if (isTabletLandscape3Pane) syncedDetail?.id else null,
+                            selectedThreadKey = activeThreadKey,
                             hasListenerPermission = hasListenerPermission,
                             onGrantPermission = { openNotificationListenerSettings(context) },
                             viewModel = viewModel,
@@ -2851,8 +2862,10 @@ private fun NotificationDetailSheet(
 private fun AppIconBadge(packageName: String, appName: String, sizeDp: Int) {
     val tokens = LocalUxjlTokens.current
     val context = LocalContext.current
-    val bitmap = remember(packageName) {
-        iconCache.getOrPut(packageName) {
+    val cached = remember(packageName) { iconCache.get(packageName) }
+    val bitmap by produceState<ImageBitmap?>(initialValue = cached, key1 = packageName) {
+        if (value != null || missingIconPackages.contains(packageName)) return@produceState
+        val loaded = withContext(Dispatchers.IO) {
             try {
                 val drawable = context.packageManager.getApplicationIcon(packageName)
                 drawableToBitmap(drawable)?.asImageBitmap()
@@ -2860,11 +2873,19 @@ private fun AppIconBadge(packageName: String, appName: String, sizeDp: Int) {
                 null
             }
         }
+        if (loaded != null) {
+            iconCache.put(packageName, loaded)
+            value = loaded
+        } else {
+            if (missingIconPackages.size > 128) missingIconPackages.clear()
+            missingIconPackages.add(packageName)
+        }
     }
 
-    if (bitmap != null) {
+    val bmp = bitmap
+    if (bmp != null) {
         Image(
-            bitmap = bitmap,
+            bitmap = bmp,
             contentDescription = appName,
             modifier = Modifier
                 .size(sizeDp.dp)
@@ -2890,7 +2911,15 @@ private fun AppIconBadge(packageName: String, appName: String, sizeDp: Int) {
 
 private fun drawableToBitmap(drawable: Drawable): Bitmap? {
     if (drawable is BitmapDrawable && drawable.bitmap != null) {
-        return drawable.bitmap
+        val src = drawable.bitmap
+        if (src.width <= 128 && src.height <= 128) return src
+        val scale = 128f / maxOf(src.width, src.height)
+        return Bitmap.createScaledBitmap(
+            src,
+            (src.width * scale).toInt().coerceAtLeast(1),
+            (src.height * scale).toInt().coerceAtLeast(1),
+            true
+        )
     }
     val w = drawable.intrinsicWidth.takeIf { it > 0 } ?: 96
     val h = drawable.intrinsicHeight.takeIf { it > 0 } ?: 96
@@ -4997,6 +5026,8 @@ private fun SidebarAppItemRow(
 private fun LargeScreenContentFeedPane(
     state: UiState,
     selectedAppKey: String?,
+    selectedItemId: Long? = null,
+    selectedThreadKey: String? = null,
     hasListenerPermission: Boolean,
     onGrantPermission: () -> Unit,
     viewModel: EchoViewModel,
@@ -5279,11 +5310,16 @@ private fun LargeScreenContentFeedPane(
                 }
             }
         } else {
-            val groupedThreads = remember(pageThreads) {
-                pageThreads.groupBy { resolveTimeGroupLabel(it.latestItem.timestamp) }.entries.toList()
+            val isThreadsMode = pageView == NavView.THREADS && pageAppKey == null
+            val groupedThreads = remember(isThreadsMode, pageThreads) {
+                if (isThreadsMode) {
+                    pageThreads.groupBy { resolveTimeGroupLabel(it.latestItem.timestamp) }.entries.toList()
+                } else emptyList()
             }
-            val groupedItems = remember(pageItems) {
-                pageItems.groupBy { resolveTimeGroupLabel(it.timestamp) }.entries.toList()
+            val groupedItems = remember(isThreadsMode, pageItems) {
+                if (!isThreadsMode) {
+                    pageItems.groupBy { resolveTimeGroupLabel(it.timestamp) }.entries.toList()
+                } else emptyList()
             }
             val measuredHeaderDp = with(density) { floatingHeaderHeightPx.toDp() }
             val feedTopPad = when {
@@ -5312,9 +5348,9 @@ private fun LargeScreenContentFeedPane(
                     bottom = navBottom + 24.dp
                 )
             ) {
-                if (pageView == NavView.THREADS && pageAppKey == null) {
+                if (isThreadsMode) {
                     groupedThreads.forEachIndexed { groupIdx, (label, groupList) ->
-                        item(key = "thread_hdr_$label") {
+                        item(key = "thread_hdr_$label", contentType = "hdr") {
                             Text(
                                 text = label,
                                 color = tokens.textMuted,
@@ -5328,7 +5364,7 @@ private fun LargeScreenContentFeedPane(
                                 )
                             )
                         }
-                        itemsIndexed(groupList, key = { _, thread -> thread.key }) { idx, thread ->
+                        itemsIndexed(groupList, key = { _, thread -> thread.key }, contentType = { _, _ -> "thread" }) { idx, thread ->
                             Box(
                                 modifier = Modifier.animateItem(
                                     fadeInSpec = EchoMotion.effectsFast(),
@@ -5338,7 +5374,7 @@ private fun LargeScreenContentFeedPane(
                             ) {
                                 ThreadSummaryCard(
                                     thread = thread,
-                                    isSelected = false,
+                                    isSelected = thread.key == selectedThreadKey,
                                     isFirstInGroup = idx == 0,
                                     isLastInGroup = idx == groupList.lastIndex,
                                     onClick = { onOpenThread(thread) }
@@ -5348,7 +5384,7 @@ private fun LargeScreenContentFeedPane(
                     }
                 } else {
                     groupedItems.forEachIndexed { groupIdx, (label, groupList) ->
-                        item(key = "item_hdr_$label") {
+                        item(key = "item_hdr_$label", contentType = "hdr") {
                             Text(
                                 text = label,
                                 color = tokens.textMuted,
@@ -5362,7 +5398,7 @@ private fun LargeScreenContentFeedPane(
                                 )
                             )
                         }
-                        itemsIndexed(groupList, key = { _, item -> item.id }) { idx, item ->
+                        itemsIndexed(groupList, key = { _, item -> item.id }, contentType = { _, _ -> "item" }) { idx, item ->
                             val cardFocusState = when {
                                 !tokens.isLiquidGlass || focusedCardId == null -> LiquidCardFocusState.NONE
                                 item.id == focusedCardId -> LiquidCardFocusState.FOCUSED
@@ -5382,7 +5418,7 @@ private fun LargeScreenContentFeedPane(
                                 NotificationCard(
                                     item = item,
                                     tapToOpenApp = state.flags.tapCardToOpenApp,
-                                    isSelected = false,
+                                    isSelected = item.id == selectedItemId,
                                     isParallelMode = false,
                                     isFirstInGroup = idx == 0,
                                     isLastInGroup = idx == groupList.lastIndex,
@@ -5442,41 +5478,28 @@ private fun LargeScreenContentFeedPane(
 
 
 private fun formatCardTimestamp(timestamp: Long): String {
-    val nowCal = java.util.Calendar.getInstance()
-    val itemCal = java.util.Calendar.getInstance().apply { timeInMillis = timestamp }
-    val timeOnly = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(timestamp))
-    val sameYear = nowCal.get(java.util.Calendar.YEAR) == itemCal.get(java.util.Calendar.YEAR)
-    if (sameYear && nowCal.get(java.util.Calendar.DAY_OF_YEAR) == itemCal.get(java.util.Calendar.DAY_OF_YEAR)) {
-        return timeOnly
+    val zone = ZoneId.systemDefault()
+    val today = LocalDate.now(zone)
+    val itemZdt = Instant.ofEpochMilli(timestamp).atZone(zone)
+    val itemDate = itemZdt.toLocalDate()
+    val timeOnly = TIME_ONLY_FMT.format(itemZdt)
+    return when {
+        itemDate == today -> timeOnly
+        itemDate == today.minusDays(1) -> "昨天 $timeOnly"
+        itemDate.year == today.year -> SAME_YEAR_FMT.format(itemZdt)
+        else -> FULL_DATE_FMT.format(itemZdt)
     }
-    val yesterdayCal = (nowCal.clone() as java.util.Calendar).apply {
-        add(java.util.Calendar.DAY_OF_YEAR, -1)
-    }
-    if (yesterdayCal.get(java.util.Calendar.YEAR) == itemCal.get(java.util.Calendar.YEAR) &&
-        yesterdayCal.get(java.util.Calendar.DAY_OF_YEAR) == itemCal.get(java.util.Calendar.DAY_OF_YEAR)
-    ) {
-        return "昨天 $timeOnly"
-    }
-    val pattern = if (sameYear) "MM-dd HH:mm" else "yyyy-MM-dd HH:mm"
-    return SimpleDateFormat(pattern, Locale.getDefault()).format(Date(timestamp))
 }
 
 private fun resolveTimeGroupLabel(timestamp: Long): String {
-    val nowCal = java.util.Calendar.getInstance()
-    val itemCal = java.util.Calendar.getInstance().apply { timeInMillis = timestamp }
-    val sameYear = nowCal.get(java.util.Calendar.YEAR) == itemCal.get(java.util.Calendar.YEAR)
-    if (sameYear && nowCal.get(java.util.Calendar.DAY_OF_YEAR) == itemCal.get(java.util.Calendar.DAY_OF_YEAR)) {
-        return "今天"
+    val zone = ZoneId.systemDefault()
+    val today = LocalDate.now(zone)
+    val itemDate = Instant.ofEpochMilli(timestamp).atZone(zone).toLocalDate()
+    return when {
+        itemDate == today -> "今天"
+        itemDate == today.minusDays(1) -> "昨天"
+        else -> "更早"
     }
-    val yesterdayCal = (nowCal.clone() as java.util.Calendar).apply {
-        add(java.util.Calendar.DAY_OF_YEAR, -1)
-    }
-    if (yesterdayCal.get(java.util.Calendar.YEAR) == itemCal.get(java.util.Calendar.YEAR) &&
-        yesterdayCal.get(java.util.Calendar.DAY_OF_YEAR) == itemCal.get(java.util.Calendar.DAY_OF_YEAR)
-    ) {
-        return "昨天"
-    }
-    return "更早"
 }
 
 @Composable

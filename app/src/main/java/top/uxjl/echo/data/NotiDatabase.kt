@@ -23,6 +23,9 @@ abstract class NotiDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE notifications ADD COLUMN category TEXT NOT NULL DEFAULT 'OTHER'")
                 db.execSQL("ALTER TABLE notifications ADD COLUMN imagePath TEXT")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_notifications_timestamp ON notifications (timestamp)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_notifications_packageName ON notifications (packageName)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_notifications_isClipboard ON notifications (isClipboard)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_notifications_category ON notifications (category)")
                 db.execSQL(
                     "CREATE TABLE IF NOT EXISTS muted_apps (" +
@@ -52,13 +55,11 @@ abstract class NotiDatabase : RoomDatabase() {
             }
         }
 
-
         private val MIGRATION_3_4 = object : Migration(3, 4) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE filter_rules ADD COLUMN activeTimeRange TEXT NOT NULL DEFAULT ''")
             }
         }
-
 
         private val MIGRATION_4_5 = object : Migration(4, 5) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -66,7 +67,6 @@ abstract class NotiDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE notifications ADD COLUMN isPickedUp INTEGER NOT NULL DEFAULT 0")
             }
         }
-
 
         private val MIGRATION_5_6 = object : Migration(5, 6) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -89,7 +89,6 @@ abstract class NotiDatabase : RoomDatabase() {
                     "uxjl_echo.db"
                 )
                     .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
-                    .fallbackToDestructiveMigration()
                     .build()
                     .also { INSTANCE = it }
             }

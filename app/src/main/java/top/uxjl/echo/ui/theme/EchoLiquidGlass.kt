@@ -23,6 +23,13 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
@@ -452,6 +459,19 @@ fun Modifier.echoLiquidGlass(
         Modifier
     }
 
+    val adaptiveRenderEffect = remember(tuning.experimentalAdaptive) {
+        if (tuning.experimentalAdaptive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            try {
+                val adaptiveShader = RuntimeShader(ADAPTIVE_GLASS_AGSL).apply {
+                    setFloatUniform("adaptiveStrength", 0.80f)
+                }
+                RenderEffect.createRuntimeShaderEffect(adaptiveShader, "content")
+            } catch (_: Throwable) {
+                null
+            }
+        } else null
+    }
+
     this.then(touchTrackerModifier).drawBackdrop(
         backdrop = backdrop,
         shape = { RoundedCornerShape(cornerRadius) },
@@ -471,14 +491,8 @@ fun Modifier.echoLiquidGlass(
                     chromaticAberration = useChromatic
                 )
             }
-            if (tuning.experimentalAdaptive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                try {
-                    val adaptiveShader = RuntimeShader(ADAPTIVE_GLASS_AGSL).apply {
-                        setFloatUniform("adaptiveStrength", 0.80f)
-                    }
-                    effect(RenderEffect.createRuntimeShaderEffect(adaptiveShader, "content"))
-                } catch (_: Throwable) {
-                }
+            if (adaptiveRenderEffect != null) {
+                effect(adaptiveRenderEffect)
             }
         },
         highlight = {
@@ -856,7 +870,8 @@ fun EchoLiquidSlider(
     value: Float,
     onValueChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
-    valueRange: ClosedFloatingPointRange<Float> = 0f..1f
+    valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
+    contentDescription: String? = null
 ) {
     val tokens = LocalUxjlTokens.current
     val view = LocalView.current
@@ -905,10 +920,23 @@ fun EchoLiquidSlider(
     val thumbRestH = 18.dp
     val thumbRestWPx = with(density) { thumbRestW.toPx() }
 
+    val percentInt = (fraction * 100f).toInt().coerceIn(0, 100)
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(34.dp)
+            .heightIn(min = 48.dp)
+            .semantics(mergeDescendants = true) {
+                if (!contentDescription.isNullOrBlank()) {
+                    this.contentDescription = contentDescription
+                }
+                progressBarRangeInfo = ProgressBarRangeInfo(value.coerceIn(valueRange.start, valueRange.endInclusive), valueRange)
+                stateDescription = "${percentInt}%"
+                setProgress { target ->
+                    val clamped = target.coerceIn(valueRange.start, valueRange.endInclusive)
+                    latestOnValueChange(clamped)
+                    true
+                }
+            }
             .onSizeChanged { trackWidthPx = it.width.toFloat().coerceAtLeast(1f) }
             .pointerInput(valueRange) {
                 awaitEachGesture {
@@ -1184,7 +1212,13 @@ fun MercuryMetaballPreview(
     val blendKPx = with(density) { 26.dp.toPx() }
     val beadRadiusPx = with(density) { (if (isDraggingBead) 22.dp else 19.dp).toPx() }
 
-    val metaballEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && boxSize.width > 10f && boxSize.height > 10f) {
+    val cachedMetaballShader = remember {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            try { RuntimeShader(MERCURY_METABALL_AGSL) } catch (_: Throwable) { null }
+        } else null
+    }
+
+    val metaballEffect = if (cachedMetaballShader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && boxSize.width > 10f && boxSize.height > 10f) {
         val cAx = boxSize.width * 0.42f
         val cAy = boxSize.height * 0.5f
         val halfAW = (boxSize.width * 0.30f).coerceAtLeast(48f)
@@ -1198,7 +1232,7 @@ fun MercuryMetaballPreview(
             view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
         }
         try {
-            val shader = RuntimeShader(MERCURY_METABALL_AGSL).apply {
+            val shader = cachedMetaballShader.apply {
                 setFloatUniform("size", boxSize.width, boxSize.height)
                 setFloatUniform("centerA", cAx, cAy)
                 setFloatUniform("halfA", halfAW, halfAH)

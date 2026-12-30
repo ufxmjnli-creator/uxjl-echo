@@ -2,7 +2,9 @@ package top.uxjl.echo.util
 
 import top.uxjl.echo.data.FilterRuleEntity
 import top.uxjl.echo.data.RuleAction
-import java.util.Calendar
+import java.time.Instant
+import java.time.ZoneId
+import java.util.regex.PatternSyntaxException
 
 data class RuleEvaluation(
     val shouldCancelFromShade: Boolean = false,
@@ -13,8 +15,17 @@ data class RuleEvaluation(
     val matchedRuleName: String? = null
 )
 
+data class PatternValidationResult(
+    val ok: Boolean,
+    val errorMessage: String = ""
+)
+
 object RuleEngine {
     private const val MAX_COOLDOWN_KEYS = 250
+    private const val REGEX_CACHE_SIZE = 128
+    const val MAX_PATTERN_LENGTH = 256
+    private const val MAX_EVAL_TEXT_LENGTH = 4_096
+
     private val cooldownLock = Any()
     private val lastAlertByThread = object : LinkedHashMap<String, Long>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Long>?): Boolean {
@@ -22,12 +33,86 @@ object RuleEngine {
         }
     }
 
+    private val regexCacheLock = Any()
+    private val regexCache = object : LinkedHashMap<String, Regex>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Regex>?): Boolean {
+            return size > REGEX_CACHE_SIZE
+        }
+    }
+
     // Critical safety guardrail: never auto-dismiss OTPs, security alerts, or payment/delivery codes via wildcard rules
     private val safetyGuardRegex = Regex(
-        """验证码|校验码|动态密码|取件码|登录提醒|异地登录|安全警告|(?i)(verification code|one-time password|security alert|2fa|login code)"""
+        """验证码|校验码|动态密码|动态码|确认码|取件码|取货码|提货码|开箱码|登录提醒|异地登录|安全警告|(?i)(verification code|one-time password|security alert|2fa|login code|auth code|passcode)"""
     )
 
     private val timeRangeRegex = Regex("""^(\d{1,2}):(\d{2})\s*[-~]\s*(\d{1,2}):(\d{2})$""")
+    private val nestedQuantifierRegex = Regex("""\([^)]*(?:[+*?]|\|)[^)]*\)\s*[+*{]|\([^()]*\([^()]*\)[^()]*[+*?][^()]*\)\s*[+*{]|\([^()]*\([^()]*[+*?][^()]*\)[^()]*\)\s*[+*{]""")
+    private val backreferenceRegex = Regex("""\\[1-9]|\\k<""")
+    private val largeQuantifierRegex = Regex("""\{(\d+)(?:,(\d*))?\}""")
+
+    fun validatePattern(pattern: String, isRegex: Boolean, allowEmpty: Boolean = false): PatternValidationResult {
+        val p = pattern.trim()
+        if (p.isEmpty()) {
+            return if (allowEmpty) PatternValidationResult(true) else PatternValidationResult(false, "请填写匹配内容")
+        }
+        if (p.length > MAX_PATTERN_LENGTH) {
+            return PatternValidationResult(false, "匹配内容过长，请控制在 $MAX_PATTERN_LENGTH 个字符内")
+        }
+        if (!isRegex) return PatternValidationResult(true)
+
+        if (nestedQuantifierRegex.containsMatchIn(p) || backreferenceRegex.containsMatchIn(p)) {
+            return PatternValidationResult(false, "这个表达式可能拖慢匹配速度，请简化重复量词")
+        }
+        for (m in largeQuantifierRegex.findAll(p)) {
+            val minN = m.groupValues[1].toIntOrNull() ?: 0
+            val hasComma = m.value.contains(',')
+            val maxM = if (hasComma && m.groupValues[2].isEmpty()) Int.MAX_VALUE else (m.groupValues[2].toIntOrNull() ?: minN)
+            if (minN > 50 || maxM > 100) {
+                return PatternValidationResult(false, "这个表达式可能拖慢匹配速度，请简化重复量词")
+            }
+        }
+        return try {
+            Regex(p)
+            PatternValidationResult(true)
+        } catch (_: PatternSyntaxException) {
+            PatternValidationResult(false, "正则表达式格式有误，请检查括号或转义")
+        } catch (_: Throwable) {
+            PatternValidationResult(false, "正则表达式格式有误，请检查括号或转义")
+        }
+    }
+
+    fun validateTimeRange(rangeStr: String): PatternValidationResult {
+        val trimmed = rangeStr.trim()
+        if (trimmed.isEmpty()) return PatternValidationResult(true)
+        val match = timeRangeRegex.matchEntire(trimmed)
+            ?: return PatternValidationResult(false, "时间段格式请写为 HH:mm-HH:mm，例如 22:00-08:00")
+        val sh = match.groupValues[1].toIntOrNull() ?: -1
+        val sm = match.groupValues[2].toIntOrNull() ?: -1
+        val eh = match.groupValues[3].toIntOrNull() ?: -1
+        val em = match.groupValues[4].toIntOrNull() ?: -1
+        if (sh !in 0..23 || sm !in 0..59 || eh !in 0..23 || em !in 0..59) {
+            return PatternValidationResult(false, "时间段超出 00:00-23:59 范围")
+        }
+        return PatternValidationResult(true)
+    }
+
+    private fun getCachedRegex(pattern: String): Regex? {
+        synchronized(regexCacheLock) {
+            regexCache[pattern]?.let { return it }
+        }
+        if (!validatePattern(pattern, isRegex = true, allowEmpty = false).ok) {
+            return null
+        }
+        val compiled = try {
+            Regex(pattern)
+        } catch (_: Throwable) {
+            return null
+        }
+        synchronized(regexCacheLock) {
+            regexCache[pattern] = compiled
+        }
+        return compiled
+    }
 
     fun evaluate(
         rules: List<FilterRuleEntity>,
@@ -39,7 +124,7 @@ object RuleEngine {
         nowMs: Long,
         enableSafetyGuard: Boolean = true
     ): RuleEvaluation {
-        val combined = "$title\n$content"
+        val combined = "$title\n$content".take(MAX_EVAL_TEXT_LENGTH)
         val isProtectedCritical = enableSafetyGuard && (otpCode != null || safetyGuardRegex.containsMatchIn(combined))
 
         var autoStar = false
@@ -126,19 +211,19 @@ object RuleEngine {
     internal fun matchesTimeRange(rangeStr: String, nowMs: Long): Boolean {
         val trimmed = rangeStr.trim()
         if (trimmed.isEmpty()) return true
-        val match = timeRangeRegex.matchEntire(trimmed) ?: return true
-        val sh = match.groupValues[1].toIntOrNull() ?: return true
-        val sm = match.groupValues[2].toIntOrNull() ?: return true
-        val eh = match.groupValues[3].toIntOrNull() ?: return true
-        val em = match.groupValues[4].toIntOrNull() ?: return true
-        if (sh !in 0..23 || sm !in 0..59 || eh !in 0..23 || em !in 0..59) return true
+        val match = timeRangeRegex.matchEntire(trimmed) ?: return false
+        val sh = match.groupValues[1].toIntOrNull() ?: return false
+        val sm = match.groupValues[2].toIntOrNull() ?: return false
+        val eh = match.groupValues[3].toIntOrNull() ?: return false
+        val em = match.groupValues[4].toIntOrNull() ?: return false
+        if (sh !in 0..23 || sm !in 0..59 || eh !in 0..23 || em !in 0..59) return false
 
         val startMin = sh * 60 + sm
         val endMin = eh * 60 + em
         if (startMin == endMin) return true
 
-        val cal = Calendar.getInstance().apply { timeInMillis = nowMs }
-        val nowMin = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+        val zdt = Instant.ofEpochMilli(nowMs).atZone(ZoneId.systemDefault())
+        val nowMin = zdt.hour * 60 + zdt.minute
         return if (startMin < endMin) {
             nowMin in startMin until endMin
         } else {
@@ -165,9 +250,14 @@ object RuleEngine {
         val p = pattern.trim()
         if (p.isEmpty()) return true
         return if (isRegex) {
-            try {
-                Regex(p).containsMatchIn(text)
-            } catch (_: Throwable) {
+            val cached = getCachedRegex(p)
+            if (cached != null) {
+                try {
+                    cached.containsMatchIn(text)
+                } catch (_: Throwable) {
+                    false
+                }
+            } else {
                 text.contains(p, ignoreCase = true)
             }
         } else {

@@ -101,7 +101,6 @@ import top.uxjl.echo.ui.theme.LocalUxjlTokens
 import top.uxjl.echo.ui.theme.verticalFadingEdge
 import top.uxjl.echo.ui.theme.EchoLiquidSlider
 import top.uxjl.echo.ui.theme.MercuryMetaballPreview
-import top.uxjl.echo.ui.theme.echoProgressiveTopBlur
 import top.uxjl.echo.ui.theme.echoGelPress
 import top.uxjl.echo.ui.theme.LocalLiquidGlassBackdrop
 import com.kyant.backdrop.Backdrop
@@ -118,6 +117,7 @@ import top.uxjl.echo.util.EchoIconCategory
 import top.uxjl.echo.util.LocalStressTestGenerator
 import top.uxjl.echo.util.StressTestReport
 import top.uxjl.echo.util.EchoIconManager
+import top.uxjl.echo.util.RuleEngine
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -606,8 +606,8 @@ fun RulesCenterSheet(
                     SettingsSection.ABOUT -> {
                         val versionName = remember {
                             runCatching {
-                                context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "26.12.13"
-                            }.getOrDefault("26.12.13")
+                                context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "26.12.57"
+                            }.getOrDefault("26.12.57")
                         }
                         val heroIcon = remember(state.flags.selectedIconKey, state.flags.enableHolidayAutoIcon) {
                             EchoIconManager.resolveTargetIcon(state.flags)
@@ -948,23 +948,32 @@ fun RulesCenterSheet(
                                     }
                                     Surface(
                                         onClick = {
-                                            if (draftName.isBlank()) {
-                                                echoToast.show("请填写规则名称")
-                                            } else {
-                                                onAddRule(
-                                                    draftName,
-                                                    draftScope,
-                                                    draftPattern,
-                                                    draftAction,
-                                                    if (draftAction == RuleAction.COOLDOWN) 90 else 0,
-                                                    draftTimeRange
-                                                )
-                                                draftName = ""
-                                                draftScope = "*"
-                                                draftPattern = ""
-                                                draftTimeRange = ""
-                                                showAddForm = false
-                                                echoToast.show("规则已保存并生效")
+                                            val patternCheck = RuleEngine.validatePattern(
+                                                draftPattern,
+                                                isRegex = true,
+                                                allowEmpty = draftAction == RuleAction.COOLDOWN
+                                            )
+                                            val timeCheck = RuleEngine.validateTimeRange(draftTimeRange)
+                                            when {
+                                                draftName.isBlank() -> echoToast.show("请填写规则名称")
+                                                !patternCheck.ok -> echoToast.show(patternCheck.errorMessage)
+                                                !timeCheck.ok -> echoToast.show(timeCheck.errorMessage)
+                                                else -> {
+                                                    onAddRule(
+                                                        draftName,
+                                                        draftScope,
+                                                        draftPattern,
+                                                        draftAction,
+                                                        if (draftAction == RuleAction.COOLDOWN) 90 else 0,
+                                                        draftTimeRange
+                                                    )
+                                                    draftName = ""
+                                                    draftScope = "*"
+                                                    draftPattern = ""
+                                                    draftTimeRange = ""
+                                                    showAddForm = false
+                                                    echoToast.show("规则已保存")
+                                                }
                                             }
                                         },
                                         color = tokens.textPrimary,
@@ -1013,7 +1022,7 @@ fun RulesCenterSheet(
                                         )
                                     }
                                     if (!rule.isPreset) {
-                                        IconButton(onClick = { onDeleteRule(rule.id) }, modifier = Modifier.size(30.dp)) {
+                                        IconButton(onClick = { onDeleteRule(rule.id) }, modifier = Modifier.size(48.dp)) {
                                             Icon(
                                                 imageVector = EchoIcons.Trash,
                                                 contentDescription = "删除规则",
@@ -1266,7 +1275,7 @@ fun RulesCenterSheet(
                                                 )
                                                 SmallActionPill("复制", tokens.bgSurface, tokens.textPrimary) {
                                                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                                    cm?.setPrimaryClip(ClipData.newPlainText("Echo LAN", "${state.lanMirror.url} (PIN: ${state.lanMirror.pin})"))
+                                                    cm?.setPrimaryClip(ClipData.newPlainText("Echo LAN", "${state.lanMirror.url}/#token=${state.lanMirror.pin}"))
                                                     echoToast.show("已复制地址与配对码")
                                                 }
                                             }
@@ -2923,7 +2932,8 @@ private fun SpatialGlassSliderRow(
         EchoLiquidSlider(
             value = value,
             onValueChange = onValueChange,
-            valueRange = valueRange
+            valueRange = valueRange,
+            contentDescription = label
         )
     }
 }
@@ -2971,7 +2981,6 @@ private fun SpatialGlassTuningCard(
     onUpdate: (SpatialGlassTuning) -> Unit
 ) {
     val tokens = LocalUxjlTokens.current
-    val previewBackdrop = rememberLiquidGlassBackdropState()
     val presets = remember {
         listOf(
             SpatialGlassPreset(

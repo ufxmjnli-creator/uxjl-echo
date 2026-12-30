@@ -44,20 +44,29 @@ object NotificationMediaStore {
         }
     }
 
+    private fun resolveSafeMediaFile(context: Context, relativePath: String?): File? {
+        if (relativePath.isNullOrBlank() || relativePath.startsWith("/") || relativePath.startsWith("\\")) return null
+        return try {
+            val mediaRoot = File(context.filesDir, MEDIA_DIR).canonicalPath + File.separator
+            val candidate = File(context.filesDir, relativePath)
+            if (candidate.canonicalPath.startsWith(mediaRoot)) candidate else null
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
     fun resolveFile(context: Context, relativePath: String?): File? {
-        if (relativePath.isNullOrBlank()) return null
-        val file = File(context.filesDir, relativePath)
+        val file = resolveSafeMediaFile(context, relativePath) ?: return null
         return if (file.exists() && file.isFile) file else null
     }
 
     fun deleteFile(context: Context, relativePath: String?) {
-        if (relativePath.isNullOrBlank()) return
+        val file = resolveSafeMediaFile(context, relativePath) ?: return
         try {
-            File(context.filesDir, relativePath).delete()
+            file.delete()
         } catch (_: Throwable) {
         }
     }
-
 
     fun totalCacheBytes(context: Context): Long {
         val dir = File(context.filesDir, MEDIA_DIR)
@@ -129,8 +138,20 @@ object NotificationMediaStore {
 
     private fun decodeUriBitmap(context: Context, uri: Uri): Bitmap? {
         return try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             context.contentResolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream)
+                BitmapFactory.decodeStream(stream, null, bounds)
+            }
+            val srcMax = maxOf(bounds.outWidth, bounds.outHeight)
+            var sampleSize = 1
+            if (srcMax > 0) {
+                while (srcMax / sampleSize > MAX_EDGE_PX * 2) {
+                    sampleSize *= 2
+                }
+            }
+            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, decodeOpts)
             }
         } catch (_: Throwable) {
             null
