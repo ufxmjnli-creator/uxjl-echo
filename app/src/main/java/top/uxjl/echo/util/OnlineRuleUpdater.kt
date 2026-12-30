@@ -1,5 +1,7 @@
 package top.uxjl.echo.util
 
+import kotlinx.coroutines.CancellationException
+
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -53,6 +55,8 @@ object OnlineRuleUpdater {
             } else {
                 SyncResult(true, "已拉取 ${parsed.size} 条规则", rules = parsed)
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (t: Throwable) {
             SyncResult(false, "拉取失败：${t.message ?: "网络异常"}")
         }
@@ -78,7 +82,7 @@ object OnlineRuleUpdater {
 
             val validLines = mutableListOf<String>()
             for (rawLine in tsvText.lineSequence()) {
-                val line = rawLine.trim()
+                val line = rawLine.removePrefix("\uFEFF").trim()
                 if (line.isEmpty() || line.startsWith("#")) continue
                 val tabIdx = line.indexOf('\t')
                 if (tabIdx <= 0 || tabIdx >= line.length - 1) continue
@@ -95,15 +99,20 @@ object OnlineRuleUpdater {
 
             val target = overrideDictFile(context)
             target.parentFile?.mkdirs()
-            val tmp = File(target.parentFile, "$OVERRIDE_FILE.tmp")
-            tmp.writeText(validLines.joinToString("\n"), Charsets.UTF_8)
-            if (!tmp.renameTo(target)) {
-                target.writeText(validLines.joinToString("\n"), Charsets.UTF_8)
-                tmp.delete()
+            val tmp = File.createTempFile("echo_cat_override_", ".tmp", target.parentFile)
+            try {
+                tmp.writeText(validLines.joinToString("\n"), Charsets.UTF_8)
+                if (!tmp.renameTo(target)) {
+                    target.writeText(validLines.joinToString("\n"), Charsets.UTF_8)
+                }
+            } finally {
+                if (tmp.exists()) tmp.delete()
             }
 
             AppCategorizer.reloadOverrides(context)
             SyncResult(true, "已热更新 ${validLines.size} 条应用分类", dictEntries = validLines.size)
+        } catch (e: CancellationException) {
+            throw e
         } catch (t: Throwable) {
             SyncResult(false, "字典拉取失败：${t.message ?: "网络异常"}")
         }

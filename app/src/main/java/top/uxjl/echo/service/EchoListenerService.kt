@@ -1,5 +1,7 @@
 package top.uxjl.echo.service
 
+import android.os.SystemClock
+
 import android.app.Notification
 import android.app.Person
 import android.content.ClipData
@@ -67,9 +69,9 @@ class EchoListenerService : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         super.onListenerDisconnected()
-        val now = System.currentTimeMillis()
+        val now = SystemClock.elapsedRealtime()
         val prev = lastRebindAttemptMs.get()
-        if (now - prev >= 60_000L && lastRebindAttemptMs.compareAndSet(prev, now)) {
+        if ((prev == 0L || now - prev >= 60_000L) && lastRebindAttemptMs.compareAndSet(prev, now)) {
             try {
                 requestRebind(ComponentName(this, EchoListenerService::class.java))
             } catch (_: Throwable) {
@@ -152,14 +154,13 @@ class EchoListenerService : NotificationListenerService() {
             }
 
             val autoDismissOtp = otp != null && featureFlags.enableAutoCopyOtp && featureFlags.enableAutoDismissOtp
-            if (evaluation.shouldCancelFromShade || autoDismissOtp) {
-                try {
-                    cancelNotification(sbnKey)
-                } catch (_: Throwable) {
-                }
-            }
 
-            if (evaluation.shouldDropFromArchive) return@launch
+            if (evaluation.shouldDropFromArchive) {
+                if (evaluation.shouldCancelFromShade || autoDismissOtp) {
+                    runCatching { cancelNotification(sbnKey) }
+                }
+                return@launch
+            }
 
             val savedImagePath = if (featureFlags.enableImageCapture) {
                 NotificationMediaStore.extractAndSaveImage(applicationContext, extras, eventTime)
@@ -168,41 +169,49 @@ class EchoListenerService : NotificationListenerService() {
             }
             if (title.isEmpty() && content.isEmpty() && savedImagePath == null) return@launch
 
-            val effectiveTitle = title.ifEmpty { appName }
-            val effectiveContent = content.ifEmpty { if (savedImagePath != null) "[图片通知]" else "" }
+            val effectiveTitle = title.ifEmpty { appName }.take(500)
+            val effectiveContent = content.ifEmpty { if (savedImagePath != null) "[图片通知]" else "" }.take(4_000)
 
             val dedupWindowMs = if (savedImagePath != null) 1_500L else 30_000L
-            val insertedId = insertDedupMutex.withLock {
-                val dupCount = dao.countRecentDuplicate(
-                    pkg = pkg,
-                    title = effectiveTitle,
-                    content = effectiveContent,
-                    sinceMs = eventTime - dedupWindowMs
-                )
-                if (dupCount > 0) {
-                    NotificationMediaStore.deleteFile(applicationContext, savedImagePath)
-                    return@withLock -1L
-                }
-                dao.insert(
-                    NotificationEntity(
-                        packageName = pkg,
-                        appName = appName,
+            val insertedId = try {
+                insertDedupMutex.withLock {
+                    val dupCount = dao.countRecentDuplicate(
+                        pkg = pkg,
                         title = effectiveTitle,
                         content = effectiveContent,
-                        otpCode = otp,
-                        pickupCode = pickupCode,
-                        billAmountCents = bill?.amountCents,
-                        billType = bill?.type,
-                        timestamp = eventTime,
-                        isStarred = evaluation.shouldAutoStar,
-                        sourceDevice = "本机",
-                        category = category.code,
-                        imagePath = savedImagePath,
-                        wasFiltered = evaluation.shouldCancelFromShade,
-                        matchedRuleName = evaluation.matchedRuleName,
-                        isCloneApp = isCloneApp
+                        sinceMs = eventTime - dedupWindowMs
                     )
-                )
+                    if (dupCount > 0) {
+                        NotificationMediaStore.deleteFile(applicationContext, savedImagePath)
+                        return@withLock -1L
+                    }
+                    dao.insert(
+                        NotificationEntity(
+                            packageName = pkg,
+                            appName = appName,
+                            title = effectiveTitle,
+                            content = effectiveContent,
+                            otpCode = otp,
+                            pickupCode = pickupCode,
+                            billAmountCents = bill?.amountCents,
+                            billType = bill?.type,
+                            timestamp = eventTime,
+                            isStarred = evaluation.shouldAutoStar,
+                            sourceDevice = "本机",
+                            category = category.code,
+                            imagePath = savedImagePath,
+                            wasFiltered = evaluation.shouldCancelFromShade && !evaluation.shouldPrivacyMask,
+                            matchedRuleName = evaluation.matchedRuleName,
+                            isCloneApp = isCloneApp
+                        )
+                    )
+                }
+            } catch (t: Throwable) {
+                NotificationMediaStore.deleteFile(applicationContext, savedImagePath)
+                throw t
+            }
+            if (evaluation.shouldCancelFromShade || autoDismissOtp) {
+                runCatching { cancelNotification(sbnKey) }
             }
             if (insertedId < 0L) return@launch
 
@@ -238,8 +247,10 @@ class EchoListenerService : NotificationListenerService() {
                                 putBoolean(key, true)
                             }
                         }
-                        cm?.setPrimaryClip(clip)
-                        Toast.makeText(applicationContext, "Echo 已复制验证码", Toast.LENGTH_SHORT).show()
+                        if (cm != null) {
+                            cm.setPrimaryClip(clip)
+                            Toast.makeText(applicationContext, "Echo 已复制验证码", Toast.LENGTH_SHORT).show()
+                        }
                     } catch (_: Throwable) {
                     }
                 }
@@ -285,9 +296,11 @@ class EchoListenerService : NotificationListenerService() {
 
     private fun isMediaPlaybackNotification(notification: Notification, extras: Bundle): Boolean {
         if (notification.category == Notification.CATEGORY_TRANSPORT) return true
-        if (extras.containsKey(Notification.EXTRA_MEDIA_SESSION)) return true
-        val template = extras.getString(Notification.EXTRA_TEMPLATE).orEmpty()
-        if (template.contains("MediaStyle", ignoreCase = true)) return true
+        val hasMedia = runCatching {
+            extras.containsKey(Notification.EXTRA_MEDIA_SESSION) ||
+                extras.getString(Notification.EXTRA_TEMPLATE).orEmpty().contains("MediaStyle", ignoreCase = true)
+        }.getOrDefault(false)
+        if (hasMedia) return true
         val flags = notification.flags
         if ((flags and Notification.FLAG_FOREGROUND_SERVICE) != 0 && (flags and Notification.FLAG_NO_CLEAR) != 0) {
             return true
@@ -303,11 +316,12 @@ class EchoListenerService : NotificationListenerService() {
         content: String
     ): Boolean {
         // Progress bars (downloads, uploads, syncing)
-        val hasProgress = extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0) > 0 ||
-            extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)
-        if (hasProgress) return true
-        // Live ticking chronometers (voice/video call duration, stopwatch, screen recorder)
-        if (extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false)) return true
+        val hasProgressOrChrono = runCatching {
+            extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0) > 0 ||
+                extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false) ||
+                extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false)
+        }.getOrDefault(false)
+        if (hasProgressOrChrono) return true
 
         // Navigation turns, stopwatches, workouts, live location sharing, background services
         if (notification.category == Notification.CATEGORY_PROGRESS ||
@@ -330,8 +344,10 @@ class EchoListenerService : NotificationListenerService() {
         if (pkg == "com.android.systemui" || pkg == "android") {
             val combined = "$title $content"
             if (screenshotHintRegex.containsMatchIn(combined)) return false
-            val hasPicture = extras.containsKey(Notification.EXTRA_PICTURE) ||
-                (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && extras.containsKey(Notification.EXTRA_PICTURE_ICON))
+            val hasPicture = runCatching {
+                extras.containsKey(Notification.EXTRA_PICTURE) ||
+                    (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && extras.containsKey(Notification.EXTRA_PICTURE_ICON))
+            }.getOrDefault(false)
             if (hasPicture) return false
             if (systemNoiseRegex.containsMatchIn(combined)) return true
         }
@@ -339,59 +355,72 @@ class EchoListenerService : NotificationListenerService() {
     }
 
     private fun extractTitle(extras: Bundle): String {
-        val candidates = listOf(
-            extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE),
-            extras.getCharSequence(Notification.EXTRA_TITLE_BIG),
-            extras.getCharSequence(Notification.EXTRA_TITLE)
-        )
-        return candidates.firstNotNullOfOrNull { it?.toString()?.trim()?.takeIf { s -> s.isNotEmpty() } }.orEmpty()
+        return runCatching {
+            val candidates = listOf(
+                extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE),
+                extras.getCharSequence(Notification.EXTRA_TITLE_BIG),
+                extras.getCharSequence(Notification.EXTRA_TITLE)
+            )
+            candidates.firstNotNullOfOrNull { it?.toString()?.trim()?.takeIf { s -> s.isNotEmpty() } }.orEmpty().take(500)
+        }.getOrDefault("")
     }
 
     private fun extractContent(notification: Notification, extras: Bundle): String {
-        // 1. MessagingStyle EXTRA_MESSAGES (Telegram, WhatsApp, QQ/Feishu/DingTalk/Xiaohongshu)
-        @Suppress("DEPRECATION")
-        val msgParcelables = extras.getParcelableArray(Notification.EXTRA_MESSAGES)
-        if (!msgParcelables.isNullOrEmpty()) {
-            val formatted = msgParcelables.takeLast(3).mapNotNull { item ->
-                val b = item as? Bundle ?: return@mapNotNull null
-                val body = b.getCharSequence("text")?.toString()?.trim().orEmpty()
-                if (body.isEmpty()) return@mapNotNull null
-                val sender = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    @Suppress("DEPRECATION")
-                    (b.getParcelable<Person>("sender_person")?.name?.toString()
-                        ?: b.getCharSequence("sender")?.toString())?.trim().orEmpty()
-                } else {
-                    b.getCharSequence("sender")?.toString()?.trim().orEmpty()
-                }
-                if (sender.isNotEmpty()) "$sender: $body" else body
+        val raw = runCatching {
+            // 1. MessagingStyle EXTRA_MESSAGES (Telegram, WhatsApp, QQ/Feishu/DingTalk/Xiaohongshu)
+            @Suppress("DEPRECATION")
+            val msgParcelables = try {
+                extras.getParcelableArray(Notification.EXTRA_MESSAGES)
+            } catch (_: Throwable) {
+                null
             }
-            if (formatted.isNotEmpty()) return formatted.joinToString("\n")
-        }
+            if (!msgParcelables.isNullOrEmpty()) {
+                val latest = msgParcelables.lastOrNull() as? Bundle
+                if (latest != null) {
+                    val body = latest.getCharSequence("text")?.toString()?.trim().orEmpty()
+                    if (body.isNotEmpty()) {
+                        val sender = try {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                                @Suppress("DEPRECATION")
+                                (latest.getParcelable<Person>("sender_person")?.name?.toString()
+                                    ?: latest.getCharSequence("sender")?.toString())?.trim().orEmpty()
+                            } else {
+                                latest.getCharSequence("sender")?.toString()?.trim().orEmpty()
+                            }
+                        } catch (_: Throwable) {
+                            ""
+                        }
+                        return@runCatching if (sender.isNotEmpty()) "$sender: $body" else body
+                    }
+                }
+            }
 
-        // 2. BigTextStyle
-        val bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.trim().orEmpty()
-        if (bigText.isNotEmpty()) return bigText
+            // 2. BigTextStyle
+            val bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.trim().orEmpty()
+            if (bigText.isNotEmpty()) return@runCatching bigText
 
-        // 3. InboxStyle EXTRA_TEXT_LINES (multi-line summaries, mail, chat stacks)
-        val lines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
-            ?.mapNotNull { it?.toString()?.trim()?.takeIf { s -> s.isNotEmpty() } }
-            .orEmpty()
-        if (lines.isNotEmpty()) return lines.joinToString("\n")
+            // 3. InboxStyle EXTRA_TEXT_LINES (multi-line summaries, mail, chat stacks)
+            val lines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
+                ?.mapNotNull { it?.toString()?.trim()?.takeIf { s -> s.isNotEmpty() } }
+                .orEmpty()
+            if (lines.isNotEmpty()) return@runCatching lines.joinToString("\n")
 
-        // 4. Standard EXTRA_TEXT
-        val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
-        if (text.isNotEmpty()) return text
+            // 4. Standard EXTRA_TEXT
+            val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
+            if (text.isNotEmpty()) return@runCatching text
 
-        // 5. SubText / SummaryText / InfoText fallbacks
-        val fallbackExtras = listOf(
-            extras.getCharSequence(Notification.EXTRA_SUB_TEXT),
-            extras.getCharSequence(Notification.EXTRA_SUMMARY_TEXT),
-            extras.getCharSequence(Notification.EXTRA_INFO_TEXT)
-        ).firstNotNullOfOrNull { it?.toString()?.trim()?.takeIf { s -> s.isNotEmpty() } }
-        if (!fallbackExtras.isNullOrEmpty()) return fallbackExtras
+            // 5. SubText / SummaryText / InfoText fallbacks
+            val fallbackExtras = listOf(
+                extras.getCharSequence(Notification.EXTRA_SUB_TEXT),
+                extras.getCharSequence(Notification.EXTRA_SUMMARY_TEXT),
+                extras.getCharSequence(Notification.EXTRA_INFO_TEXT)
+            ).firstNotNullOfOrNull { it?.toString()?.trim()?.takeIf { s -> s.isNotEmpty() } }
+            if (!fallbackExtras.isNullOrEmpty()) return@runCatching fallbackExtras
 
-        // 6. Legacy / custom RemoteViews tickerText fallback
-        return notification.tickerText?.toString()?.trim().orEmpty()
+            // 6. Legacy / custom RemoteViews tickerText fallback
+            notification.tickerText?.toString()?.trim().orEmpty()
+        }.getOrDefault("")
+        return raw.take(4_000)
     }
 
     // Intentionally keep archived records when notifications are cleared or recalled
@@ -415,6 +444,7 @@ class EchoListenerService : NotificationListenerService() {
 
     override fun onDestroy() {
         super.onDestroy()
+        mainHandler.removeCallbacksAndMessages(null)
         serviceScope.cancel()
         VoiceAnnouncer.shutdown()
     }

@@ -1,5 +1,7 @@
 package top.uxjl.echo.util
 
+import kotlinx.coroutines.CancellationException
+
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -28,16 +30,15 @@ object WebhookDispatcher {
         timestamp: Long
     ): WebhookResult = withContext(Dispatchers.IO) {
         val trimmed = rawUrl.trim()
-        val validation = NetworkSecurityGuard.validateHttpsPublicUrl(trimmed)
-        if (!validation.ok) {
-            return@withContext WebhookResult(false, validation.errorMessage)
-        }
-
         val effectiveMethod = if (method.equals("GET", ignoreCase = true)) "GET" else "POST"
         val finalUrl = if (effectiveMethod == "GET" || trimmed.contains("{")) {
             renderUrlTemplate(trimmed, appName, packageName, title, content, otpCode.orEmpty())
         } else {
             trimmed
+        }
+        val validation = NetworkSecurityGuard.validateHttpsPublicUrl(finalUrl)
+        if (!validation.ok) {
+            return@withContext WebhookResult(false, validation.errorMessage)
         }
 
         var conn: HttpURLConnection? = null
@@ -79,6 +80,8 @@ object WebhookDispatcher {
                 code in 300..399 -> WebhookResult(false, "服务端发生重定向，已中止转发")
                 else -> WebhookResult(false, "服务端返回 HTTP $code")
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (t: Throwable) {
             WebhookResult(false, "转发失败：${t.message ?: "网络异常"}")
         } finally {
@@ -96,10 +99,10 @@ object WebhookDispatcher {
     ): String {
         fun enc(s: String): String = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
         return template
-            .replace("{app}", enc(appName))
-            .replace("{pkg}", enc(packageName))
-            .replace("{title}", enc(title))
-            .replace("{content}", enc(content))
-            .replace("{otp}", enc(otp))
+            .replace("{app}", enc(appName.take(120)))
+            .replace("{pkg}", enc(packageName.take(120)))
+            .replace("{title}", enc(title.take(256)))
+            .replace("{content}", enc(content.take(1024)))
+            .replace("{otp}", enc(otp.take(32)))
     }
 }

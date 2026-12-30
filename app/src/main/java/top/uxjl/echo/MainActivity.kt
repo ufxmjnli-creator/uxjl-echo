@@ -27,12 +27,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -83,7 +84,7 @@ class MainActivity : FragmentActivity() {
         setContent {
             val windowSizeClass = calculateWindowSizeClass(this)
             val vm: EchoViewModel = viewModel()
-            val flags by EchoFeatureConfig.flags.collectAsState()
+            val flags by EchoFeatureConfig.flags.collectAsStateWithLifecycle()
             val systemDark = isSystemInDarkTheme()
             val effectiveTheme = EchoUiTheme.resolveEffectiveTheme(
                 selectedKey = flags.uiThemeKey,
@@ -134,14 +135,14 @@ class MainActivity : FragmentActivity() {
                                 Text(
                                     text = "Echo 已锁定",
                                     color = tokens.textPrimary,
-                                    fontSize = 22.sp,
+                                    style = MaterialTheme.typography.headlineSmall,
                                     fontFamily = EchoBrandFontFamily,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
                                     text = lockErrorHint ?: "通知归档与聊天记录已受隐私锁保护",
                                     color = tokens.textMuted,
-                                    fontSize = 13.5.sp
+                                    style = MaterialTheme.typography.bodySmall
                                 )
                                 Surface(
                                     onClick = {
@@ -156,8 +157,8 @@ class MainActivity : FragmentActivity() {
                                     Text(
                                         text = "验证指纹 / 面容解锁",
                                         color = tokens.bgSurface,
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.SemiBold,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold,
                                         modifier = Modifier.padding(horizontal = 22.dp, vertical = 11.dp)
                                     )
                                 }

@@ -3,6 +3,7 @@ package top.uxjl.echo.util
 import android.content.Context
 import android.net.Uri
 import androidx.room.withTransaction
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -18,7 +19,7 @@ import java.io.File
 
 object EchoBackupManager {
 
-    private const val MAX_IMPORT_BYTES = 10 * 1024 * 1024
+    private const val MAX_IMPORT_BYTES = 128 * 1024 * 1024
 
     suspend fun exportBackup(
         context: Context,
@@ -114,6 +115,8 @@ object EchoBackupManager {
                 ?: return@withContext false to "无法写入备份文件"
             os.use { it.write(root.toString(2).toByteArray(Charsets.UTF_8)) }
             true to "备份成功：${notifications.size} 条记录，${rules.size} 条规则，${mutedApps.size} 个屏蔽应用"
+        } catch (e: CancellationException) {
+            throw e
         } catch (t: Throwable) {
             false to "备份失败：${t.message ?: "写入异常"}"
         }
@@ -135,7 +138,7 @@ object EchoBackupManager {
                     if (n == -1) break
                     total += n
                     if (total > MAX_IMPORT_BYTES) {
-                        return@withContext false to "备份文件超过 10 MB 上限"
+                        return@withContext false to "备份文件超过 128 MB 上限"
                     }
                     out.write(buf, 0, n)
                 }
@@ -162,12 +165,12 @@ object EchoBackupManager {
                 root.optJSONArray("mutedApps")?.let { arr ->
                     for (i in 0 until arr.length()) {
                         val o = arr.optJSONObject(i) ?: continue
-                        val pkg = o.optString("packageName").trim()
+                        val pkg = if (o.isNull("packageName")) "" else o.optString("packageName").trim()
                         if (pkg.isNotEmpty()) {
                             dao.muteApp(
                                 MutedAppEntity(
                                     packageName = pkg,
-                                    appName = o.optString("appName", pkg),
+                                    appName = if (o.isNull("appName")) pkg else o.optString("appName").ifBlank { pkg },
                                     createdAt = o.optLong("createdAt", System.currentTimeMillis())
                                 )
                             )
@@ -176,32 +179,42 @@ object EchoBackupManager {
                     }
                 }
 
-                val byName = existingRules.associateBy { it.name }
+                val validActions = setOf(
+                    "DISMISS_ARCHIVE", "DISMISS_DROP", "COOLDOWN", "STAR", "PRIORITY_ALERT", "PRIVACY_MASK"
+                )
+                val byName = LinkedHashMap<String, FilterRuleEntity>()
+                for (r in dao.getAllRules()) {
+                    byName.putIfAbsent(r.name.trim(), r)
+                }
                 root.optJSONArray("rules")?.let { arr ->
                     for (i in 0 until arr.length()) {
                         val o = arr.optJSONObject(i) ?: continue
-                        val name = o.optString("name").trim()
+                        val name = if (o.isNull("name")) "" else o.optString("name", "").trim()
                         if (name.isEmpty()) continue
-                        val pattern = o.optString("pattern", "")
+                        val pattern = if (o.isNull("pattern")) "" else o.optString("pattern", "")
                         val isRegex = o.optBoolean("isRegex", true)
                         if (pattern.isNotBlank() && !RuleEngine.validatePattern(pattern, isRegex).ok) {
                             continue
                         }
                         val prev = byName[name]
-                        dao.insertRule(
-                            FilterRuleEntity(
-                                id = prev?.id ?: 0,
-                                name = name,
-                                enabled = o.optBoolean("enabled", true),
-                                packageFilter = o.optString("packageFilter", "*").ifBlank { "*" },
-                                pattern = pattern,
-                                isRegex = isRegex,
-                                action = o.optString("action", "DISMISS_ARCHIVE"),
-                                cooldownSec = o.optInt("cooldownSec", 0).coerceAtLeast(0),
-                                isPreset = prev?.isPreset ?: o.optBoolean("isPreset", false),
-                                activeTimeRange = o.optString("activeTimeRange", "").let { if (RuleEngine.validateTimeRange(it).ok) it else "" }
-                            )
+                        val safeRange = if (o.isNull("activeTimeRange")) "" else o.optString("activeTimeRange", "").trim().let { if (RuleEngine.validateTimeRange(it).ok) it else "" }
+                        val rawPkg = if (o.isNull("packageFilter")) "*" else o.optString("packageFilter", "*").trim()
+                        val rawAction = if (o.isNull("action")) "DISMISS_ARCHIVE" else o.optString("action", "DISMISS_ARCHIVE").trim()
+                        val safeAction = if (rawAction in validActions) rawAction else "DISMISS_ARCHIVE"
+                        val entity = FilterRuleEntity(
+                            id = prev?.id ?: 0,
+                            name = name,
+                            enabled = o.optBoolean("enabled", true),
+                            packageFilter = rawPkg.ifBlank { "*" },
+                            pattern = pattern,
+                            isRegex = isRegex,
+                            action = safeAction,
+                            cooldownSec = o.optInt("cooldownSec", 0).coerceAtLeast(0),
+                            isPreset = prev?.isPreset ?: o.optBoolean("isPreset", false),
+                            activeTimeRange = safeRange
                         )
+                        val newId = dao.insertRule(entity)
+                        byName[name] = entity.copy(id = if (entity.id != 0L) entity.id else newId)
                         ruleCount++
                     }
                 }
@@ -209,11 +222,11 @@ object EchoBackupManager {
                 root.optJSONArray("notifications")?.let { arr ->
                     for (i in 0 until arr.length()) {
                         val o = arr.optJSONObject(i) ?: continue
-                        val pkg = o.optString("packageName").trim()
+                        val pkg = if (o.isNull("packageName")) "" else o.optString("packageName").trim()
                         if (pkg.isEmpty()) continue
                         val ts = o.optLong("timestamp", System.currentTimeMillis())
-                        val title = o.optString("title", "")
-                        val content = o.optString("content", "")
+                        val title = if (o.isNull("title")) "" else o.optString("title", "")
+                        val content = if (o.isNull("content")) "" else o.optString("content", "")
                         val dup = dao.countExactNotificationWithContent(pkg, title, content, ts)
                         if (dup > 0) continue
 
@@ -240,7 +253,7 @@ object EchoBackupManager {
                         dao.insert(
                             NotificationEntity(
                                 packageName = pkg,
-                                appName = o.optString("appName", pkg),
+                                appName = if (o.isNull("appName")) pkg else o.optString("appName").ifBlank { pkg },
                                 title = title,
                                 content = content,
                                 otpCode = if (o.isNull("otpCode")) null else o.optString("otpCode").ifBlank { null },
@@ -253,8 +266,8 @@ object EchoBackupManager {
                                 timestamp = ts,
                                 isStarred = o.optBoolean("isStarred", false),
                                 isClipboard = o.optBoolean("isClipboard", false),
-                                sourceDevice = o.optString("sourceDevice", "备份恢复"),
-                                category = o.optString("category", "OTHER"),
+                                sourceDevice = if (o.isNull("sourceDevice")) "备份恢复" else o.optString("sourceDevice").ifBlank { "备份恢复" },
+                                category = if (o.isNull("category")) "OTHER" else o.optString("category").ifBlank { "OTHER" },
                                 wasFiltered = o.optBoolean("wasFiltered", false),
                                 matchedRuleName = if (o.isNull("matchedRuleName")) null else o.optString("matchedRuleName").ifBlank { null }
                             )
@@ -285,13 +298,15 @@ object EchoBackupManager {
                         ignoreSystemStatusNoise = fj.optBoolean("ignoreSystemStatusNoise", cur.ignoreSystemStatusNoise),
                         enableAutoCopyOtp = fj.optBoolean("enableAutoCopyOtp", cur.enableAutoCopyOtp),
                         enableAutoDismissOtp = fj.optBoolean("enableAutoDismissOtp", cur.enableAutoDismissOtp),
-                        selectedIconKey = fj.optString("selectedIconKey", cur.selectedIconKey),
+                        selectedIconKey = if (fj.isNull("selectedIconKey")) cur.selectedIconKey else fj.optString("selectedIconKey").ifBlank { cur.selectedIconKey },
                         enableHolidayAutoIcon = fj.optBoolean("enableHolidayAutoIcon", cur.enableHolidayAutoIcon)
                     )
                 }
             }
 
-            true to "恢复完成：新增 $notiCount 条记录、$ruleCount 条规则、$mutedCount 个屏蔽项"
+            true to "恢复完成：新增 $notiCount 条记录、$ruleCount 条规则、$mutedCount 个屏蔽项（已保留本机锁屏、转发与同步设置）"
+        } catch (e: CancellationException) {
+            throw e
         } catch (t: Throwable) {
             false to "恢复失败：${t.message ?: "解析错误"}"
         }

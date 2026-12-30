@@ -42,11 +42,14 @@ object RuleEngine {
 
     // Critical safety guardrail: never auto-dismiss OTPs, security alerts, or payment/delivery codes via wildcard rules
     private val safetyGuardRegex = Regex(
-        """验证码|校验码|动态密码|动态码|确认码|取件码|取货码|提货码|开箱码|登录提醒|异地登录|安全警告|(?i)(verification code|one-time password|security alert|2fa|login code|auth code|passcode)"""
+        """验证码|校验码|动态密码|动态码|一次性密码|登录码|安全码|确认码|短信口令|安全口令|取件码|取货码|提货码|开箱码|登录提醒|异地登录|安全警告|(?i)(verification code|security code|one-time password|security alert|2fa|login code|auth code|passcode|\botp\b)"""
     )
 
     private val timeRangeRegex = Regex("""^(\d{1,2}):(\d{2})\s*[-~]\s*(\d{1,2}):(\d{2})$""")
-    private val nestedQuantifierRegex = Regex("""\([^)]*(?:[+*?]|\|)[^)]*\)\s*[+*{]|\([^()]*\([^()]*\)[^()]*[+*?][^()]*\)\s*[+*{]|\([^()]*\([^()]*[+*?][^()]*\)[^()]*\)\s*[+*{]""")
+    // Reject nested quantifiers (including ((a+))+, ((a+)|b)+, (a+)+), quantified alternation (a|aa)+, & polynomial wildcard chains while allowing safe (?:...) without outer quantifier
+    private val nestedQuantifierRegex = Regex(
+        """\((?:\?[imsxduU:-]+:)?(?:[^()\[\]]|\[[^\]]*\])*(?:[+*]|\{\d+,\d*\})(?:[^()\[\]]|\[[^\]]*\])*\)\s*\)*\s*(?:[+*]|\{\d+(?:,\d*)?\})|\([^()]*\([^()]*(?:[+*]|\{\d+,\d*\})[^()]*\)[^()]*\)\s*(?:[+*]|\{\d+(?:,\d*)?\})|\([^()]*\([^()]*\)[^()]*(?:[+*]|\{\d+,\d*\})[^()]*\)\s*(?:[+*]|\{\d+(?:,\d*)?\})|\([^()]*(?:[+*]|\{\d+,\d*\})[^()]*\([^()]*\)[^()]*\)\s*(?:[+*]|\{\d+(?:,\d*)?\})|\([^()]*\|[^()]*\)\s*(?:[+*]|\{\d+(?:,\d*)?\})|(?:\\[wdsS]|\.)[+*](?:\\[wdsS]|\.){0,2}[+*](?:\\[wdsS]|\.)[+*]"""
+    )
     private val backreferenceRegex = Regex("""\\[1-9]|\\k<""")
     private val largeQuantifierRegex = Regex("""\{(\d+)(?:,(\d*))?\}""")
 
@@ -181,7 +184,7 @@ object RuleEngine {
                     val threadKey = "$packageName::${title.trim()}"
                     val suppressed = synchronized(cooldownLock) {
                         val last = lastAlertByThread[threadKey]
-                        if (last != null && (nowMs - last) < windowMs) {
+                        if (last != null && nowMs >= last && (nowMs - last) < windowMs) {
                             true
                         } else {
                             lastAlertByThread[threadKey] = nowMs

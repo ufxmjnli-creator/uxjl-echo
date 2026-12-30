@@ -1,5 +1,8 @@
 package top.uxjl.echo.ui
-import top.uxjl.echo.data.NotiDatabase
+
+import androidx.compose.runtime.Immutable
+
+import kotlinx.coroutines.CancellationException
 
 import android.app.Application
 import android.net.Uri
@@ -11,6 +14,7 @@ import android.content.ContentValues
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -18,7 +22,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import java.time.Instant
 import java.time.LocalDate
@@ -30,6 +39,7 @@ import top.uxjl.echo.config.EchoFeatureConfig
 import top.uxjl.echo.config.EchoFeatureFlags
 import top.uxjl.echo.data.FilterRuleEntity
 import top.uxjl.echo.data.MutedAppEntity
+import top.uxjl.echo.data.NotiDatabase
 import top.uxjl.echo.data.NotificationEntity
 import top.uxjl.echo.data.RuleAction
 import top.uxjl.echo.util.AppCategory
@@ -57,6 +67,7 @@ private data class FilterCriteria(
     val query: String
 )
 
+@Immutable
 data class AppNoiseStat(
     val packageName: String,
     val appName: String,
@@ -64,6 +75,7 @@ data class AppNoiseStat(
     val filteredCount: Int
 )
 
+@Immutable
 data class BillSummary(
     val todayExpenseCents: Long = 0L,
     val todayIncomeCents: Long = 0L,
@@ -71,12 +83,14 @@ data class BillSummary(
     val monthIncomeCents: Long = 0L
 )
 
+@Immutable
 data class RulePrefill(
     val name: String,
     val packageFilter: String,
     val pattern: String
 )
 
+@Immutable
 data class NotificationThread(
     val key: String,
     val packageName: String,
@@ -88,6 +102,7 @@ data class NotificationThread(
     val items: List<NotificationEntity>
 )
 
+@Immutable
 data class UiState(
     val allItems: List<NotificationEntity> = emptyList(),
     val filteredItems: List<NotificationEntity> = emptyList(),
@@ -101,7 +116,12 @@ data class UiState(
     val view: NavView = NavView.ALL,
     val selectedCategory: AppCategory? = null,
     val selectedPackage: String? = null,
-    val query: String = ""
+    val query: String = "",
+    val isLoading: Boolean = true,
+    val hasLoaded: Boolean = false,
+    val loadError: String? = null,
+    val totalArchiveCount: Int = 0,
+    val loadedLimit: Int = 2000
 )
 
 class EchoViewModel(application: Application) : AndroidViewModel(application) {
@@ -111,6 +131,7 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
     private val _selectedCategory = MutableStateFlow<AppCategory?>(null)
     private val _selectedPackage = MutableStateFlow<String?>(null)
     private val _query = MutableStateFlow("")
+    private val _loadedLimit = MutableStateFlow(2000)
 
     init {
         EchoFeatureConfig.init(application)
@@ -137,13 +158,137 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
         FilterCriteria(view, category, pkg, query)
     }
 
-    private val coreUiState = combine(
-        dao.observeAll(),
-        dao.observeMutedApps(),
-        dao.observeRules(),
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val itemsStream = _loadedLimit
+        .flatMapLatest { limit -> dao.observeRecent(limit) }
+        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
+
+    private val totalCountStream = dao.observeTotalCount()
+        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
+
+    private fun currentMonthStartMs(): Long {
+        val zone = ZoneId.systemDefault()
+        return LocalDate.now(zone).withDayOfMonth(1).atStartOfDay(zone).toInstant().toEpochMilli()
+    }
+
+    private fun msUntilNextDayCheck(): Long {
+        val zone = ZoneId.systemDefault()
+        val nowMs = System.currentTimeMillis()
+        val nextMidnightMs = LocalDate.now(zone).plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        return (nextMidnightMs - nowMs + 1_500L).coerceIn(60_000L, 3_600_000L)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val billsStream = flow {
+        while (true) {
+            emit(currentMonthStartMs())
+            delay(msUntilNextDayCheck())
+        }
+    }
+        .distinctUntilChanged()
+        .flatMapLatest { sinceMs -> dao.observeBillsSince(sinceMs) }
+        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
+
+    private val statsAndBillsFlow = combine(itemsStream, billsStream) { items, monthBills ->
+        val stats = items
+            .filterNot { it.isClipboard }
+            .groupBy { it.packageName }
+            .map { (pkg, list) ->
+                AppNoiseStat(
+                    packageName = pkg,
+                    appName = list.first().appName,
+                    totalCount = list.size,
+                    filteredCount = list.count { it.wasFiltered }
+                )
+            }
+            .sortedByDescending { it.totalCount }
+            .take(10)
+
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.now(zone)
+        var tExp = 0L; var tInc = 0L; var mExp = 0L; var mInc = 0L
+        for (it in monthBills) {
+            val cents = it.billAmountCents ?: continue
+            val d = Instant.ofEpochMilli(it.timestamp).atZone(zone).toLocalDate()
+            if (d.year == today.year && d.monthValue == today.monthValue) {
+                val isInc = it.billType == "INCOME"
+                if (isInc) mInc += cents else mExp += cents
+                if (d.dayOfMonth == today.dayOfMonth) {
+                    if (isInc) tInc += cents else tExp += cents
+                }
+            }
+        }
+        Triple(items, stats, BillSummary(tExp, tInc, mExp, mInc))
+    }.flowOn(Dispatchers.Default)
+
+    private val threadsFlow = combine(itemsStream, debouncedQuery) { items, rawQ ->
+        val q = rawQ.trim().lowercase()
+        items
+            .filter { isEligibleForThread(it) }
+            .filter { item ->
+                q.isEmpty() ||
+                    item.title.lowercase().contains(q) ||
+                    item.content.lowercase().contains(q) ||
+                    item.appName.lowercase().contains(q)
+            }
+            .groupBy { "${it.packageName}::${it.title.trim()}" }
+            .map { (key, list) ->
+                val chrono = list.sortedBy { it.timestamp }
+                val latest = chrono.last()
+                NotificationThread(
+                    key = key,
+                    packageName = latest.packageName,
+                    appName = latest.appName,
+                    title = latest.title,
+                    category = latest.category,
+                    latestItem = latest,
+                    count = chrono.size,
+                    items = chrono
+                )
+            }
+            .sortedByDescending { it.latestItem.timestamp }
+    }.flowOn(Dispatchers.Default)
+
+    private val cjkQueryRegex = Regex("[\u4E00-\u9FFF\u3400-\u4DBF\u3040-\u30FF\uAC00-\uD7AF]")
+
+    private fun buildFtsPrefixQuery(raw: String): String? {
+        // Default SQLite FTS4 uses the `simple` tokenizer, which misses unsegmented CJK substrings.
+        // Route queries containing CJK characters directly to SQLite LIKE (`dao.searchAll`) to prevent silent drops.
+        if (cjkQueryRegex.containsMatchIn(raw)) return null
+        val tokens = raw
+            .replace(Regex("[\"'*()^:+-]"), " ")
+            .trim()
+            .split(Regex("\s+"))
+            .filter { it.length >= 2 }
+        if (tokens.isEmpty()) return null
+        return tokens.joinToString(" ") { "${it}*" }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val activeSourceItemsFlow = filterCriteria.flatMapLatest { criteria ->
+        val trimmed = criteria.query.trim()
+        when {
+            trimmed.isNotEmpty() -> {
+                val ftsQuery = buildFtsPrefixQuery(trimmed)
+                if (ftsQuery != null) {
+                    dao.searchFts(ftsQuery).flatMapLatest { ftsHits ->
+                        if (ftsHits.isNotEmpty()) kotlinx.coroutines.flow.flowOf(ftsHits)
+                        else dao.searchAll(trimmed)
+                    }
+                } else {
+                    dao.searchAll(trimmed)
+                }
+            }
+            criteria.view == NavView.STARRED -> dao.observeStarred(limit = _loadedLimit.value.coerceAtLeast(2000))
+            else -> itemsStream
+        }
+    }
+
+    private val filteredSliceFlow = combine(
+        activeSourceItemsFlow,
         EchoFeatureConfig.flags,
         filterCriteria
-    ) { items, mutedApps, rules, flags, criteria ->
+    ) { items, flags, criteria ->
         val q = criteria.query.trim().lowercase()
         val effectiveCategory = if (flags.enableAutoCategorize) criteria.selectedCategory else null
         val rawFiltered = items.filter { item ->
@@ -175,62 +320,18 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
         } else {
             rawFiltered
         }
+        Triple(filtered, flags, criteria.copy(selectedCategory = effectiveCategory))
+    }.flowOn(Dispatchers.Default)
 
-        val stats = items
-            .filterNot { it.isClipboard }
-            .groupBy { it.packageName }
-            .map { (pkg, list) ->
-                AppNoiseStat(
-                    packageName = pkg,
-                    appName = list.first().appName,
-                    totalCount = list.size,
-                    filteredCount = list.count { it.wasFiltered }
-                )
-            }
-            .sortedByDescending { it.totalCount }
-            .take(10)
-
-        val threads = items
-            .filter { isEligibleForThread(it) }
-            .filter { item ->
-                q.isEmpty() ||
-                    item.title.lowercase().contains(q) ||
-                    item.content.lowercase().contains(q) ||
-                    item.appName.lowercase().contains(q)
-            }
-            .groupBy { "${it.packageName}::${it.title.trim()}" }
-            .map { (key, list) ->
-                val chrono = list.sortedBy { it.timestamp }
-                val latest = chrono.last()
-                NotificationThread(
-                    key = key,
-                    packageName = latest.packageName,
-                    appName = latest.appName,
-                    title = latest.title,
-                    category = latest.category,
-                    latestItem = latest,
-                    count = chrono.size,
-                    items = chrono
-                )
-            }
-            .sortedByDescending { it.latestItem.timestamp }
-
-        val zone = ZoneId.systemDefault()
-        val today = LocalDate.now(zone)
-        var tExp = 0L; var tInc = 0L; var mExp = 0L; var mInc = 0L
-        for (it in items) {
-            val cents = it.billAmountCents ?: continue
-            val d = Instant.ofEpochMilli(it.timestamp).atZone(zone).toLocalDate()
-            if (d.year == today.year && d.monthValue == today.monthValue) {
-                val isInc = it.billType == "INCOME"
-                if (isInc) mInc += cents else mExp += cents
-                if (d.dayOfMonth == today.dayOfMonth) {
-                    if (isInc) tInc += cents else tExp += cents
-                }
-            }
-        }
-        val billSummary = BillSummary(tExp, tInc, mExp, mInc)
-
+    private val coreUiState = combine(
+        statsAndBillsFlow,
+        threadsFlow,
+        filteredSliceFlow,
+        dao.observeMutedApps(),
+        dao.observeRules()
+    ) { statsAndBills, threads, filteredSlice, mutedApps, rules ->
+        val (items, stats, billSummary) = statsAndBills
+        val (filtered, flags, criteria) = filteredSlice
         UiState(
             allItems = items,
             filteredItems = filtered,
@@ -241,23 +342,40 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
             noiseStats = stats,
             flags = flags,
             view = criteria.view,
-            selectedCategory = effectiveCategory,
+            selectedCategory = criteria.selectedCategory,
             selectedPackage = criteria.selectedPackage,
-            query = criteria.query
+            query = criteria.query,
+            isLoading = false,
+            hasLoaded = true,
+            loadError = null
         )
     }.flowOn(Dispatchers.Default)
 
     val uiState: StateFlow<UiState> = combine(
         coreUiState,
         _query,
-        LanMirrorServer.state
-    ) { core, rawQuery, lanMirror ->
-        core.copy(query = rawQuery, lanMirror = lanMirror)
+        LanMirrorServer.state,
+        totalCountStream,
+        _loadedLimit
+    ) { core, rawQuery, lanMirror, totalCount, loadedLimit ->
+        core.copy(
+            query = rawQuery,
+            lanMirror = lanMirror,
+            totalArchiveCount = totalCount,
+            loadedLimit = loadedLimit
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState())
+
+    fun loadMoreArchive() {
+        val total = uiState.value.totalArchiveCount
+        val nextLimit = _loadedLimit.value + 2000
+        _loadedLimit.value = if (total > 0) minOf(nextLimit, total) else nextLimit
+    }
 
     fun updateFeatureFlags(transform: (EchoFeatureFlags) -> EchoFeatureFlags) {
         val before = EchoFeatureConfig.current(getApplication())
-        val after = EchoFeatureConfig.update(getApplication(), transform)
+        EchoFeatureConfig.update(getApplication(), transform)
+        val after = EchoFeatureConfig.current(getApplication())
         if (before.enableBiometricLock != after.enableBiometricLock) {
             EchoWidgetProvider.requestUpdate(getApplication())
         }
@@ -297,14 +415,18 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
             PendingIntentCache.remove(item.id)
             NotificationActionCache.remove(item.id)
             if (purgeMediaImmediately) {
-                NotificationMediaStore.deleteFile(getApplication(), item.imagePath)
+                withContext(Dispatchers.IO) {
+                    NotificationMediaStore.deleteFile(getApplication(), item.imagePath)
+                }
             }
+            EchoWidgetProvider.requestUpdate(getApplication())
         }
     }
 
     fun restoreItem(item: NotificationEntity) {
         viewModelScope.launch {
             dao.insert(item)
+            EchoWidgetProvider.requestUpdate(getApplication())
         }
     }
 
@@ -368,7 +490,7 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
                 appName = "Echo 回声",
                 packageName = "top.uxjl.echo",
                 title = "Webhook 测试通知",
-                content = "你的验证码是 849201，这是一条来自 Echo 26.12.57 的转发测试。",
+                content = "你的验证码是 849201，这是一条来自 Echo 26.12.59 的转发测试。",
                 otpCode = "849201",
                 category = AppCategory.TOOLS.code,
                 timestamp = System.currentTimeMillis()
@@ -393,6 +515,8 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
                     dao.insertRules(parsed)
                     onResult(parsed.size, null)
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (t: Throwable) {
                 onResult(0, "JSON 格式错误：${t.message ?: "无法解析"}")
             }
@@ -411,17 +535,27 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
                 onDone(false, res.message)
                 return@launch
             }
-            val existingByName = uiState.value.rules.associateBy { it.name }
+            val db = NotiDatabase.getInstance(getApplication())
             var added = 0
             var updated = 0
-            for (incoming in res.rules) {
-                val prev = existingByName[incoming.name]
-                if (prev != null) {
-                    dao.insertRule(incoming.copy(id = prev.id, isPreset = prev.isPreset))
-                    updated++
-                } else {
-                    dao.insertRule(incoming)
-                    added++
+            db.withTransaction {
+                val existingByName = LinkedHashMap<String, FilterRuleEntity>()
+                for (r in dao.getAllRules()) {
+                    existingByName.putIfAbsent(r.name.trim(), r)
+                }
+                for (incoming in res.rules) {
+                    val key = incoming.name.trim()
+                    val prev = existingByName[key]
+                    if (prev != null) {
+                        val merged = incoming.copy(id = prev.id, isPreset = prev.isPreset)
+                        dao.insertRule(merged)
+                        existingByName[key] = merged
+                        updated++
+                    } else {
+                        val newId = dao.insertRule(incoming)
+                        existingByName[key] = incoming.copy(id = newId)
+                        added++
+                    }
                 }
             }
             onDone(true, "规则同步完成：新增 $added 条，更新 $updated 条")
@@ -457,10 +591,18 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun purgeExpiredInternal(days: Int): Int {
         val cutoff = System.currentTimeMillis() - days * 86_400_000L
         val expiredImages = dao.getExpiredImagePaths(cutoff)
-        expiredImages.forEach { path ->
-            NotificationMediaStore.deleteFile(getApplication(), path)
+        if (expiredImages.isNotEmpty()) {
+            withContext(Dispatchers.IO) {
+                expiredImages.forEach { path ->
+                    NotificationMediaStore.deleteFile(getApplication(), path)
+                }
+            }
         }
-        return dao.purgeOlderThan(cutoff)
+        val removed = dao.purgeOlderThan(cutoff)
+        if (removed > 0) {
+            EchoWidgetProvider.requestUpdate(getApplication())
+        }
+        return removed
     }
 
     fun runRetentionCleanup(days: Int, onDone: (String) -> Unit) {
@@ -481,7 +623,9 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearMediaCache(onDone: (Int) -> Unit) {
         viewModelScope.launch {
-            val count = NotificationMediaStore.clearAllCache(getApplication())
+            val count = withContext(Dispatchers.IO) {
+                NotificationMediaStore.clearAllCache(getApplication())
+            }
             dao.clearAllImagePaths()
             onDone(count)
         }
@@ -492,13 +636,16 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
         return db.withTransaction {
             val all = ArrayList<NotificationEntity>(512)
             val pageSize = 500
-            var offset = 0
+            var lastTs = Long.MAX_VALUE
+            var lastId = Long.MAX_VALUE
             while (true) {
-                val page = dao.getExportPage(limit = pageSize, offset = offset)
+                val page = dao.getExportPageKeyset(lastTimestamp = lastTs, lastId = lastId, limit = pageSize)
                 if (page.isEmpty()) break
                 all.addAll(page)
                 if (page.size < pageSize) break
-                offset += pageSize
+                val tail = page.last()
+                lastTs = tail.timestamp
+                lastId = tail.id
             }
             all
         }
@@ -506,9 +653,15 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
 
     fun exportCsvToUri(uri: Uri, onDone: (Boolean, String) -> Unit) {
         viewModelScope.launch(Dispatchers.IO) {
-            val allItems = loadAllNotificationsForExport()
-            val res = CsvExporter.exportToUri(getApplication(), uri, allItems)
-            onDone(res.first, res.second)
+            val res = try {
+                val allItems = loadAllNotificationsForExport()
+                CsvExporter.exportToUri(getApplication(), uri, allItems)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                false to "导出失败：${t.message ?: "未知错误"}"
+            }
+            withContext(Dispatchers.Main) { onDone(res.first, res.second) }
         }
     }
 
@@ -519,47 +672,77 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private suspend fun loadBackupSnapshot(): Triple<List<NotificationEntity>, List<FilterRuleEntity>, List<MutedAppEntity>> {
+        val db = NotiDatabase.getInstance(getApplication())
+        return db.withTransaction {
+            val all = ArrayList<NotificationEntity>(512)
+            val pageSize = 500
+            var lastTs = Long.MAX_VALUE
+            var lastId = Long.MAX_VALUE
+            while (true) {
+                val page = dao.getExportPageKeyset(lastTimestamp = lastTs, lastId = lastId, limit = pageSize)
+                if (page.isEmpty()) break
+                all.addAll(page)
+                if (page.size < pageSize) break
+                val tail = page.last()
+                lastTs = tail.timestamp
+                lastId = tail.id
+            }
+            Triple(all, dao.getAllRules(), dao.getAllMutedApps())
+        }
+    }
+
     fun exportBackupToUri(uri: Uri, onDone: (Boolean, String) -> Unit) {
         viewModelScope.launch(Dispatchers.IO) {
-            val s = uiState.value
-            val allItems = loadAllNotificationsForExport()
-            val res = EchoBackupManager.exportBackup(getApplication(), uri, allItems, s.rules, s.mutedApps)
-            onDone(res.first, res.second)
+            val res = try {
+                val (allItems, rules, mutedApps) = loadBackupSnapshot()
+                EchoBackupManager.exportBackup(getApplication(), uri, allItems, rules, mutedApps)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                false to "备份失败：${t.message ?: "未知错误"}"
+            }
+            withContext(Dispatchers.Main) { onDone(res.first, res.second) }
         }
     }
 
     fun exportCsvToDownloads(fileName: String, onDone: (Boolean, String) -> Unit) {
         viewModelScope.launch(Dispatchers.IO) {
-            val uri = createDownloadsUri(fileName, "text/csv")
-            if (uri == null) {
-                onDone(false, "无法创建导出文件")
-                return@launch
+            val res = try {
+                val uri = createDownloadsUri(fileName, "text/csv")
+                if (uri == null) {
+                    false to "无法创建导出文件"
+                } else {
+                    val allItems = loadAllNotificationsForExport()
+                    val r = CsvExporter.exportToUri(getApplication(), uri, allItems)
+                    if (r.first) true to "已保存至下载目录/Echo/$fileName" else false to r.second
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                false to "导出失败：${t.message ?: "未知错误"}"
             }
-            val allItems = loadAllNotificationsForExport()
-            val res = CsvExporter.exportToUri(getApplication(), uri, allItems)
-            if (res.first) {
-                onDone(true, "已保存至下载目录/Echo/$fileName")
-            } else {
-                onDone(false, res.second)
-            }
+            withContext(Dispatchers.Main) { onDone(res.first, res.second) }
         }
     }
 
     fun exportBackupToDownloads(fileName: String, onDone: (Boolean, String) -> Unit) {
         viewModelScope.launch(Dispatchers.IO) {
-            val uri = createDownloadsUri(fileName, "application/json")
-            if (uri == null) {
-                onDone(false, "无法创建备份文件")
-                return@launch
+            val res = try {
+                val uri = createDownloadsUri(fileName, "application/json")
+                if (uri == null) {
+                    false to "无法创建备份文件"
+                } else {
+                    val (allItems, rules, mutedApps) = loadBackupSnapshot()
+                    val r = EchoBackupManager.exportBackup(getApplication(), uri, allItems, rules, mutedApps)
+                    if (r.first) true to "已保存至下载目录/Echo/$fileName" else false to r.second
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                false to "备份失败：${t.message ?: "未知错误"}"
             }
-            val s = uiState.value
-            val allItems = loadAllNotificationsForExport()
-            val res = EchoBackupManager.exportBackup(getApplication(), uri, allItems, s.rules, s.mutedApps)
-            if (res.first) {
-                onDone(true, "已保存至下载目录/Echo/$fileName")
-            } else {
-                onDone(false, res.second)
-            }
+            withContext(Dispatchers.Main) { onDone(res.first, res.second) }
         }
     }
 

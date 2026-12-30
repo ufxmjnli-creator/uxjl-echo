@@ -18,15 +18,20 @@ object NotificationMediaStore {
     private const val MEDIA_DIR = "media"
     private const val MAX_EDGE_PX = 1280
     private const val WEBP_QUALITY = 82
+    private const val MAX_CACHE_FILES = 300
+    private const val MAX_CACHE_BYTES = 50L * 1024L * 1024L
 
     fun extractAndSaveImage(context: Context, extras: Bundle, timestamp: Long): String? {
-        val bitmap = extractBitmap(context, extras) ?: return null
+        var outFile: File? = null
         return try {
+            val bitmap = extractBitmap(context, extras) ?: return null
+            if (bitmap.isRecycled) return null
             val scaled = scaleDownIfNeeded(bitmap, MAX_EDGE_PX)
             val dir = File(context.filesDir, MEDIA_DIR).apply { if (!exists()) mkdirs() }
             val fileName = "img_${timestamp}_${System.nanoTime() and 0xFFFF}.webp"
-            val outFile = File(dir, fileName)
-            FileOutputStream(outFile).use { fos ->
+            val target = File(dir, fileName)
+            outFile = target
+            val compressed = FileOutputStream(target).use { fos ->
                 val format = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     Bitmap.CompressFormat.WEBP_LOSSY
                 } else {
@@ -38,9 +43,34 @@ object NotificationMediaStore {
             if (scaled !== bitmap) {
                 scaled.recycle()
             }
+            if (!compressed || !target.exists() || target.length() <= 0L) {
+                target.delete()
+                return null
+            }
+            pruneCacheIfNeeded(dir)
             "$MEDIA_DIR/$fileName"
         } catch (_: Throwable) {
+            try { outFile?.delete() } catch (_: Throwable) {}
             null
+        }
+    }
+
+    private fun pruneCacheIfNeeded(dir: File) {
+        try {
+            val files = dir.listFiles()?.filter { it.isFile } ?: return
+            var totalBytes = files.sumOf { it.length() }
+            if (files.size <= MAX_CACHE_FILES && totalBytes <= MAX_CACHE_BYTES) return
+            val sorted = files.sortedBy { it.lastModified() }
+            var remaining = files.size
+            for (f in sorted) {
+                if (remaining <= MAX_CACHE_FILES && totalBytes <= MAX_CACHE_BYTES) break
+                val len = f.length()
+                if (f.delete()) {
+                    remaining--
+                    totalBytes -= len
+                }
+            }
+        } catch (_: Throwable) {
         }
     }
 
@@ -103,7 +133,12 @@ object NotificationMediaStore {
     private fun extractBitmap(context: Context, extras: Bundle): Bitmap? {
         // 1. API 31+ EXTRA_PICTURE_ICON (screenshots & BigPictureStyle)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val icon = extras.getParcelable(Notification.EXTRA_PICTURE_ICON, Icon::class.java)
+            val icon = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                extras.getParcelable(Notification.EXTRA_PICTURE_ICON, Icon::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                extras.getParcelable<Icon>(Notification.EXTRA_PICTURE_ICON)
+            }
             if (icon != null) {
                 icon.loadDrawable(context)?.let { drawableToBitmap(it) }?.let { return it }
             }
@@ -129,6 +164,7 @@ object NotificationMediaStore {
                 if (!mime.startsWith("image/")) continue
                 @Suppress("DEPRECATION")
                 val uri = bundle.getParcelable<Uri>("uri") ?: continue
+                if (!uri.scheme.equals("content", ignoreCase = true)) continue
                 decodeUriBitmap(context, uri)?.let { return it }
             }
         }
@@ -170,7 +206,7 @@ object NotificationMediaStore {
     }
 
     private fun drawableToBitmap(drawable: Drawable): Bitmap? {
-        if (drawable is BitmapDrawable && drawable.bitmap != null) {
+        if (drawable is BitmapDrawable && drawable.bitmap != null && !drawable.bitmap.isRecycled) {
             return drawable.bitmap
         }
         val w = drawable.intrinsicWidth.takeIf { it > 0 } ?: 512

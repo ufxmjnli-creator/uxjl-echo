@@ -1,7 +1,11 @@
 package top.uxjl.echo.ui.theme
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.lerp as lerpColor
+import androidx.compose.ui.unit.lerp as lerpDp
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
@@ -15,7 +19,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
@@ -82,23 +86,42 @@ object EchoTextStyles {
     )
 }
 
-private val BaseTypography = Typography()
+private fun echoTypeStyle(
+    sizeSp: Int,
+    lineHeightSp: Int,
+    letterSpacingSp: Float,
+    weight: FontWeight,
+    family: FontFamily = EchoSansFontFamily
+): TextStyle = TextStyle(
+    fontFamily = family,
+    fontWeight = weight,
+    fontSize = sizeSp.sp,
+    lineHeight = lineHeightSp.sp,
+    letterSpacing = letterSpacingSp.sp,
+    platformStyle = EchoPlatformTextStyle,
+    lineHeightStyle = EchoLineHeightStyle
+)
+
+/**
+ * Calibrated integer-sp CJK+Latin type scale (zero .5.sp magic numbers).
+ * Optical letter spacing tightens on display/headlines and opens slightly on dense small labels.
+ */
 val EchoTypography: Typography = Typography(
-    displayLarge = BaseTypography.displayLarge.echoNormalize(EchoBrandFontFamily, 1.22f, -0.5f),
-    displayMedium = BaseTypography.displayMedium.echoNormalize(EchoBrandFontFamily, 1.22f, -0.4f),
-    displaySmall = BaseTypography.displaySmall.echoNormalize(EchoBrandFontFamily, 1.24f, -0.3f),
-    headlineLarge = BaseTypography.headlineLarge.echoNormalize(EchoBrandFontFamily, 1.25f, -0.3f),
-    headlineMedium = BaseTypography.headlineMedium.echoNormalize(EchoBrandFontFamily, 1.25f, -0.25f),
-    headlineSmall = BaseTypography.headlineSmall.echoNormalize(EchoSansFontFamily, 1.28f, -0.2f),
-    titleLarge = BaseTypography.titleLarge.echoNormalize(EchoSansFontFamily, 1.32f, -0.15f),
-    titleMedium = BaseTypography.titleMedium.echoNormalize(EchoSansFontFamily, 1.35f, -0.1f),
-    titleSmall = BaseTypography.titleSmall.echoNormalize(EchoSansFontFamily, 1.35f, 0f),
-    bodyLarge = BaseTypography.bodyLarge.echoNormalize(EchoSansFontFamily, 1.50f, 0f),
-    bodyMedium = BaseTypography.bodyMedium.echoNormalize(EchoSansFontFamily, 1.50f, 0f),
-    bodySmall = BaseTypography.bodySmall.echoNormalize(EchoSansFontFamily, 1.46f, 0f),
-    labelLarge = BaseTypography.labelLarge.echoNormalize(EchoSansFontFamily, 1.30f, 0f),
-    labelMedium = BaseTypography.labelMedium.echoNormalize(EchoSansFontFamily, 1.30f, 0f),
-    labelSmall = BaseTypography.labelSmall.echoNormalize(EchoSansFontFamily, 1.28f, 0f)
+    displayLarge = echoTypeStyle(34, 42, -0.5f, FontWeight.Bold, EchoBrandFontFamily),
+    displayMedium = echoTypeStyle(30, 38, -0.45f, FontWeight.Bold, EchoBrandFontFamily),
+    displaySmall = echoTypeStyle(28, 34, -0.4f, FontWeight.Bold, EchoBrandFontFamily),
+    headlineLarge = echoTypeStyle(24, 32, -0.3f, FontWeight.Bold, EchoBrandFontFamily),
+    headlineMedium = echoTypeStyle(22, 30, -0.25f, FontWeight.Bold, EchoBrandFontFamily),
+    headlineSmall = echoTypeStyle(20, 28, -0.2f, FontWeight.Bold),
+    titleLarge = echoTypeStyle(18, 25, -0.15f, FontWeight.Bold),
+    titleMedium = echoTypeStyle(16, 24, 0f, FontWeight.Bold),
+    titleSmall = echoTypeStyle(15, 21, 0.05f, FontWeight.Bold),
+    bodyLarge = echoTypeStyle(15, 23, 0.1f, FontWeight.Normal),
+    bodyMedium = echoTypeStyle(14, 22, 0.15f, FontWeight.Normal),
+    bodySmall = echoTypeStyle(13, 20, 0.15f, FontWeight.Normal),
+    labelLarge = echoTypeStyle(13, 18, 0.15f, FontWeight.Bold),
+    labelMedium = echoTypeStyle(12, 16, 0.2f, FontWeight.Normal),
+    labelSmall = echoTypeStyle(11, 14, 0.3f, FontWeight.Normal)
 )
 
 /**
@@ -122,6 +145,18 @@ fun Dp.concentricInner(
 /** G2 curvature-continuous superellipse shape (zero highlight crease at tangent junctions). */
 fun echoG2Shape(radius: Dp): Shape = ContinuousRoundedRectangle(radius.coerceAtLeast(0.dp))
 
+fun echoG2Shape(
+    topStart: Dp = 0.dp,
+    topEnd: Dp = 0.dp,
+    bottomEnd: Dp = 0.dp,
+    bottomStart: Dp = 0.dp
+): Shape = ContinuousRoundedRectangle(
+    topStart = topStart.coerceAtLeast(0.dp),
+    topEnd = topEnd.coerceAtLeast(0.dp),
+    bottomEnd = bottomEnd.coerceAtLeast(0.dp),
+    bottomStart = bottomStart.coerceAtLeast(0.dp)
+)
+
 @Immutable
 data class UxjlTokens(
     val bgCanvas: Color,
@@ -141,6 +176,7 @@ data class UxjlTokens(
     val greenSoft: Color,
     val amber: Color,
     val amberSoft: Color,
+    val danger: Color,
     val bloomTopLeft: Color,
     val bloomTopRight: Color,
     val bloomLower: Color,
@@ -163,14 +199,15 @@ val LightUxjlTokens = UxjlTokens(
     borderSpecularBottom = Color(0x12000000),
     textPrimary = Color(0xFF111318),
     textSecondary = Color(0xFF4B5563),
-    textMuted = Color(0xFF8B92A0),
+    textMuted = Color(0xFF636873),
     iconDefault = Color(0xFF3A4152),
-    accent = Color(0xFF2563EB),
-    accentSoft = Color(0x122563EB),
+    accent = Color(0xFF1D4ED8),
+    accentSoft = Color(0x121D4ED8),
     green = Color(0xFF1F7A4C),
     greenSoft = Color(0x121F7A4C),
-    amber = Color(0xFF9A6728),
-    amberSoft = Color(0x129A6728),
+    amber = Color(0xFF8A5400),
+    amberSoft = Color(0x128A5400),
+    danger = Color(0xFFB91C1C),
     bloomTopLeft = Color(0xFFF6F6F4),
     bloomTopRight = Color(0xFFF6F6F4),
     bloomLower = Color(0xFFF6F6F4),
@@ -191,16 +228,17 @@ val DarkUxjlTokens = UxjlTokens(
     borderHairline = Color(0x12FFFFFF),
     borderSpecularTop = Color(0x18FFFFFF),
     borderSpecularBottom = Color(0x08FFFFFF),
-    textPrimary = Color(0xFFF3F5F9),
-    textSecondary = Color(0xFFA3AAB8),
-    textMuted = Color(0xFF7D8596),
+    textPrimary = Color(0xFFE4E8F0),
+    textSecondary = Color(0xFFC2C9D6),
+    textMuted = Color(0xFFA4ADC0),
     iconDefault = Color(0xFFB8C0D0),
-    accent = Color(0xFF60A5FA),
-    accentSoft = Color(0x1E60A5FA),
+    accent = Color(0xFF7DB9FF),
+    accentSoft = Color(0x1E7DB9FF),
     green = Color(0xFF4ADE80),
     greenSoft = Color(0x184ADE80),
-    amber = Color(0xFFD6A461),
-    amberSoft = Color(0x18D6A461),
+    amber = Color(0xFFE5AA3E),
+    amberSoft = Color(0x18E5AA3E),
+    danger = Color(0xFFFF8F8F),
     bloomTopLeft = Color(0xFF0A0B0E),
     bloomTopRight = Color(0xFF0A0B0E),
     bloomLower = Color(0xFF0A0B0E),
@@ -224,14 +262,15 @@ val LiquidGlassUxjlTokens = UxjlTokens(
     borderSpecularBottom = Color(0x1A0F172A),
     textPrimary = Color(0xFF10131A),
     textSecondary = Color(0xFF475061),
-    textMuted = Color(0xFF7E8799),
+    textMuted = Color(0xFF586070),
     iconDefault = Color(0xFF333C4D),
-    accent = Color(0xFF2563EB),
-    accentSoft = Color(0x142563EB),
+    accent = Color(0xFF1D4ED8),
+    accentSoft = Color(0x141D4ED8),
     green = Color(0xFF1B7A4A),
     greenSoft = Color(0x141B7A4A),
-    amber = Color(0xFF9A6524),
-    amberSoft = Color(0x149A6524),
+    amber = Color(0xFF8A5400),
+    amberSoft = Color(0x148A5400),
+    danger = Color(0xFFB91C1C),
     bloomTopLeft = Color(0xFFA8CCFF),
     bloomTopRight = Color(0xFFD0BEFC),
     bloomLower = Color(0xFFB2E5F5),
@@ -243,7 +282,7 @@ val LiquidGlassUxjlTokens = UxjlTokens(
     tagCorner = 10.dp
 )
 
-val LocalUxjlTokens = staticCompositionLocalOf { LightUxjlTokens }
+val LocalUxjlTokens = compositionLocalOf { LightUxjlTokens }
 
 private fun easedRadialStops(color: Color, maxAlpha: Float, steps: Int = 12): Array<Pair<Float, Color>> {
     return Array(steps) { idx ->
@@ -372,57 +411,61 @@ fun EchoTheme(
         EchoUiTheme.ECHO_2022 -> DarkUxjlTokens
         EchoUiTheme.ECHO_2024 -> LiquidGlassUxjlTokens
     }
-    val animBgCanvas by animateColorAsState(targetTokens.bgCanvas, EchoMotion.effectsDefault(), label = "theme_bg_canvas")
-    val animBgSurface by animateColorAsState(targetTokens.bgSurface, EchoMotion.effectsDefault(), label = "theme_bg_surface")
-    val animBgSurfaceSolid by animateColorAsState(targetTokens.bgSurfaceSolid, EchoMotion.effectsDefault(), label = "theme_bg_surface_solid")
-    val animBgSubtle by animateColorAsState(targetTokens.bgSubtle, EchoMotion.effectsDefault(), label = "theme_bg_subtle")
-    val animBorder by animateColorAsState(targetTokens.borderHairline, EchoMotion.effectsDefault(), label = "theme_border")
-    val animSpecularTop by animateColorAsState(targetTokens.borderSpecularTop, EchoMotion.effectsDefault(), label = "theme_spec_top")
-    val animSpecularBottom by animateColorAsState(targetTokens.borderSpecularBottom, EchoMotion.effectsDefault(), label = "theme_spec_bot")
-    val animTextPrimary by animateColorAsState(targetTokens.textPrimary, EchoMotion.effectsDefault(), label = "theme_text_primary")
-    val animTextSecondary by animateColorAsState(targetTokens.textSecondary, EchoMotion.effectsDefault(), label = "theme_text_secondary")
-    val animTextMuted by animateColorAsState(targetTokens.textMuted, EchoMotion.effectsDefault(), label = "theme_text_muted")
-    val animBloomTL by animateColorAsState(targetTokens.bloomTopLeft, EchoMotion.effectsSlow(), label = "theme_bloom_tl")
-    val animBloomTR by animateColorAsState(targetTokens.bloomTopRight, EchoMotion.effectsSlow(), label = "theme_bloom_tr")
-    val animBloomLower by animateColorAsState(targetTokens.bloomLower, EchoMotion.effectsSlow(), label = "theme_bloom_lo")
-    val animContainerCorner by animateDpAsState(targetTokens.containerCorner, EchoMotion.effectsDefault(), label = "theme_container_corner")
-    val animNavPillCorner by animateDpAsState(targetTokens.navPillCorner, EchoMotion.effectsDefault(), label = "theme_nav_pill_corner")
-    val animTagCorner by animateDpAsState(targetTokens.tagCorner, EchoMotion.effectsDefault(), label = "theme_tag_corner")
+    // Single shared Animatable progress driver (replaces 16 independent animate*AsState trackers)
+    // to preserve smooth full-token crossfades with minimal per-frame allocation and bookkeeping.
+    var fromTokens by remember { mutableStateOf(targetTokens) }
+    var activeTarget by remember { mutableStateOf(targetTokens) }
+    val transitionProgress = remember { Animatable(1f) }
 
-    val tokens = targetTokens.copy(
-        bgCanvas = animBgCanvas,
-        bgSurface = animBgSurface,
-        bgSurfaceSolid = animBgSurfaceSolid,
-        bgSubtle = animBgSubtle,
-        borderHairline = animBorder,
-        borderSpecularTop = animSpecularTop,
-        borderSpecularBottom = animSpecularBottom,
-        textPrimary = animTextPrimary,
-        textSecondary = animTextSecondary,
-        textMuted = animTextMuted,
-        bloomTopLeft = animBloomTL,
-        bloomTopRight = animBloomTR,
-        bloomLower = animBloomLower,
-        containerCorner = animContainerCorner,
-        navPillCorner = animNavPillCorner,
-        tagCorner = animTagCorner
-    )
+    LaunchedEffect(targetTokens) {
+        if (targetTokens != activeTarget) {
+            fromTokens = lerpUxjlTokens(fromTokens, activeTarget, transitionProgress.value)
+            activeTarget = targetTokens
+            transitionProgress.snapTo(0f)
+            transitionProgress.animateTo(1f, EchoMotion.effectsDefault())
+        }
+    }
+
+    val p = transitionProgress.value
+    val tokens = if (p >= 0.999f) {
+        activeTarget
+    } else {
+        lerpUxjlTokens(fromTokens, activeTarget, p)
+    }
     val darkTheme = tokens.isDark
     val colorScheme = if (darkTheme) {
         darkColorScheme(
             primary = tokens.accent,
+            onPrimary = Color(0xFF0A0B0E),
+            primaryContainer = tokens.accentSoft,
+            onPrimaryContainer = tokens.accent,
             background = tokens.bgCanvas,
             surface = tokens.bgSurfaceSolid,
+            surfaceVariant = tokens.bgSubtle,
             onBackground = tokens.textPrimary,
-            onSurface = tokens.textPrimary
+            onSurface = tokens.textPrimary,
+            onSurfaceVariant = tokens.textSecondary,
+            outline = tokens.borderHairline,
+            outlineVariant = tokens.borderSpecularBottom,
+            error = tokens.danger,
+            onError = Color(0xFF0A0B0E)
         )
     } else {
         lightColorScheme(
             primary = tokens.accent,
+            onPrimary = Color.White,
+            primaryContainer = tokens.accentSoft,
+            onPrimaryContainer = tokens.accent,
             background = tokens.bgCanvas,
             surface = tokens.bgSurfaceSolid,
+            surfaceVariant = tokens.bgSubtle,
             onBackground = tokens.textPrimary,
-            onSurface = tokens.textPrimary
+            onSurface = tokens.textPrimary,
+            onSurfaceVariant = tokens.textSecondary,
+            outline = tokens.borderHairline,
+            outlineVariant = tokens.borderSpecularBottom,
+            error = tokens.danger,
+            onError = Color.White
         )
     }
 
@@ -446,4 +489,34 @@ fun EchoTheme(
             )
         }
     }
+}
+
+private fun lerpUxjlTokens(start: UxjlTokens, stop: UxjlTokens, fraction: Float): UxjlTokens {
+    val t = fraction.coerceIn(0f, 1f)
+    return stop.copy(
+        bgCanvas = lerpColor(start.bgCanvas, stop.bgCanvas, t),
+        bgSurface = lerpColor(start.bgSurface, stop.bgSurface, t),
+        bgSurfaceSolid = lerpColor(start.bgSurfaceSolid, stop.bgSurfaceSolid, t),
+        bgSubtle = lerpColor(start.bgSubtle, stop.bgSubtle, t),
+        borderHairline = lerpColor(start.borderHairline, stop.borderHairline, t),
+        borderSpecularTop = lerpColor(start.borderSpecularTop, stop.borderSpecularTop, t),
+        borderSpecularBottom = lerpColor(start.borderSpecularBottom, stop.borderSpecularBottom, t),
+        textPrimary = lerpColor(start.textPrimary, stop.textPrimary, t),
+        textSecondary = lerpColor(start.textSecondary, stop.textSecondary, t),
+        textMuted = lerpColor(start.textMuted, stop.textMuted, t),
+        iconDefault = lerpColor(start.iconDefault, stop.iconDefault, t),
+        accent = lerpColor(start.accent, stop.accent, t),
+        accentSoft = lerpColor(start.accentSoft, stop.accentSoft, t),
+        green = lerpColor(start.green, stop.green, t),
+        greenSoft = lerpColor(start.greenSoft, stop.greenSoft, t),
+        amber = lerpColor(start.amber, stop.amber, t),
+        amberSoft = lerpColor(start.amberSoft, stop.amberSoft, t),
+        danger = lerpColor(start.danger, stop.danger, t),
+        bloomTopLeft = lerpColor(start.bloomTopLeft, stop.bloomTopLeft, t),
+        bloomTopRight = lerpColor(start.bloomTopRight, stop.bloomTopRight, t),
+        bloomLower = lerpColor(start.bloomLower, stop.bloomLower, t),
+        containerCorner = lerpDp(start.containerCorner, stop.containerCorner, t),
+        navPillCorner = lerpDp(start.navPillCorner, stop.navPillCorner, t),
+        tagCorner = lerpDp(start.tagCorner, stop.tagCorner, t)
+    )
 }

@@ -1,0 +1,18 @@
+# Echo (top.uxjl.echo) Baseline Profile — AOT-compile startup, 120Hz Compose UI, Room & Backdrop hot paths
+HSPLtop/uxjl/echo/EchoApp;->**(**)**
+HSPLtop/uxjl/echo/MainActivity;->**(**)**
+HSPLtop/uxjl/echo/MainActivity$**;->**(**)**
+HSPLtop/uxjl/echo/ui/EchoViewModel;->**(**)**
+HSPLtop/uxjl/echo/ui/EchoViewModel$**;->**(**)**
+HSPLtop/uxjl/echo/ui/MainScreenKt;->**(**)**
+HSPLtop/uxjl/echo/ui/MainScreenKt$**;->**(**)**
+HSPLtop/uxjl/echo/ui/FullscreenImageDialogKt;->**(**)**
+HSPLtop/uxjl/echo/ui/EchoToastKt;->**(**)**
+HSPLtop/uxjl/echo/ui/RulesCenterSheetKt;->**(**)**
+HSPLtop/uxjl/echo/ui/theme/EchoThemeKt;->**(**)**
+HSPLtop/uxjl/echo/ui/theme/EchoLiquidGlassKt;->**(**)**
+HSPLtop/uxjl/echo/ui/theme/EchoMotionAndModalsKt;->**(**)**
+HSPLtop/uxjl/echo/ui/theme/EchoMercuryComponentsKt;->**(**)**
+HSPLtop/uxjl/echo/ui/theme/EchoHaptics;->**(**)**
+HSPLtop/uxjl/echo/data/NotificationDao_Impl;->**(**)**
+HSPLcom/kyant/backdrop/**;->**(**)**

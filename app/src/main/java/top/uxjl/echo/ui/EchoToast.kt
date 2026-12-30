@@ -1,5 +1,7 @@
 package top.uxjl.echo.ui
 
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -53,6 +55,7 @@ import kotlinx.coroutines.launch
 import top.uxjl.echo.ui.theme.EchoHaptics
 import top.uxjl.echo.ui.theme.EchoMotion
 import top.uxjl.echo.ui.theme.EchoUiZhFontFamily
+import top.uxjl.echo.ui.theme.DarkUxjlTokens
 import top.uxjl.echo.ui.theme.LocalUxjlTokens
 import top.uxjl.echo.ui.theme.MercurySplitBridge
 import top.uxjl.echo.ui.theme.echoG2Shape
@@ -149,9 +152,9 @@ fun EchoToastHost(
         if (mergeProgress > 0.01f) {
             val msg = active ?: lastMessage ?: return
             val dotColor = when (msg.kind) {
-                EchoToastKind.SUCCESS -> Color(0xFF22C55E)
-                EchoToastKind.WARNING -> Color(0xFFF59E0B)
-                EchoToastKind.INFO -> Color(0xFF3B82F6)
+                EchoToastKind.SUCCESS -> tokens.green
+                EchoToastKind.WARNING -> tokens.amber
+                EchoToastKind.INFO -> tokens.accent
             }
             Column(
                 modifier = modifier
@@ -184,19 +187,36 @@ fun EchoToastHost(
                                     } else {
                                         nextRaw
                                     }
-                                    scope.launch { swipeOffsetY.snapTo(damped) }
+                                    scope.launch(kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                                        swipeOffsetY.snapTo(damped)
+                                    }
                                 },
                                 onDragEnd = {
                                     val vy = velocityTracker.calculateVelocity().y
                                     val projected = swipeOffsetY.value + EchoMotion.project(vy, 0.99f)
-                                    if (projected < -dismissThresholdPx && swipeOffsetY.value < 0f) {
-                                        EchoHaptics.tick(view)
-                                        state.dismiss()
+                                    val flingThresholdPx = with(density) { 650.dp.toPx() }
+                                    if ((projected < -dismissThresholdPx || vy <= -flingThresholdPx) && swipeOffsetY.value < 0f) {
+                                        EchoHaptics.mercurySplit(view)
+                                        val flyTarget = -with(density) { 120.dp.toPx() }
+                                        scope.launch {
+                                            swipeOffsetY.animateTo(
+                                                targetValue = flyTarget,
+                                                animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.95f, stiffness = 600f),
+                                                initialVelocity = vy.coerceAtMost(0f)
+                                            )
+                                            state.dismiss()
+                                        }
                                     } else {
                                         if (swipeOffsetY.value > with(density) { 10.dp.toPx() }) {
                                             EchoHaptics.rubberBandBounce(view)
                                         }
-                                        scope.launch { swipeOffsetY.animateTo(0f, EchoMotion.spatialFast()) }
+                                        scope.launch {
+                                            swipeOffsetY.animateTo(
+                                                targetValue = 0f,
+                                                animationSpec = EchoMotion.spatialFast(),
+                                                initialVelocity = vy
+                                            )
+                                        }
                                     }
                                 },
                                 onDragCancel = {
@@ -240,7 +260,7 @@ fun EchoToastHost(
                         Text(
                             text = msg.text,
                             color = tokens.textPrimary,
-                            fontSize = 13.sp,
+                            style = MaterialTheme.typography.bodySmall,
                             lineHeight = 18.sp,
                             fontFamily = EchoUiZhFontFamily,
                             fontWeight = FontWeight.Medium,
@@ -254,7 +274,7 @@ fun EchoToastHost(
                             Text(
                                 text = actionLabel,
                                 color = tokens.accent,
-                                fontSize = 13.sp,
+                                style = MaterialTheme.typography.bodySmall,
                                 fontFamily = EchoUiZhFontFamily,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier
@@ -290,12 +310,12 @@ fun EchoToastHost(
         ) {
             val msg = active ?: lastMessage ?: return@AnimatedVisibility
             val dotColor = when (msg.kind) {
-                EchoToastKind.SUCCESS -> if (tokens.isDark) tokens.green else Color(0xFF4ADE80)
-                EchoToastKind.WARNING -> if (tokens.isDark) tokens.amber else Color(0xFFFBBF24)
-                EchoToastKind.INFO -> if (tokens.isDark) tokens.accent else Color(0xFF93C5FD)
+                EchoToastKind.SUCCESS -> if (tokens.isDark) tokens.green else DarkUxjlTokens.green
+                EchoToastKind.WARNING -> if (tokens.isDark) tokens.amber else DarkUxjlTokens.amber
+                EchoToastKind.INFO -> if (tokens.isDark) tokens.accent else DarkUxjlTokens.accent
             }
             val pillBg = when {
-                tokens.isDark -> Color(0xF5252C3C)
+                tokens.isDark -> DarkUxjlTokens.bgSurfaceSolid.copy(alpha = 0.96f)
                 else -> tokens.textPrimary
             }
             val pillText = if (tokens.isDark) tokens.textPrimary else tokens.bgSurface
@@ -318,16 +338,33 @@ fun EchoToastHost(
                                 } else {
                                     nextRaw
                                 }
-                                scope.launch { swipeOffsetY.snapTo(damped) }
+                                scope.launch(kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                                    swipeOffsetY.snapTo(damped)
+                                }
                             },
                             onDragEnd = {
                                 val vy = velocityTracker.calculateVelocity().y
                                 val projected = swipeOffsetY.value + EchoMotion.project(vy, 0.99f)
-                                if (projected > dismissThresholdPx && swipeOffsetY.value > 0f) {
+                                val flingThresholdPx = with(density) { 650.dp.toPx() }
+                                if ((projected > dismissThresholdPx || vy >= flingThresholdPx) && swipeOffsetY.value > 0f) {
                                     EchoHaptics.tick(view)
-                                    state.dismiss()
+                                    val flyTarget = with(density) { 120.dp.toPx() }
+                                    scope.launch {
+                                        swipeOffsetY.animateTo(
+                                            targetValue = flyTarget,
+                                            animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.95f, stiffness = 600f),
+                                            initialVelocity = vy.coerceAtLeast(0f)
+                                        )
+                                        state.dismiss()
+                                    }
                                 } else {
-                                    scope.launch { swipeOffsetY.animateTo(0f, EchoMotion.spatialFast()) }
+                                    scope.launch {
+                                        swipeOffsetY.animateTo(
+                                            targetValue = 0f,
+                                            animationSpec = EchoMotion.spatialFast(),
+                                            initialVelocity = vy
+                                        )
+                                    }
                                 }
                             },
                             onDragCancel = {
@@ -356,7 +393,7 @@ fun EchoToastHost(
                     Text(
                         text = msg.text,
                         color = pillText,
-                        fontSize = 13.sp,
+                        style = MaterialTheme.typography.bodySmall,
                         lineHeight = 18.sp,
                         fontFamily = EchoUiZhFontFamily,
                         fontWeight = FontWeight.Medium,
@@ -369,8 +406,8 @@ fun EchoToastHost(
                     if (actionLabel != null && onAction != null) {
                         Text(
                             text = actionLabel,
-                            color = if (tokens.isDark) tokens.accent else Color(0xFF93C5FD),
-                            fontSize = 13.sp,
+                            color = if (tokens.isDark) tokens.accent else DarkUxjlTokens.accent,
+                            style = MaterialTheme.typography.bodySmall,
                             fontFamily = EchoUiZhFontFamily,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier

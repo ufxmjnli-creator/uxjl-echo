@@ -1,5 +1,7 @@
 package top.uxjl.echo.ui
 
+import androidx.compose.material3.MaterialTheme
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -51,6 +53,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -73,6 +76,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -99,6 +106,9 @@ import top.uxjl.echo.config.EchoUiTheme
 import top.uxjl.echo.data.FilterRuleEntity
 import top.uxjl.echo.data.RuleAction
 import top.uxjl.echo.ui.theme.EchoUiZhFontFamily
+import top.uxjl.echo.ui.theme.LightUxjlTokens
+import top.uxjl.echo.ui.theme.DarkUxjlTokens
+import top.uxjl.echo.ui.theme.LiquidGlassUxjlTokens
 import top.uxjl.echo.ui.theme.LocalUxjlTokens
 import top.uxjl.echo.ui.theme.verticalFadingEdge
 import top.uxjl.echo.ui.theme.EchoLiquidSlider
@@ -213,6 +223,10 @@ fun RulesCenterSheet(
 
     // Intercept system edge-swipe back (IME-guarded): Modal -> About Doc -> Inner Form -> Section -> Settings -> Feed
     val sheetImeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val sheetBackProgress = remember { androidx.compose.animation.core.Animatable(0f) }
+    var sheetBackEdge by remember { mutableFloatStateOf(1f) }
+    val sheetBackScope = rememberCoroutineScope()
+    val sheetHapticView = LocalView.current
     PredictiveBackHandler(
         enabled = !sheetImeOpen && (whatsNewPayload != null ||
             activeAboutDoc != null ||
@@ -222,10 +236,24 @@ fun RulesCenterSheet(
             embedded)
     ) { progressFlow ->
         try {
-            progressFlow.collect { }
+            progressFlow.collect { backEvent ->
+                sheetBackEdge = if (backEvent.swipeEdge == 0) 1f else -1f
+                sheetBackProgress.snapTo(backEvent.progress.coerceIn(0f, 1f))
+            }
+            sheetBackProgress.snapTo(0f)
+            EchoHaptics.tick(sheetHapticView)
             navigateBack()
         } catch (_: CancellationException) {
-            // Cancelled predictive back gesture
+            sheetBackScope.launch {
+                sheetBackProgress.animateTo(
+                    targetValue = 0f,
+                    animationSpec = androidx.compose.animation.core.spring(
+                        dampingRatio = 0.86f,
+                        stiffness = 500f,
+                        visibilityThreshold = 0.001f
+                    )
+                )
+            }
         }
     }
 
@@ -291,7 +319,7 @@ fun RulesCenterSheet(
     val backInteraction = remember { MutableInteractionSource() }
 
     Box(
-        modifier = if (embedded) {
+        modifier = (if (embedded) {
             Modifier
                 .fillMaxSize()
                 .padding(start = 4.dp, end = 14.dp, top = 12.dp)
@@ -299,6 +327,14 @@ fun RulesCenterSheet(
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 18.dp, vertical = 6.dp)
+        }).graphicsLayer {
+            val p = sheetBackProgress.value
+            if (p > 0.001f) {
+                val s = 1f - 0.06f * p
+                scaleX = s
+                scaleY = s
+                translationX = sheetBackEdge * 18.dp.toPx() * p
+            }
         }
     ) {
     Column(
@@ -335,7 +371,7 @@ fun RulesCenterSheet(
                 Text(
                     text = headerTitle,
                     color = tokens.textPrimary,
-                    fontSize = 18.sp,
+                    style = MaterialTheme.typography.titleLarge,
                     fontFamily = EchoUiZhFontFamily,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -565,14 +601,14 @@ fun RulesCenterSheet(
                             }
                             Surface(
                                 color = tokens.bgSubtle,
-                                shape = RoundedCornerShape(10.dp),
+                                shape = echoG2Shape(10.dp),
                                 border = BorderStroke(0.5.dp, tokens.borderHairline),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
                                     text = hintText,
                                     color = tokens.textSecondary,
-                                    fontSize = 12.sp,
+                                    style = MaterialTheme.typography.labelMedium,
                                     lineHeight = 17.sp,
                                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                                 )
@@ -620,8 +656,8 @@ fun RulesCenterSheet(
                     SettingsSection.ABOUT -> {
                         val versionName = remember {
                             runCatching {
-                                context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "26.12.57"
-                            }.getOrDefault("26.12.57")
+                                context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "26.12.59"
+                            }.getOrDefault("26.12.59")
                         }
                         val heroIcon = remember(state.flags.selectedIconKey, state.flags.enableHolidayAutoIcon) {
                             EchoIconManager.resolveTargetIcon(state.flags)
@@ -652,8 +688,8 @@ fun RulesCenterSheet(
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
                                     .size(58.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .border(0.75.dp, tokens.borderHairline, RoundedCornerShape(12.dp))
+                                    .clip(echoG2Shape(12.dp))
+                                    .border(0.75.dp, tokens.borderHairline, echoG2Shape(12.dp))
                             )
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -662,15 +698,15 @@ fun RulesCenterSheet(
                                 Text(
                                     text = "Echo",
                                     color = tokens.textPrimary,
-                                    fontSize = 20.sp,
+                                    style = MaterialTheme.typography.headlineSmall,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
                                     text = "版本 $versionName",
                                     color = tokens.textMuted,
-                                    fontSize = 12.5.sp,
+                                    style = MaterialTheme.typography.bodySmall,
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(echoG2Shape(8.dp))
                                         .clickable {
                                             versionTapCount += 1
                                             if (versionTapCount >= 5 && !showStressLab) {
@@ -722,14 +758,14 @@ fun RulesCenterSheet(
                                     Text(
                                         text = "内置 ${LocalStressTestGenerator.enterprisePool.size} 家国内企业与公共服务仿真模板，全程本地生成并走真实提取器与规则引擎，不影响真实通知。",
                                         color = tokens.textSecondary,
-                                        fontSize = 12.sp,
+                                        style = MaterialTheme.typography.labelMedium,
                                         lineHeight = 18.sp,
                                         fontFamily = EchoUiZhFontFamily
                                     )
                                     Text(
                                         text = "当前模拟数据：$stressDataCount 条",
                                         color = tokens.textPrimary,
-                                        fontSize = 12.5.sp,
+                                        style = MaterialTheme.typography.bodySmall,
                                         fontWeight = FontWeight.SemiBold,
                                         fontFamily = EchoUiZhFontFamily
                                     )
@@ -751,13 +787,13 @@ fun RulesCenterSheet(
                                                     }
                                                 },
                                                 color = if (stressRunning) tokens.bgSubtle else tokens.textPrimary,
-                                                shape = RoundedCornerShape(tokens.containerCorner),
+                                                shape = echoG2Shape(tokens.containerCorner),
                                                 modifier = Modifier.weight(1f)
                                             ) {
                                                 Text(
                                                     text = if (stressRunning) "注入中…" else label,
                                                     color = if (stressRunning) tokens.textMuted else tokens.bgSurface,
-                                                    fontSize = 12.sp,
+                                                    style = MaterialTheme.typography.labelMedium,
                                                     fontWeight = FontWeight.SemiBold,
                                                     fontFamily = EchoUiZhFontFamily,
                                                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -770,7 +806,7 @@ fun RulesCenterSheet(
                                     lastStressReport?.let { rep ->
                                         Surface(
                                             color = tokens.bgSubtle,
-                                            shape = RoundedCornerShape(tokens.containerCorner),
+                                            shape = echoG2Shape(tokens.containerCorner),
                                             border = BorderStroke(0.5.dp, tokens.borderHairline),
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
@@ -781,20 +817,20 @@ fun RulesCenterSheet(
                                                 Text(
                                                     text = "本次注入 ${rep.insertedCount} 条 · 覆盖 ${rep.uniqueCompaniesUsed} 家企业 · 库内总计 ${rep.totalInDb} 条",
                                                     color = tokens.textPrimary,
-                                                    fontSize = 11.5.sp,
+                                                    style = MaterialTheme.typography.labelMedium,
                                                     fontWeight = FontWeight.SemiBold,
                                                     fontFamily = EchoUiZhFontFamily
                                                 )
                                                 Text(
                                                     text = "生成与提取 ${rep.generateAndParseMs}ms · Room 写入 ${rep.dbInsertMs}ms",
                                                     color = tokens.textSecondary,
-                                                    fontSize = 11.5.sp,
+                                                    style = MaterialTheme.typography.labelMedium,
                                                     fontFamily = EchoUiZhFontFamily
                                                 )
                                                 Text(
                                                     text = "命中：验证码 ${rep.otpHits} · 取件码 ${rep.pickupHits} · 账单 ${rep.billHits} · 规则拦截 ${rep.filteredHits}",
                                                     color = tokens.textSecondary,
-                                                    fontSize = 11.5.sp,
+                                                    style = MaterialTheme.typography.labelMedium,
                                                     fontFamily = EchoUiZhFontFamily
                                                 )
                                             }
@@ -815,14 +851,14 @@ fun RulesCenterSheet(
                                                 }
                                             },
                                             color = tokens.bgSubtle,
-                                            shape = RoundedCornerShape(tokens.containerCorner),
+                                            shape = echoG2Shape(tokens.containerCorner),
                                             border = BorderStroke(0.75.dp, tokens.borderHairline),
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
                                             Text(
                                                 text = "一键清空全部模拟压测数据（保留真实通知）",
                                                 color = tokens.textPrimary,
-                                                fontSize = 12.sp,
+                                                style = MaterialTheme.typography.labelMedium,
                                                 fontWeight = FontWeight.SemiBold,
                                                 fontFamily = EchoUiZhFontFamily,
                                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -842,7 +878,7 @@ fun RulesCenterSheet(
                             Text(
                                 text = "© 2019-$copyrightYear 神仙锦鲤",
                                 color = tokens.textMuted,
-                                fontSize = 11.5.sp
+                                style = MaterialTheme.typography.labelMedium
                             )
                         }
 
@@ -892,7 +928,7 @@ fun RulesCenterSheet(
                             Text(
                                 text = "规则列表（已启用 ${state.rules.count { it.enabled }}/${state.rules.size}）",
                                 color = tokens.textMuted,
-                                fontSize = 12.sp,
+                                style = MaterialTheme.typography.labelMedium,
                                 fontFamily = EchoUiZhFontFamily,
                                 fontWeight = FontWeight.Medium,
                                 modifier = Modifier.padding(start = 4.dp)
@@ -908,7 +944,7 @@ fun RulesCenterSheet(
                                 Text(
                                     text = if (showAddForm) "收起" else "+ 新建",
                                     color = tokens.textPrimary,
-                                    fontSize = 13.sp,
+                                    style = MaterialTheme.typography.bodySmall,
                                     fontFamily = EchoUiZhFontFamily,
                                     fontWeight = FontWeight.SemiBold,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -919,7 +955,7 @@ fun RulesCenterSheet(
                         if (showAddForm) {
                             Surface(
                                 color = tokens.bgSurface,
-                                shape = RoundedCornerShape(tokens.containerCorner),
+                                shape = echoG2Shape(tokens.containerCorner),
                                 border = BorderStroke(0.75.dp, tokens.borderHairline)
                             ) {
                                 Column(
@@ -928,7 +964,7 @@ fun RulesCenterSheet(
                                         .padding(14.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Text("新建规则", color = tokens.textPrimary, fontSize = 13.5.sp, fontFamily = EchoUiZhFontFamily, fontWeight = FontWeight.SemiBold)
+                                    Text("新建规则", color = tokens.textPrimary, style = MaterialTheme.typography.bodyMedium, fontFamily = EchoUiZhFontFamily, fontWeight = FontWeight.SemiBold)
                                     CompactInput(draftName, { draftName = it }, "规则名称，例如：屏蔽外卖优惠")
                                     CompactInput(draftScope, { draftScope = it }, "应用范围：留 * 表示全部应用，或填写应用包名")
                                     CompactInput(draftPattern, { draftPattern = it }, "匹配关键词，多个词用 | 分隔")
@@ -954,7 +990,7 @@ fun RulesCenterSheet(
                                                 Text(
                                                     text = label,
                                                     color = if (selected) tokens.bgSurface else tokens.textSecondary,
-                                                    fontSize = 11.5.sp,
+                                                    style = MaterialTheme.typography.labelMedium,
                                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                                                 )
                                             }
@@ -997,7 +1033,7 @@ fun RulesCenterSheet(
                                         Text(
                                             text = "保存规则",
                                             color = tokens.bgSurface,
-                                            fontSize = 12.5.sp,
+                                            style = MaterialTheme.typography.bodySmall,
                                             fontWeight = FontWeight.SemiBold,
                                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
                                         )
@@ -1009,7 +1045,7 @@ fun RulesCenterSheet(
                         state.rules.forEach { rule ->
                             Surface(
                                 color = tokens.bgSurface,
-                                shape = RoundedCornerShape(tokens.containerCorner),
+                                shape = echoG2Shape(tokens.containerCorner),
                                 border = BorderStroke(0.75.dp, tokens.borderHairline)
                             ) {
                                 Row(
@@ -1023,14 +1059,14 @@ fun RulesCenterSheet(
                                         Text(
                                             text = formatRuleTitle(rule),
                                             color = tokens.textPrimary,
-                                            fontSize = 14.sp,
+                                            style = MaterialTheme.typography.bodyMedium,
                                             fontFamily = EchoUiZhFontFamily,
                                             fontWeight = FontWeight.SemiBold
                                         )
                                         Text(
                                             text = formatRuleSubtitle(rule),
                                             color = tokens.textMuted,
-                                            fontSize = 12.sp,
+                                            style = MaterialTheme.typography.labelMedium,
                                             lineHeight = 17.sp,
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis
@@ -1083,12 +1119,12 @@ fun RulesCenterSheet(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Column {
-                                    Text("已记录", color = tokens.textMuted, fontSize = 11.5.sp)
-                                    Text("$totalCount 条", color = tokens.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                                    Text("已记录", color = tokens.textMuted, style = MaterialTheme.typography.labelMedium)
+                                    Text("$totalCount 条", color = tokens.textPrimary, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                                 }
                                 Column(horizontalAlignment = Alignment.End) {
-                                    Text("已自动收起", color = tokens.textMuted, fontSize = 11.5.sp)
-                                    Text("$filteredTotal 条", color = tokens.amber, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                                    Text("已自动收起", color = tokens.textMuted, style = MaterialTheme.typography.labelMedium)
+                                    Text("$filteredTotal 条", color = tokens.amber, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                                 }
                             }
                             if (state.noiseStats.isNotEmpty()) {
@@ -1106,11 +1142,11 @@ fun RulesCenterSheet(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
-                                            Text(stat.appName, color = tokens.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                            Text(stat.appName, color = tokens.textPrimary, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
                                             Text(
                                                 text = if (stat.filteredCount > 0) "${stat.totalCount} 条 · 拦 ${stat.filteredCount}" else "${stat.totalCount} 条",
                                                 color = tokens.textMuted,
-                                                fontSize = 12.sp
+                                                style = MaterialTheme.typography.labelMedium
                                             )
                                         }
                                         Box(
@@ -1234,7 +1270,7 @@ fun RulesCenterSheet(
                         val f = state.flags
                         Surface(
                             color = tokens.bgSurface,
-                            shape = RoundedCornerShape(tokens.containerCorner),
+                            shape = echoG2Shape(tokens.containerCorner),
                             border = BorderStroke(0.75.dp, tokens.borderHairline)
                         ) {
                             Column(
@@ -1249,8 +1285,8 @@ fun RulesCenterSheet(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text("局域网跨屏同步", color = tokens.textPrimary, fontSize = 14.sp, fontFamily = EchoUiZhFontFamily, fontWeight = FontWeight.SemiBold)
-                                        Text("同一 Wi-Fi 下用浏览器查看通知与剪贴板", color = tokens.textMuted, fontSize = 11.5.sp, lineHeight = 16.sp)
+                                        Text("局域网跨屏同步", color = tokens.textPrimary, style = MaterialTheme.typography.bodyMedium, fontFamily = EchoUiZhFontFamily, fontWeight = FontWeight.SemiBold)
+                                        Text("同一 Wi-Fi 下用浏览器查看通知与剪贴板", color = tokens.textMuted, style = MaterialTheme.typography.labelMedium, lineHeight = 16.sp)
                                     }
                                     EchoLiquidSwitch(
                                         checked = state.lanMirror.running,
@@ -1260,7 +1296,7 @@ fun RulesCenterSheet(
                                 AnimatedVisibility(visible = state.lanMirror.running) {
                                     Surface(
                                         color = tokens.bgSubtle,
-                                        shape = RoundedCornerShape(tokens.containerCorner),
+                                        shape = echoG2Shape(tokens.containerCorner),
                                         border = BorderStroke(0.5.dp, tokens.borderHairline)
                                     ) {
                                         Column(
@@ -1272,7 +1308,7 @@ fun RulesCenterSheet(
                                             Text(
                                                 text = state.lanMirror.url,
                                                 color = tokens.accent,
-                                                fontSize = 13.sp,
+                                                style = MaterialTheme.typography.bodySmall,
                                                 lineHeight = 18.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 maxLines = 2
@@ -1285,7 +1321,7 @@ fun RulesCenterSheet(
                                                 Text(
                                                     text = "配对码：${state.lanMirror.pin}",
                                                     color = tokens.textPrimary,
-                                                    fontSize = 12.5.sp,
+                                                    style = MaterialTheme.typography.bodySmall,
                                                     fontWeight = FontWeight.SemiBold
                                                 )
                                                 SmallActionPill("复制", tokens.bgSurface, tokens.textPrimary) {
@@ -1302,7 +1338,7 @@ fun RulesCenterSheet(
 
                         Surface(
                             color = tokens.bgSurface,
-                            shape = RoundedCornerShape(tokens.containerCorner),
+                            shape = echoG2Shape(tokens.containerCorner),
                             border = BorderStroke(0.75.dp, tokens.borderHairline)
                         ) {
                             Column(
@@ -1317,8 +1353,8 @@ fun RulesCenterSheet(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text("Webhook 转发", color = tokens.textPrimary, fontSize = 14.sp, fontFamily = EchoUiZhFontFamily, fontWeight = FontWeight.SemiBold)
-                                        Text("将通知推送到指定 HTTPS 地址", color = tokens.textMuted, fontSize = 11.5.sp, lineHeight = 16.sp)
+                                        Text("Webhook 转发", color = tokens.textPrimary, style = MaterialTheme.typography.bodyMedium, fontFamily = EchoUiZhFontFamily, fontWeight = FontWeight.SemiBold)
+                                        Text("将通知推送到指定 HTTPS 地址", color = tokens.textMuted, style = MaterialTheme.typography.labelMedium, lineHeight = 16.sp)
                                     }
                                     EchoLiquidSwitch(
                                         checked = f.enableWebhook,
@@ -1350,7 +1386,7 @@ fun RulesCenterSheet(
                                                     Text(
                                                         text = label,
                                                         color = if (selected) tokens.bgSurface else tokens.textSecondary,
-                                                        fontSize = 12.sp,
+                                                        style = MaterialTheme.typography.labelMedium,
                                                         fontWeight = FontWeight.Medium,
                                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                                     )
@@ -1365,7 +1401,7 @@ fun RulesCenterSheet(
                                             Text(
                                                 text = "仅转发验证码",
                                                 color = tokens.textPrimary,
-                                                fontSize = 13.sp,
+                                                style = MaterialTheme.typography.bodySmall,
                                                 fontFamily = EchoUiZhFontFamily,
                                                 fontWeight = FontWeight.Medium
                                             )
@@ -1413,7 +1449,7 @@ fun RulesCenterSheet(
                         if (f.enableOnlineRuleSync) {
                             Surface(
                                 color = tokens.bgSurface,
-                                shape = RoundedCornerShape(tokens.containerCorner),
+                                shape = echoG2Shape(tokens.containerCorner),
                                 border = BorderStroke(0.75.dp, tokens.borderHairline)
                             ) {
                                 Column(
@@ -1422,7 +1458,7 @@ fun RulesCenterSheet(
                                         .padding(14.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Text("订阅源地址（仅支持 HTTPS）", color = tokens.textPrimary, fontSize = 13.5.sp, fontFamily = EchoUiZhFontFamily, fontWeight = FontWeight.SemiBold)
+                                    Text("订阅源地址（仅支持 HTTPS）", color = tokens.textPrimary, style = MaterialTheme.typography.bodyMedium, fontFamily = EchoUiZhFontFamily, fontWeight = FontWeight.SemiBold)
                                     CompactInput(draftRuleUrl, { draftRuleUrl = it }, "规则地址（如 https://echo.uxjl.top/rules.json）")
                                     CompactInput(draftDictUrl, { draftDictUrl = it }, "可选：应用分类表地址（免更新安装包）")
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1462,12 +1498,12 @@ fun RulesCenterSheet(
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text("保留期限", color = tokens.textPrimary, fontSize = 14.sp, fontFamily = EchoUiZhFontFamily, fontWeight = FontWeight.SemiBold)
-                                    Text("已标星的通知与验证码不受自动清理影响。", color = tokens.textMuted, fontSize = 11.5.sp)
+                                    Text("保留期限", color = tokens.textPrimary, style = MaterialTheme.typography.bodyMedium, fontFamily = EchoUiZhFontFamily, fontWeight = FontWeight.SemiBold)
+                                    Text("已标星的通知与验证码不受自动清理影响。", color = tokens.textMuted, style = MaterialTheme.typography.labelMedium)
                                 }
                                 Surface(
                                     color = tokens.bgSubtle,
-                                    shape = RoundedCornerShape(tokens.containerCorner),
+                                    shape = echoG2Shape(tokens.containerCorner),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Row(
@@ -1486,14 +1522,14 @@ fun RulesCenterSheet(
                                                     }
                                                 },
                                                 color = if (active) tokens.bgSurface else Color.Transparent,
-                                                shape = RoundedCornerShape(9.dp),
+                                                shape = echoG2Shape(9.dp),
                                                 shadowElevation = if (active && !tokens.isDark) 1.dp else 0.dp,
                                                 modifier = Modifier.weight(1f)
                                             ) {
                                                 Text(
                                                     text = label,
                                                     color = if (active) tokens.textPrimary else tokens.textSecondary,
-                                                    fontSize = 12.sp,
+                                                    style = MaterialTheme.typography.labelMedium,
                                                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                                                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                                     modifier = Modifier
@@ -1517,13 +1553,13 @@ fun RulesCenterSheet(
                                     modifier = Modifier.weight(1f),
                                     verticalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
-                                    Text("通知图片缓存", color = tokens.textPrimary, fontSize = 14.sp, fontFamily = EchoUiZhFontFamily, fontWeight = FontWeight.SemiBold)
+                                    Text("通知图片缓存", color = tokens.textPrimary, style = MaterialTheme.typography.bodyMedium, fontFamily = EchoUiZhFontFamily, fontWeight = FontWeight.SemiBold)
                                     val sizeLabel = if (mediaCacheBytes < 1024 * 1024) {
                                         String.format(Locale.getDefault(), "%.1f KB", mediaCacheBytes / 1024.0)
                                     } else {
                                         String.format(Locale.getDefault(), "%.2f MB", mediaCacheBytes / (1024.0 * 1024.0))
                                     }
-                                    Text("当前占用 $sizeLabel", color = tokens.textMuted, fontSize = 11.5.sp)
+                                    Text("当前占用 $sizeLabel", color = tokens.textMuted, style = MaterialTheme.typography.labelMedium)
                                 }
                                 SmallActionPill("清理", tokens.bgSubtle, tokens.textPrimary) {
                                     onClearMediaCache { removed ->
@@ -1589,7 +1625,7 @@ fun RulesCenterSheet(
                                     .padding(horizontal = 16.dp, vertical = 12.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Text("将电池设为「不受限制」并关闭不重要通知折叠，可避免锁屏后漏记；控制中心也可添加「Echo 降噪」快捷开关。", color = tokens.textSecondary, fontSize = 12.5.sp, lineHeight = 18.sp)
+                                Text("将电池设为「不受限制」并关闭不重要通知折叠，可避免锁屏后漏记；控制中心也可添加「Echo 降噪」快捷开关。", color = tokens.textSecondary, style = MaterialTheme.typography.bodySmall, lineHeight = 18.sp)
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Surface(
                                     onClick = {
@@ -1602,13 +1638,13 @@ fun RulesCenterSheet(
                                         runCatching { context.startActivity(intent) }
                                     },
                                     color = tokens.bgSubtle,
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = echoG2Shape(10.dp),
                                     border = BorderStroke(0.5.dp, tokens.borderHairline)
                                 ) {
                                     Text(
                                         text = "打开 Echo 应用信息",
                                         color = tokens.textPrimary,
-                                        fontSize = 12.5.sp,
+                                        style = MaterialTheme.typography.bodySmall,
                                         fontWeight = FontWeight.SemiBold,
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                                     )
@@ -1635,7 +1671,7 @@ fun RulesCenterSheet(
                 Text(
                     text = "导入规则",
                     color = tokens.textPrimary,
-                    fontSize = 16.5.sp,
+                    style = MaterialTheme.typography.titleMedium,
                     fontFamily = EchoUiZhFontFamily,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -1679,7 +1715,7 @@ fun RulesCenterSheet(
             ) {
                 Surface(
                     color = Color.Transparent,
-                    shape = RoundedCornerShape(26.dp),
+                    shape = echoG2Shape(26.dp),
                     modifier = Modifier
                         .fillMaxWidth(0.92f)
                         .widthIn(max = 440.dp)
@@ -1710,14 +1746,15 @@ fun RulesCenterSheet(
                     importCardBody()
                 }
             }
-        } else if (showImportBox) {
-            Dialog(
-                onDismissRequest = { showImportBox = false },
-                properties = DialogProperties(usePlatformDefaultWidth = false)
+        } else {
+            EchoGlassModalHost(
+                visible = showImportBox,
+                onDismiss = { showImportBox = false },
+                fromBottom = false
             ) {
                 Surface(
                     color = tokens.bgSurface,
-                    shape = RoundedCornerShape(tokens.containerCorner),
+                    shape = echoG2Shape(tokens.containerCorner),
                     border = BorderStroke(0.75.dp, tokens.borderHairline),
                     modifier = Modifier
                         .fillMaxWidth(0.92f)
@@ -1775,7 +1812,7 @@ fun RulesCenterSheet(
             Text(
                 text = headerTitle,
                 color = tokens.textPrimary,
-                fontSize = 17.sp,
+                style = MaterialTheme.typography.titleLarge,
                 fontFamily = EchoUiZhFontFamily,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -1816,7 +1853,7 @@ private fun AboutLinkRow(
         Text(
             text = title,
             color = tokens.textPrimary,
-            fontSize = 14.5.sp,
+            style = MaterialTheme.typography.titleSmall,
             fontFamily = EchoUiZhFontFamily,
             fontWeight = FontWeight.Medium
         )
@@ -1926,7 +1963,7 @@ internal fun AboutDocumentView(doc: AboutDoc, framed: Boolean = true) {
     if (framed) {
         Surface(
             color = tokens.bgSurface,
-            shape = RoundedCornerShape(tokens.containerCorner),
+            shape = echoG2Shape(tokens.containerCorner),
             border = BorderStroke(0.75.dp, tokens.borderHairline)
         ) {
             bodyContent()
@@ -1943,7 +1980,7 @@ private fun DocParagraph(text: String) {
     Text(
         text = text,
         color = tokens.textPrimary,
-        fontSize = 13.5.sp,
+        style = MaterialTheme.typography.bodyMedium,
         lineHeight = 21.sp
     )
 }
@@ -1955,15 +1992,15 @@ private fun DocSection(heading: String, body: String) {
         Text(
             text = heading,
             color = tokens.textPrimary,
-            fontSize = 14.sp,
+            style = MaterialTheme.typography.bodyMedium,
             fontFamily = EchoUiZhFontFamily,
             fontWeight = FontWeight.SemiBold
         )
         Text(
             text = body,
             color = tokens.textSecondary,
-            fontSize = 13.sp,
-            lineHeight = 20.5.sp
+            style = MaterialTheme.typography.bodySmall,
+            lineHeight = 21.sp
         )
     }
 }
@@ -1975,18 +2012,18 @@ private fun LicenseItem(name: String, copyright: String, license: String) {
         Text(
             text = name,
             color = tokens.textPrimary,
-            fontSize = 13.5.sp,
+            style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.SemiBold
         )
         Text(
             text = copyright,
             color = tokens.textMuted,
-            fontSize = 11.5.sp
+            style = MaterialTheme.typography.labelMedium
         )
         Text(
             text = license,
             color = tokens.accent,
-            fontSize = 11.5.sp,
+            style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Medium
         )
     }
@@ -1998,7 +2035,7 @@ private fun SettingsPageIntro(text: String) {
     Text(
         text = text,
         color = tokens.textSecondary,
-        fontSize = 12.5.sp,
+        style = MaterialTheme.typography.bodySmall,
         lineHeight = 18.sp,
         modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
     )
@@ -2010,7 +2047,7 @@ private fun SettingsGroupHeader(title: String) {
     Text(
         text = title,
         color = tokens.textMuted,
-        fontSize = 12.sp,
+        style = MaterialTheme.typography.labelMedium,
         fontFamily = EchoUiZhFontFamily,
         fontWeight = FontWeight.Medium,
         modifier = Modifier.padding(start = 6.dp, top = 2.dp)
@@ -2022,7 +2059,7 @@ private fun SettingsGroupCard(content: @Composable () -> Unit) {
     val tokens = LocalUxjlTokens.current
     Surface(
         color = tokens.bgSurface,
-        shape = RoundedCornerShape(tokens.containerCorner),
+        shape = echoG2Shape(tokens.containerCorner),
         border = BorderStroke(0.75.dp, tokens.borderHairline)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -2065,7 +2102,7 @@ private fun SettingsNavRow(
         Text(
             text = title,
             color = tokens.textPrimary,
-            fontSize = 14.5.sp,
+            style = MaterialTheme.typography.titleSmall,
             fontFamily = EchoUiZhFontFamily,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
@@ -2100,7 +2137,7 @@ private fun GroupedToggleRow(
             Text(
                 text = title,
                 color = tokens.textPrimary,
-                fontSize = 14.sp,
+                style = MaterialTheme.typography.bodyMedium,
                 fontFamily = EchoUiZhFontFamily,
                 fontWeight = FontWeight.Medium
             )
@@ -2108,7 +2145,7 @@ private fun GroupedToggleRow(
                 Text(
                     text = subtitle,
                     color = tokens.textMuted,
-                    fontSize = 11.5.sp,
+                    style = MaterialTheme.typography.labelMedium,
                     lineHeight = 16.sp
                 )
             }
@@ -2130,7 +2167,7 @@ private fun FeatureToggleRow(
     val tokens = LocalUxjlTokens.current
     Surface(
         color = tokens.bgSurface,
-        shape = RoundedCornerShape(tokens.containerCorner),
+        shape = echoG2Shape(tokens.containerCorner),
         border = BorderStroke(0.75.dp, tokens.borderHairline)
     ) {
         Row(
@@ -2144,11 +2181,11 @@ private fun FeatureToggleRow(
                 Text(
                     text = title,
                     color = tokens.textPrimary,
-                    fontSize = 14.sp,
+                    style = MaterialTheme.typography.bodyMedium,
                     fontFamily = EchoUiZhFontFamily,
                     fontWeight = FontWeight.SemiBold
                 )
-                Text(subtitle, color = tokens.textMuted, fontSize = 11.5.sp, lineHeight = 16.sp)
+                Text(subtitle, color = tokens.textMuted, style = MaterialTheme.typography.labelMedium, lineHeight = 16.sp)
             }
             EchoLiquidSwitch(
                                         checked = checked,
@@ -2173,7 +2210,7 @@ private fun SmallActionPill(label: String, bg: Color, fg: Color, onClick: () -> 
         Text(
             text = label,
             color = fg,
-            fontSize = 12.sp,
+            style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
         )
@@ -2190,7 +2227,7 @@ private fun CompactInput(
     val tokens = LocalUxjlTokens.current
     Surface(
         color = tokens.bgSubtle,
-        shape = RoundedCornerShape(tokens.containerCorner),
+        shape = echoG2Shape(tokens.containerCorner),
         border = BorderStroke(0.5.dp, tokens.borderHairline)
     ) {
         Box(
@@ -2200,17 +2237,13 @@ private fun CompactInput(
             contentAlignment = Alignment.CenterStart
         ) {
             if (value.isEmpty()) {
-                Text(placeholder, color = tokens.textMuted, fontSize = 13.sp)
+                Text(placeholder, color = tokens.textMuted, style = MaterialTheme.typography.bodySmall)
             }
             BasicTextField(
                 value = value,
                 onValueChange = onValueChange,
                 singleLine = singleLine,
-                textStyle = TextStyle(
-                    color = tokens.textPrimary,
-                    fontSize = 13.sp,
-                    fontFamily = EchoUiZhFontFamily
-                ),
+                textStyle = MaterialTheme.typography.bodySmall.copy(color = tokens.textPrimary, fontFamily = EchoUiZhFontFamily),
                 cursorBrush = SolidColor(tokens.accent),
                 modifier = Modifier.fillMaxWidth()
             )
@@ -2289,7 +2322,7 @@ private fun AppIconStoryList(
             Surface(
                 onClick = { onSelect(icon) },
                 color = tokens.bgSurface,
-                shape = RoundedCornerShape(tokens.containerCorner),
+                shape = echoG2Shape(tokens.containerCorner),
                 border = BorderStroke(
                     width = if (isSelected) 1.75.dp else 0.75.dp,
                     color = if (isSelected) tokens.textPrimary else tokens.borderHairline
@@ -2306,8 +2339,8 @@ private fun AppIconStoryList(
                     Box(
                         modifier = Modifier
                             .size(54.dp)
-                            .clip(RoundedCornerShape(13.dp))
-                            .border(0.5.dp, tokens.borderHairline, RoundedCornerShape(13.dp))
+                            .clip(echoG2Shape(13.dp))
+                            .border(0.5.dp, tokens.borderHairline, echoG2Shape(13.dp))
                     ) {
                         Image(
                             painter = painterResource(id = icon.previewRes),
@@ -2328,11 +2361,12 @@ private fun AppIconStoryList(
                             Text(
                                 text = icon.label,
                                 color = tokens.textPrimary,
-                                fontSize = 14.sp,
+                                style = MaterialTheme.typography.bodyMedium,
                                 fontFamily = EchoUiZhFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
-                                softWrap = false
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Surface(
                                 color = tokens.bgSubtle,
@@ -2342,10 +2376,11 @@ private fun AppIconStoryList(
                                 Text(
                                     text = icon.subtitle,
                                     color = tokens.textSecondary,
-                                    fontSize = 10.sp,
+                                    style = MaterialTheme.typography.labelSmall,
                                     fontFamily = EchoUiZhFontFamily,
                                     maxLines = 1,
                                     softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                 )
                             }
@@ -2354,17 +2389,18 @@ private fun AppIconStoryList(
                                 Text(
                                     text = icon.stamp,
                                     color = tokens.textMuted,
-                                    fontSize = 10.5.sp,
+                                    style = MaterialTheme.typography.labelSmall,
                                     fontFamily = EchoUiZhFontFamily,
                                     maxLines = 1,
-                                    softWrap = false
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
                         Text(
                             text = icon.story,
                             color = tokens.textSecondary,
-                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.labelMedium,
                             lineHeight = 17.sp,
                             fontFamily = EchoUiZhFontFamily
                         )
@@ -2396,7 +2432,7 @@ private fun AppIconGrid(
                     Surface(
                         onClick = { onSelect(icon) },
                         color = tokens.bgSurface,
-                        shape = RoundedCornerShape(tokens.containerCorner),
+                        shape = echoG2Shape(tokens.containerCorner),
                         border = BorderStroke(
                             width = if (isSelected) 1.75.dp else 0.75.dp,
                             color = if (isSelected) tokens.textPrimary else tokens.borderHairline
@@ -2413,8 +2449,8 @@ private fun AppIconGrid(
                             Box(
                                 modifier = Modifier
                                     .size(56.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .border(0.5.dp, tokens.borderHairline, RoundedCornerShape(10.dp))
+                                    .clip(echoG2Shape(10.dp))
+                                    .border(0.5.dp, tokens.borderHairline, echoG2Shape(10.dp))
                             ) {
                                 Image(
                                     painter = painterResource(id = icon.previewRes),
@@ -2426,7 +2462,7 @@ private fun AppIconGrid(
                             Text(
                                 text = icon.label,
                                 color = tokens.textPrimary,
-                                fontSize = 11.5.sp,
+                                style = MaterialTheme.typography.labelMedium,
                                 letterSpacing = (-0.2).sp,
                                 fontFamily = EchoUiZhFontFamily,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
@@ -2436,7 +2472,7 @@ private fun AppIconGrid(
                             Text(
                                 text = icon.subtitle,
                                 color = tokens.textMuted,
-                                fontSize = 10.5.sp,
+                                style = MaterialTheme.typography.labelSmall,
                                 fontFamily = EchoUiZhFontFamily,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -2474,14 +2510,14 @@ private fun DataActionRow(
             Text(
                 text = title,
                 color = tokens.textPrimary,
-                fontSize = 14.sp,
+                style = MaterialTheme.typography.bodyMedium,
                 fontFamily = EchoUiZhFontFamily,
                 fontWeight = FontWeight.SemiBold
             )
             Text(
                 text = subtitle,
                 color = tokens.textMuted,
-                fontSize = 11.5.sp,
+                style = MaterialTheme.typography.labelMedium,
                 lineHeight = 16.sp
             )
         }
@@ -2552,21 +2588,21 @@ internal fun WhatsNewDialog(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .size(46.dp)
-                            .clip(RoundedCornerShape(13.dp))
-                            .border(0.75.dp, tokens.borderHairline, RoundedCornerShape(13.dp))
+                            .clip(echoG2Shape(13.dp))
+                            .border(0.75.dp, tokens.borderHairline, echoG2Shape(13.dp))
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             text = "Echo $versionName",
                             color = tokens.textPrimary,
-                            fontSize = 18.sp,
+                            style = MaterialTheme.typography.titleLarge,
                             fontFamily = EchoUiZhFontFamily,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
                             text = seasonalSubtitle,
                             color = tokens.textMuted,
-                            fontSize = 12.5.sp
+                            style = MaterialTheme.typography.bodySmall
                         )
                     }
                 }
@@ -2579,15 +2615,15 @@ internal fun WhatsNewDialog(
                             Text(
                                 text = title,
                                 color = tokens.textPrimary,
-                                fontSize = 14.sp,
+                                style = MaterialTheme.typography.bodyMedium,
                                 fontFamily = EchoUiZhFontFamily,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
                                 text = desc,
                                 color = tokens.textSecondary,
-                                fontSize = 12.5.sp,
-                                lineHeight = 18.5.sp
+                                style = MaterialTheme.typography.bodySmall,
+                                lineHeight = 19.sp
                             )
                         }
                     }
@@ -2598,7 +2634,7 @@ internal fun WhatsNewDialog(
                     onClick = onDismiss,
                     interactionSource = dismissInteraction,
                     color = tokens.textPrimary,
-                    shape = if (tokens.isLiquidGlass) CircleShape else RoundedCornerShape(10.dp),
+                    shape = if (tokens.isLiquidGlass) CircleShape else echoG2Shape(10.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .echoGelPress(dismissInteraction)
@@ -2606,7 +2642,7 @@ internal fun WhatsNewDialog(
                     Text(
                         text = "继续",
                         color = tokens.bgSurface,
-                        fontSize = 14.5.sp,
+                        style = MaterialTheme.typography.titleSmall,
                         fontFamily = EchoUiZhFontFamily,
                         fontWeight = FontWeight.SemiBold,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -2628,7 +2664,7 @@ internal fun WhatsNewDialog(
         ) {
             Surface(
                 color = Color.Transparent,
-                shape = RoundedCornerShape(28.dp),
+                shape = echoG2Shape(28.dp),
                 modifier = Modifier
                     .fillMaxWidth(0.90f)
                     .widthIn(max = 420.dp)
@@ -2659,14 +2695,15 @@ internal fun WhatsNewDialog(
                 cardContent()
             }
         }
-    } else if (visible) {
-        Dialog(
-            onDismissRequest = onDismiss,
-            properties = DialogProperties(usePlatformDefaultWidth = false)
+    } else {
+        EchoGlassModalHost(
+            visible = visible,
+            onDismiss = onDismiss,
+            fromBottom = false
         ) {
             Surface(
                 color = tokens.bgSurface,
-                shape = RoundedCornerShape(tokens.containerCorner),
+                shape = echoG2Shape(tokens.containerCorner),
                 border = BorderStroke(0.75.dp, tokens.borderHairline),
                 modifier = Modifier
                     .fillMaxWidth(0.92f)
@@ -2689,44 +2726,33 @@ private fun EchoThemeGalleryCard(
     val tokens = LocalUxjlTokens.current
     val view = LocalView.current
     val cardInteraction = remember { MutableInteractionSource() }
-    val frameShape = RoundedCornerShape(15.dp)
+    val frameShape = echoG2Shape(15.dp)
 
+    val previewTokens = when (theme) {
+        EchoUiTheme.ECHO_2019 -> LightUxjlTokens
+        EchoUiTheme.ECHO_2022 -> DarkUxjlTokens
+        EchoUiTheme.ECHO_2024 -> LiquidGlassUxjlTokens
+    }
     val canvasBrush = when (theme) {
         EchoUiTheme.ECHO_2019 -> Brush.verticalGradient(
-            listOf(Color(0xFFF6F6F4), Color(0xFFECECE8))
+            listOf(previewTokens.bgCanvas, previewTokens.bgSubtle)
         )
         EchoUiTheme.ECHO_2022 -> Brush.verticalGradient(
-            listOf(Color(0xFF0A0B0E), Color(0xFF13161F))
+            listOf(previewTokens.bgCanvas, previewTokens.bgSurfaceSolid)
         )
         EchoUiTheme.ECHO_2024 -> Brush.linearGradient(
-            listOf(Color(0xFFC5DCFF), Color(0xFFE0D3FB), Color(0xFFC3ECF7))
+            listOf(previewTokens.bloomTopLeft, previewTokens.bloomTopRight, previewTokens.bloomLower)
         )
     }
-    val headerFill = when (theme) {
-        EchoUiTheme.ECHO_2019 -> Color(0xFFFFFFFF)
-        EchoUiTheme.ECHO_2022 -> Color(0xFF1C212D)
-        EchoUiTheme.ECHO_2024 -> Color(0x9EFFFFFF)
+    val headerFill = if (theme == EchoUiTheme.ECHO_2024) {
+        Color.White.copy(alpha = 0.62f)
+    } else {
+        previewTokens.bgSurfaceSolid
     }
-    val cardFill = when (theme) {
-        EchoUiTheme.ECHO_2019 -> Color(0xFFFFFFFF)
-        EchoUiTheme.ECHO_2022 -> Color(0xFF141821)
-        EchoUiTheme.ECHO_2024 -> Color(0xF5FFFFFF)
-    }
-    val primaryBar = when (theme) {
-        EchoUiTheme.ECHO_2019 -> Color(0xFF2B2B2B)
-        EchoUiTheme.ECHO_2022 -> Color(0xFFE6EAF2)
-        EchoUiTheme.ECHO_2024 -> Color(0xFF1D2433)
-    }
-    val mutedBar = when (theme) {
-        EchoUiTheme.ECHO_2019 -> Color(0xFFD2D2CE)
-        EchoUiTheme.ECHO_2022 -> Color(0xFF3A4254)
-        EchoUiTheme.ECHO_2024 -> Color(0xFFCFD6E4)
-    }
-    val accentDot = when (theme) {
-        EchoUiTheme.ECHO_2019 -> Color(0xFF525252)
-        EchoUiTheme.ECHO_2022 -> Color(0xFF60A5FA)
-        EchoUiTheme.ECHO_2024 -> Color(0xFF3B82F6)
-    }
+    val cardFill = previewTokens.bgSurface
+    val primaryBar = previewTokens.textPrimary
+    val mutedBar = previewTokens.textMuted.copy(alpha = 0.35f)
+    val accentDot = previewTokens.accent
     val cardRadius = if (theme == EchoUiTheme.ECHO_2024) 8.dp else 6.dp
 
     Column(
@@ -2749,9 +2775,9 @@ private fun EchoThemeGalleryCard(
                     width = if (selected) 2.dp else 0.75.dp,
                     color = when {
                         selected -> tokens.textPrimary
-                        theme == EchoUiTheme.ECHO_2022 -> Color(0x28FFFFFF)
-                        theme == EchoUiTheme.ECHO_2024 -> Color(0xCCFFFFFF)
-                        else -> Color(0x18000000)
+                        theme == EchoUiTheme.ECHO_2022 -> Color.White.copy(alpha = 0.16f)
+                        theme == EchoUiTheme.ECHO_2024 -> Color.White.copy(alpha = 0.80f)
+                        else -> Color.Black.copy(alpha = 0.09f)
                     },
                     shape = frameShape
                 )
@@ -2766,15 +2792,15 @@ private fun EchoThemeGalleryCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(14.dp)
-                        .clip(RoundedCornerShape(if (theme == EchoUiTheme.ECHO_2024) 7.dp else 5.dp))
+                        .clip(echoG2Shape(if (theme == EchoUiTheme.ECHO_2024) 7.dp else 5.dp))
                         .background(headerFill)
                         .then(
                             if (theme == EchoUiTheme.ECHO_2024) {
-                                Modifier.border(0.75.dp, Color(0xE6FFFFFF), RoundedCornerShape(7.dp))
+                                Modifier.border(0.75.dp, Color.White.copy(alpha = 0.90f), echoG2Shape(7.dp))
                             } else if (theme == EchoUiTheme.ECHO_2022) {
-                                Modifier.border(0.5.dp, Color(0x24FFFFFF), RoundedCornerShape(5.dp))
+                                Modifier.border(0.5.dp, Color.White.copy(alpha = 0.14f), echoG2Shape(5.dp))
                             } else {
-                                Modifier.border(0.5.dp, Color(0x12000000), RoundedCornerShape(5.dp))
+                                Modifier.border(0.5.dp, Color.Black.copy(alpha = 0.07f), echoG2Shape(5.dp))
                             }
                         )
                         .padding(horizontal = 5.dp),
@@ -2794,13 +2820,13 @@ private fun EchoThemeGalleryCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .clip(RoundedCornerShape(cardRadius))
+                        .clip(echoG2Shape(cardRadius))
                         .background(cardFill)
                         .then(
                             if (theme == EchoUiTheme.ECHO_2022) {
-                                Modifier.border(0.5.dp, Color(0x1CFFFFFF), RoundedCornerShape(cardRadius))
+                                Modifier.border(0.5.dp, Color.White.copy(alpha = 0.11f), echoG2Shape(cardRadius))
                             } else {
-                                Modifier.border(0.5.dp, Color(0x0E000000), RoundedCornerShape(cardRadius))
+                                Modifier.border(0.5.dp, Color.Black.copy(alpha = 0.055f), echoG2Shape(cardRadius))
                             }
                         )
                         .padding(horizontal = 6.dp, vertical = 6.dp),
@@ -2813,7 +2839,7 @@ private fun EchoThemeGalleryCard(
                         Box(
                             modifier = Modifier
                                 .size(6.dp)
-                                .clip(RoundedCornerShape(2.dp))
+                                .clip(echoG2Shape(2.dp))
                                 .background(accentDot)
                         )
                         Box(
@@ -2845,13 +2871,13 @@ private fun EchoThemeGalleryCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(0.72f)
-                        .clip(RoundedCornerShape(cardRadius))
+                        .clip(echoG2Shape(cardRadius))
                         .background(cardFill)
                         .then(
                             if (theme == EchoUiTheme.ECHO_2022) {
-                                Modifier.border(0.5.dp, Color(0x1CFFFFFF), RoundedCornerShape(cardRadius))
+                                Modifier.border(0.5.dp, Color.White.copy(alpha = 0.11f), echoG2Shape(cardRadius))
                             } else {
-                                Modifier.border(0.5.dp, Color(0x0E000000), RoundedCornerShape(cardRadius))
+                                Modifier.border(0.5.dp, Color.Black.copy(alpha = 0.055f), echoG2Shape(cardRadius))
                             }
                         )
                         .padding(horizontal = 6.dp, vertical = 5.dp),
@@ -2878,7 +2904,7 @@ private fun EchoThemeGalleryCard(
         Text(
             text = theme.label,
             color = if (selected) tokens.textPrimary else tokens.textSecondary,
-            fontSize = 13.sp,
+            style = MaterialTheme.typography.bodySmall,
             fontFamily = EchoUiZhFontFamily,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             maxLines = 1
@@ -2933,16 +2959,15 @@ private fun SpatialGlassSliderRow(
             Text(
                 text = label,
                 color = tokens.textPrimary,
-                fontSize = 13.sp,
+                style = MaterialTheme.typography.bodySmall,
                 fontFamily = EchoUiZhFontFamily,
                 fontWeight = FontWeight.Medium
             )
             Text(
                 text = valueText,
                 color = tokens.textMuted,
-                fontSize = 12.sp,
                 fontFamily = EchoUiZhFontFamily,
-                style = EchoTextStyles.tabularNumber
+                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum")
             )
         }
         EchoLiquidSlider(
@@ -2971,7 +2996,7 @@ private fun SpatialGlassSwitchRow(
             Text(
                 text = title,
                 color = tokens.textPrimary,
-                fontSize = 13.sp,
+                style = MaterialTheme.typography.bodySmall,
                 fontFamily = EchoUiZhFontFamily,
                 fontWeight = FontWeight.Medium
             )
@@ -2979,7 +3004,7 @@ private fun SpatialGlassSwitchRow(
                 Text(
                     text = subtitle,
                     color = tokens.textMuted,
-                    fontSize = 11.5.sp,
+                    style = MaterialTheme.typography.labelMedium,
                     fontFamily = EchoUiZhFontFamily
                 )
             }
@@ -2997,6 +3022,7 @@ private fun SpatialGlassTuningCard(
     onUpdate: (SpatialGlassTuning) -> Unit
 ) {
     val tokens = LocalUxjlTokens.current
+    val tuningView = LocalView.current
     // Gate 2 calibrated optical presets: 透亮 (Clear), 默认 (Default), 柔雾 (Frost)
     val presets = remember {
         listOf(
@@ -3075,80 +3101,149 @@ private fun SpatialGlassTuningCard(
                     labels = presets.map { it.label },
                     selectedIndex = selectedPresetIndex,
                     onSelect = { idx ->
+                        EchoHaptics.mercuryFuse(tuningView)
                         val p = presets[idx].tuning
                         onUpdate(p.copy(experimentalAdaptive = tuning.experimentalAdaptive))
                     }
                 )
 
-                SpatialGlassSliderRow(
-                    label = "背景模糊",
-                    valueText = "${(tuning.frost * 100f).toInt()}%",
-                    value = tuning.frost,
-                    onValueChange = { onUpdate(tuning.copy(frost = it)) }
-                )
-                SpatialGlassSliderRow(
-                    label = "白雾程度",
-                    valueText = "${(tuning.tint * 75f).toInt()}%",
-                    value = tuning.tint,
-                    onValueChange = { onUpdate(tuning.copy(tint = it)) }
-                )
-                SpatialGlassSliderRow(
-                    label = "边缘弯曲程度",
-                    valueText = if (tuning.refraction <= 0.01f) "关闭" else "${(tuning.refraction * 100f).toInt()}%",
-                    value = tuning.refraction,
-                    onValueChange = { onUpdate(tuning.copy(refraction = it)) }
-                )
-                SpatialGlassSliderRow(
-                    label = "边缘厚度",
-                    valueText = "${(tuning.lensHeight * 100f).toInt()}%",
-                    value = tuning.lensHeight,
-                    onValueChange = { onUpdate(tuning.copy(lensHeight = it)) }
-                )
-                SpatialGlassSliderRow(
-                    label = "卡片不透明度",
-                    valueText = "${(tuning.cardAlpha * 100f).toInt()}%",
-                    value = tuning.cardAlpha,
-                    valueRange = 0.45f..0.98f,
-                    onValueChange = { onUpdate(tuning.copy(cardAlpha = it)) }
-                )
+                var showAdvancedTuning by remember { mutableStateOf(false) }
+                val isCustomized = selectedPresetIndex < 0
+                val presetStatusLabel = if (selectedPresetIndex >= 0) presets[selectedPresetIndex].label else "已自定义"
 
                 HorizontalDivider(thickness = 0.5.dp, color = tokens.borderHairline)
 
-                SpatialGlassSwitchRow(
-                    title = "边缘立体感",
-                    checked = tuning.depthEffect,
-                    onCheckedChange = { onUpdate(tuning.copy(depthEffect = it)) }
-                )
-                SpatialGlassSwitchRow(
-                    title = "边缘彩边",
-                    checked = tuning.chromatic,
-                    onCheckedChange = { onUpdate(tuning.copy(chromatic = it)) }
-                )
-                SpatialGlassSwitchRow(
-                    title = "提亮背后颜色",
-                    checked = tuning.vibrancy,
-                    onCheckedChange = { onUpdate(tuning.copy(vibrancy = it)) }
-                )
-                SpatialGlassSwitchRow(
-                    title = "边缘明暗描边",
-                    checked = tuning.darkEdge,
-                    onCheckedChange = { onUpdate(tuning.copy(darkEdge = it)) }
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(echoG2Shape(tokens.navPillCorner))
+                        .clickable { EchoHaptics.tick(tuningView); showAdvancedTuning = !showAdvancedTuning }
+                        .padding(vertical = 8.dp, horizontal = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "高级光学微调",
+                        color = tokens.textPrimary,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (isCustomized) {
+                            Box(
+                                modifier = Modifier
+                                    .sizeIn(minWidth = 48.dp, minHeight = 44.dp)
+                                    .clip(echoG2Shape(tokens.tagCorner))
+                                    .clickable {
+                                        EchoHaptics.confirm(tuningView)
+                                        onUpdate(presets[1].tuning)
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "重置",
+                                    color = tokens.accent,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                        Surface(
+                            color = tokens.bgSubtle,
+                            shape = echoG2Shape(tokens.tagCorner)
+                        ) {
+                            Text(
+                                text = presetStatusLabel,
+                                color = tokens.textSecondary,
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                        Text(
+                            text = if (showAdvancedTuning) "收起" else "展开",
+                            color = tokens.textMuted,
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
+                }
 
-                HorizontalDivider(thickness = 0.5.dp, color = tokens.borderHairline)
+                AnimatedVisibility(visible = showAdvancedTuning) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        SpatialGlassSliderRow(
+                            label = "背景模糊",
+                            valueText = "${(tuning.frost * 100f).toInt()}%",
+                            value = tuning.frost,
+                            onValueChange = { onUpdate(tuning.copy(frost = it)) }
+                        )
+                        SpatialGlassSliderRow(
+                            label = "白雾程度",
+                            valueText = "${(tuning.tint * 75f).toInt()}%",
+                            value = tuning.tint,
+                            onValueChange = { onUpdate(tuning.copy(tint = it)) }
+                        )
+                        SpatialGlassSliderRow(
+                            label = "边缘弯曲程度",
+                            valueText = if (tuning.refraction <= 0.01f) "关闭" else "${(tuning.refraction * 100f).toInt()}%",
+                            value = tuning.refraction,
+                            onValueChange = { onUpdate(tuning.copy(refraction = it)) }
+                        )
+                        SpatialGlassSliderRow(
+                            label = "边缘厚度",
+                            valueText = "${(tuning.lensHeight * 100f).toInt()}%",
+                            value = tuning.lensHeight,
+                            onValueChange = { onUpdate(tuning.copy(lensHeight = it)) }
+                        )
+                        SpatialGlassSliderRow(
+                            label = "卡片不透明度",
+                            valueText = "${(tuning.cardAlpha * 100f).toInt()}%",
+                            value = tuning.cardAlpha,
+                            valueRange = 0.45f..0.98f,
+                            onValueChange = { onUpdate(tuning.copy(cardAlpha = it)) }
+                        )
 
-                SpatialGlassSwitchRow(
-                    title = "随背景明暗自动调节",
-                    subtitle = "实验功能，会多耗点电",
-                    checked = tuning.experimentalAdaptive,
-                    onCheckedChange = { onUpdate(tuning.copy(experimentalAdaptive = it)) }
-                )
+                        HorizontalDivider(thickness = 0.5.dp, color = tokens.borderHairline)
+
+                        SpatialGlassSwitchRow(
+                            title = "边缘立体感",
+                            checked = tuning.depthEffect,
+                            onCheckedChange = { onUpdate(tuning.copy(depthEffect = it)) }
+                        )
+                        SpatialGlassSwitchRow(
+                            title = "边缘彩边",
+                            checked = tuning.chromatic,
+                            onCheckedChange = { onUpdate(tuning.copy(chromatic = it)) }
+                        )
+                        SpatialGlassSwitchRow(
+                            title = "提亮背后颜色",
+                            checked = tuning.vibrancy,
+                            onCheckedChange = { onUpdate(tuning.copy(vibrancy = it)) }
+                        )
+                        SpatialGlassSwitchRow(
+                            title = "边缘明暗描边",
+                            checked = tuning.darkEdge,
+                            onCheckedChange = { onUpdate(tuning.copy(darkEdge = it)) }
+                        )
+
+                        HorizontalDivider(thickness = 0.5.dp, color = tokens.borderHairline)
+
+                        SpatialGlassSwitchRow(
+                            title = "随背景明暗自动调节",
+                            subtitle = "实验功能，会多耗点电",
+                            checked = tuning.experimentalAdaptive,
+                            onCheckedChange = { onUpdate(tuning.copy(experimentalAdaptive = it)) }
+                        )
+                    }
+                }
             }
         }
         Text(
             text = "早年玩《明日之后》挖到水银，一直想把这种质感做进界面。",
             color = tokens.textMuted,
-            fontSize = 12.sp,
+            style = MaterialTheme.typography.labelMedium,
             lineHeight = 17.sp,
             fontFamily = EchoUiZhFontFamily,
             modifier = Modifier.padding(horizontal = 4.dp)

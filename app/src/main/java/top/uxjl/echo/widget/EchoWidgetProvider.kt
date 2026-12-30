@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.view.View
 import android.widget.RemoteViews
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -23,6 +24,9 @@ class EchoWidgetProvider : AppWidgetProvider() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 updateWidgets(context, appWidgetManager, appWidgetIds)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
             } finally {
                 pendingResult.finish()
             }
@@ -32,11 +36,17 @@ class EchoWidgetProvider : AppWidgetProvider() {
     companion object {
         fun requestUpdate(context: Context) {
             try {
-                val mgr = AppWidgetManager.getInstance(context)
-                val ids = mgr.getAppWidgetIds(ComponentName(context, EchoWidgetProvider::class.java))
+                val appContext = context.applicationContext
+                val mgr = AppWidgetManager.getInstance(appContext)
+                val ids = mgr.getAppWidgetIds(ComponentName(appContext, EchoWidgetProvider::class.java))
                 if (ids.isEmpty()) return
                 CoroutineScope(Dispatchers.IO).launch {
-                    updateWidgets(context, mgr, ids)
+                    try {
+                        updateWidgets(appContext, mgr, ids)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Throwable) {
+                    }
                 }
             } catch (_: Throwable) {
             }
@@ -77,8 +87,9 @@ class EchoWidgetProvider : AppWidgetProvider() {
 
             val dao = NotiDatabase.getInstance(context).notificationDao()
             val recent = dao.getRecentForWidget(limit = 15)
-            val latestCodeItem = recent.firstOrNull { !it.otpCode.isNullOrBlank() || (!it.pickupCode.isNullOrBlank() && !it.isPickedUp) }
-            val topThree = recent.filter { !it.wasFiltered }.take(3)
+            val visible = recent.filter { !it.wasFiltered }
+            val latestCodeItem = visible.firstOrNull { !it.otpCode.isNullOrBlank() || (!it.pickupCode.isNullOrBlank() && !it.isPickedUp) }
+            val topThree = visible.take(3)
 
             for (widgetId in appWidgetIds) {
                 val views = RemoteViews(context.packageName, R.layout.widget_echo)
@@ -86,7 +97,7 @@ class EchoWidgetProvider : AppWidgetProvider() {
 
                 if (latestCodeItem != null) {
                     val isOtp = !latestCodeItem.otpCode.isNullOrBlank()
-                    val code = if (isOtp) latestCodeItem.otpCode!! else latestCodeItem.pickupCode!!
+                    val code = (if (isOtp) latestCodeItem.otpCode!! else latestCodeItem.pickupCode!!).take(32)
                     val prefix = if (isOtp) "验证码" else "取件码"
                     views.setViewVisibility(R.id.widget_code_banner, View.VISIBLE)
                     views.setTextViewText(R.id.widget_code_text, "$prefix $code · 点击复制")
@@ -112,7 +123,7 @@ class EchoWidgetProvider : AppWidgetProvider() {
                     val item = topThree.getOrNull(i)
                     if (item != null) {
                         views.setViewVisibility(rowIds[i], View.VISIBLE)
-                        val line = "${item.appName} · ${item.title}: ${item.content}"
+                        val line = "${item.appName.take(32)} · ${item.title.take(40)}: ${item.content.take(120)}"
                         views.setTextViewText(rowIds[i], line)
                     } else {
                         views.setViewVisibility(rowIds[i], View.GONE)

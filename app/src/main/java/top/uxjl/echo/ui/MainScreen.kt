@@ -1,5 +1,7 @@
 package top.uxjl.echo.ui
 
+import androidx.compose.material3.MaterialTheme
+
 import androidx.annotation.DrawableRes
 import androidx.compose.ui.res.painterResource
 import android.net.Uri
@@ -94,6 +96,9 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -165,7 +170,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -192,11 +196,13 @@ import top.uxjl.echo.ui.theme.LocalSpatialGlassTuning
 import top.uxjl.echo.ui.theme.SpatialGlassTuning
 import top.uxjl.echo.ui.theme.EchoGlassModalHost
 import top.uxjl.echo.ui.theme.EchoHaptics
+import top.uxjl.echo.ui.theme.EchoMorphLoadingIndicator
 import top.uxjl.echo.ui.theme.EchoMotion
 import top.uxjl.echo.ui.theme.EchoProgressiveTopScrim
 import top.uxjl.echo.ui.theme.LocalModalDepthController
 import top.uxjl.echo.ui.theme.ModalDepthController
 import top.uxjl.echo.ui.theme.echoG2Shape
+import top.uxjl.echo.ui.theme.concentricInner
 import top.uxjl.echo.ui.theme.echoGelPress
 import top.uxjl.echo.ui.theme.echoLiquidGlass
 import top.uxjl.echo.ui.theme.echoLiquidGlassLens
@@ -325,8 +331,8 @@ fun MainScreen(
         runCatching {
             val pi = context.packageManager.getPackageInfo(context.packageName, 0)
             val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) pi.longVersionCode else @Suppress("DEPRECATION") pi.versionCode.toLong()
-            code to (pi.versionName ?: "26.12.57")
-        }.getOrDefault(261258L to "26.12.57")
+            code to (pi.versionName ?: "26.12.59")
+        }.getOrDefault(261260L to "26.12.59")
     }
     LaunchedEffect(hasListenerPermission, browseWithoutPermission) {
         val prefs = context.getSharedPreferences("echo_release_notes", Context.MODE_PRIVATE)
@@ -398,8 +404,13 @@ fun MainScreen(
             state.query.isNotEmpty() ||
             selectedAppPkg != null)
     ) { progressFlow ->
+        val scrubbingDrawer = contextMenuItem == null && previewImagePath == null && drawerProgress.value > 0.01f
         try {
-            progressFlow.collect { }
+            progressFlow.collect { backEvent ->
+                if (scrubbingDrawer) {
+                    drawerProgress.snapTo((1f - backEvent.progress).coerceIn(0f, 1f))
+                }
+            }
             when {
                 contextMenuItem != null -> contextMenuItem = null
                 previewImagePath != null -> previewImagePath = null
@@ -414,7 +425,9 @@ fun MainScreen(
                 selectedAppPkg != null -> selectedAppPkg = null
             }
         } catch (_: CancellationException) {
-            // Cancelled predictive back gesture; keep current state
+            if (scrubbingDrawer) {
+                drawerProgress.animateTo(1f, EchoMotion.spatialSnappy())
+            }
         }
     }
 
@@ -482,7 +495,7 @@ fun MainScreen(
         val windowHeight = maxHeight
         val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
         val effectiveWidth = (windowWidth.value / fontScale).dp
-        val isLargeWindow = effectiveWidth >= 550.dp && windowHeight >= 480.dp
+        val isLargeWindow = (windowSizeClass.widthSizeClass != WindowWidthSizeClass.Compact || effectiveWidth >= 550.dp) && windowHeight >= 480.dp
         val isLandscape = windowWidth > windowHeight
         val aspectRatio = maxOf(windowWidth.value, windowHeight.value) / minOf(windowWidth.value, windowHeight.value).coerceAtLeast(1f)
         val isFoldable = aspectRatio < 1.35f
@@ -509,8 +522,8 @@ fun MainScreen(
                     val sidebarWidth = if (isTabletLandscape3Pane) {
                         (windowWidth * 0.24f).coerceIn(248.dp, 280.dp)
                     } else {
-                        val minW = (260f * fontScale.coerceAtMost(1.15f)).dp
-                        (windowWidth * 0.36f).coerceIn(minW, 300.dp)
+                        val minW = (240f * fontScale.coerceAtMost(1.35f)).dp
+                        (windowWidth * 0.36f).coerceIn(minW, 340.dp)
                     }
                     val leftMod = Modifier.width(sidebarWidth).fillMaxHeight()
                     LargeScreenAppDirectoryPane(
@@ -759,7 +772,7 @@ fun MainScreen(
                                 val dThreadCount = state.threads.firstOrNull { it.key == dThreadKey }?.count ?: 0
                                 Surface(
                                     color = tokens.bgSurface,
-                                    shape = RoundedCornerShape(tokens.containerCorner),
+                                    shape = echoG2Shape(tokens.containerCorner),
                                     border = arcGlassBorder(tokens),
                                                                         modifier = Modifier.fillMaxSize()
                                 ) {
@@ -1074,7 +1087,7 @@ fun MainScreen(
                                     }
                                     Text(
                                         text = "Echo",
-                                        fontSize = 22.sp,
+                                        style = MaterialTheme.typography.headlineMedium,
                                         fontFamily = EchoBrandFontFamily,
                                         fontWeight = FontWeight.Medium,
                                         letterSpacing = (-0.3).sp,
@@ -1091,7 +1104,7 @@ fun MainScreen(
                                             Text(
                                                 text = "未监听",
                                                 color = tokens.amber,
-                                                fontSize = 11.sp,
+                                                style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.SemiBold,
                                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                             )
@@ -1159,7 +1172,7 @@ fun MainScreen(
                                     }
                                     Surface(
                                         color = if (tokens.isLiquidGlass) Color.Transparent else tokens.bgSurface,
-                                        shape = if (tokens.isLiquidGlass) CircleShape else RoundedCornerShape(14.dp),
+                                        shape = if (tokens.isLiquidGlass) CircleShape else echoG2Shape(14.dp),
                                         border = if (tokens.isLiquidGlass) null else BorderStroke(0.5.dp, tokens.borderHairline),
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -1195,7 +1208,7 @@ fun MainScreen(
                                                     Text(
                                                         text = "搜索发件人、内容或验证码…",
                                                         color = tokens.textMuted,
-                                                        fontSize = 13.5.sp,
+                                                        style = MaterialTheme.typography.bodyMedium,
                                                         maxLines = 1
                                                     )
                                                 }
@@ -1203,11 +1216,7 @@ fun MainScreen(
                                                     value = state.query,
                                                     onValueChange = viewModel::updateQuery,
                                                     singleLine = true,
-                                                    textStyle = TextStyle(
-                                                        color = tokens.textPrimary,
-                                                        fontSize = 13.5.sp,
-                                                        fontFamily = EchoUiZhFontFamily
-                                                    ),
+                                                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = tokens.textPrimary, fontFamily = EchoUiZhFontFamily),
                                                     cursorBrush = SolidColor(tokens.accent),
                                                     modifier = Modifier
                                                         .fillMaxWidth()
@@ -1215,14 +1224,20 @@ fun MainScreen(
                                                 )
                                             }
                                             if (state.query.isNotEmpty()) {
-                                                Icon(
-                                                    imageVector = EchoIcons.Close,
-                                                    contentDescription = "清空搜索",
-                                                    tint = tokens.textMuted,
+                                                Box(
                                                     modifier = Modifier
-                                                        .size(16.dp)
-                                                        .clickable { viewModel.updateQuery("") }
-                                                )
+                                                        .size(40.dp)
+                                                        .clip(CircleShape)
+                                                        .clickable { viewModel.updateQuery("") },
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Icon(
+                                                        imageVector = EchoIcons.Close,
+                                                        contentDescription = "清空搜索",
+                                                        tint = tokens.textMuted,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -1460,11 +1475,18 @@ fun MainScreen(
         lastContextAnchor = contextMenuAnchor
         contextDismissForNav = false
     }
+    val contextMenuBackProgress = remember { Animatable(0f) }
+    LaunchedEffect(contextMenuItem) {
+        if (contextMenuItem != null) contextMenuBackProgress.snapTo(0f)
+    }
     PredictiveBackHandler(enabled = contextMenuItem != null) { progressFlow ->
         try {
-            progressFlow.collect { }
+            progressFlow.collect { backEvent ->
+                contextMenuBackProgress.snapTo(backEvent.progress.coerceIn(0f, 1f))
+            }
             contextMenuItem = null
         } catch (_: CancellationException) {
+            contextMenuBackProgress.animateTo(0f, EchoMotion.spatialSnappy())
         }
     }
     AnimatedVisibility(
@@ -1602,11 +1624,18 @@ fun MainScreen(
                 val menuCard: @Composable () -> Unit = {
                     Surface(
                         color = if (tokens.isLiquidGlass) Color.White.copy(alpha = 0.40f) else tokens.bgSurfaceSolid,
-                        shape = RoundedCornerShape(menuCorner),
+                        shape = echoG2Shape(menuCorner),
                         border = if (tokens.isLiquidGlass) null else arcGlassBorder(tokens),
                         shadowElevation = if (tokens.isLiquidGlass) 0.dp else 12.dp,
                         modifier = Modifier
                             .width(248.dp)
+                            .graphicsLayer {
+                                val p = contextMenuBackProgress.value
+                                val sc = 1f - 0.08f * p
+                                scaleX = sc
+                                scaleY = sc
+                                alpha = (1f - 0.35f * p).coerceIn(0.4f, 1f)
+                            }
                             .animateEnterExit(
                                 enter = scaleIn(
                                     animationSpec = EchoMotion.appleSpring(durationSec = 0.24f, bounce = 0.14f),
@@ -1833,8 +1862,7 @@ private fun InlineDrilldownPane(
             Text(
                 text = title,
                 color = tokens.textPrimary,
-                fontSize = if (tokens.isLiquidGlass) 16.5.sp else 18.sp,
-                fontFamily = EchoUiZhFontFamily,
+                style = if (tokens.isLiquidGlass) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1995,281 +2023,6 @@ private fun NotificationDetailTopActions(
     }
 }
 
-@Composable
-private fun FullscreenImageDialog(
-    relativePath: String?,
-    onDismiss: () -> Unit
-) {
-    val tokens = LocalUxjlTokens.current
-    val context = LocalContext.current
-    val view = LocalView.current
-    val echoToast = LocalEchoToast.current
-    val scope = rememberCoroutineScope()
-    var lastPath by remember { mutableStateOf<String?>(null) }
-    if (relativePath != null) {
-        lastPath = relativePath
-    }
-    val activePath = relativePath ?: lastPath
-    val bitmap by produceState<ImageBitmap?>(initialValue = null, activePath) {
-        value = if (activePath == null) null else withContext(Dispatchers.IO) {
-            val file = NotificationMediaStore.resolveFile(context, activePath) ?: return@withContext null
-            NotificationMediaStore.decodeSampledBitmap(file, maxEdge = 1800)?.asImageBitmap()
-        }
-    }
-
-    val zoomAnim = remember { Animatable(1f) }
-    var offset by remember { mutableStateOf(Offset.Zero) }
-    val dragDismissY = remember { Animatable(0f) }
-
-    LaunchedEffect(relativePath) {
-        if (relativePath != null) {
-            zoomAnim.snapTo(1f)
-            offset = Offset.Zero
-            dragDismissY.snapTo(0f)
-        }
-    }
-
-    val useGlassViewer = tokens.isLiquidGlass &&
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-        LocalLiquidGlassBackdrop.current != null
-
-    val viewerContent: @Composable () -> Unit = {
-        val currentPath = activePath
-        val dampedY = EchoMotion.rubberBand(dragDismissY.value, 900f, coeff = 0.65f)
-        val dragProgress = (abs(dragDismissY.value) / 520f).coerceIn(0f, 1f)
-        val dragScale = 1f - 0.18f * dragProgress
-        val dragAlpha = (1f - 0.72f * dragProgress).coerceIn(0.25f, 1f)
-        val backdropColor = when {
-            useGlassViewer -> Color(0xECEEF2F8).copy(alpha = 0.92f * dragAlpha)
-            else -> tokens.bgCanvas.copy(alpha = 0.96f * dragAlpha)
-        }
-        val controlFg = tokens.textPrimary
-        val controlBg = if (useGlassViewer) Color.Transparent else tokens.bgSurface
-        val saveInteraction = remember { MutableInteractionSource() }
-        val closeInteraction = remember { MutableInteractionSource() }
-
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(backdropColor)
-                .pointerInput(Unit) {
-                    detectTapGestures(
-                        onDoubleTap = {
-                            scope.launch {
-                                val target = if (zoomAnim.value > 1.25f) 1f else 2.2f
-                                if (target == 1f) offset = Offset.Zero
-                                zoomAnim.animateTo(target, EchoMotion.spatialDefault())
-                            }
-                        }
-                    )
-                }
-                .pointerInput(Unit) {
-                    val velocityTracker = VelocityTracker()
-                    detectVerticalDragGestures(
-                        onDragStart = { velocityTracker.resetTracking() },
-                        onDragEnd = {
-                            if (zoomAnim.value > 1.02f) return@detectVerticalDragGestures
-                            val vy = velocityTracker.calculateVelocity().y
-                            val projected = dragDismissY.value + EchoMotion.project(vy, 0.992f)
-                            if (abs(projected) > 160f || abs(dragDismissY.value) > 140f) {
-                                EchoHaptics.confirm(view)
-                                val flyTarget = (if (projected >= 0f) 1f else -1f) * 920f
-                                scope.launch {
-                                    dragDismissY.animateTo(flyTarget, EchoMotion.spatialExit(), initialVelocity = vy)
-                                    onDismiss()
-                                }
-                            } else {
-                                if (abs(dragDismissY.value) > 40f) {
-                                    EchoHaptics.rubberBandBounce(view)
-                                }
-                                scope.launch {
-                                    dragDismissY.animateTo(0f, EchoMotion.spatialDefault())
-                                }
-                            }
-                        },
-                        onDragCancel = {
-                            scope.launch {
-                                dragDismissY.animateTo(0f, EchoMotion.spatialDefault())
-                            }
-                        },
-                        onVerticalDrag = { change, dragAmount ->
-                            if (zoomAnim.value > 1.02f) return@detectVerticalDragGestures
-                            velocityTracker.addPosition(change.uptimeMillis, change.position)
-                            scope.launch {
-                                dragDismissY.snapTo(dragDismissY.value + dragAmount)
-                            }
-                        }
-                    )
-                }
-                .pointerInput(Unit) {
-                    detectTransformGestures { _, pan, zoom, _ ->
-                        val nextScale = (zoomAnim.value * zoom).coerceIn(1f, 4f)
-                        scope.launch { zoomAnim.snapTo(nextScale) }
-                        offset = if (nextScale > 1.01f) offset + pan else Offset.Zero
-                    }
-                }
-        ) {
-            val currentBitmap = bitmap
-            if (currentBitmap != null) {
-                val effectiveScale = zoomAnim.value * dragScale
-                Image(
-                    bitmap = currentBitmap,
-                    contentDescription = "通知大图预览",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 12.dp, vertical = 28.dp)
-                        .graphicsLayer {
-                            scaleX = effectiveScale
-                            scaleY = effectiveScale
-                            translationX = offset.x
-                            translationY = offset.y + dampedY
-                        }
-                        .clip(echoG2Shape(16.dp))
-                )
-            } else {
-                Text(
-                    text = "图片加载中…",
-                    color = tokens.textMuted,
-                    fontSize = 14.sp,
-                    modifier = Modifier.align(Alignment.Center)
-                )
-            }
-
-            Row(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
-                    .graphicsLayer { alpha = dragAlpha },
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(
-                    onClick = {
-                        EchoHaptics.tick(view)
-                        scope.launch {
-                            val ok = withContext(Dispatchers.IO) {
-                                runCatching {
-                                    val path = currentPath ?: return@runCatching false
-                                    val srcFile = NotificationMediaStore.resolveFile(context, path) ?: return@runCatching false
-                                    val values = ContentValues().apply {
-                                        put(MediaStore.Images.Media.DISPLAY_NAME, "Echo_${System.currentTimeMillis()}.jpg")
-                                        put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                                            put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Echo")
-                                        }
-                                    }
-                                    val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return@runCatching false
-                                    val stream = context.contentResolver.openOutputStream(uri)
-                                    if (stream == null) {
-                                        runCatching { context.contentResolver.delete(uri, null, null) }
-                                        return@runCatching false
-                                    }
-                                    try {
-                                        stream.use { out ->
-                                            srcFile.inputStream().use { inp -> inp.copyTo(out) }
-                                        }
-                                    } catch (t: Throwable) {
-                                        runCatching { context.contentResolver.delete(uri, null, null) }
-                                        throw t
-                                    }
-                                    true
-                                }.getOrDefault(false)
-                            }
-                            if (ok) {
-                                echoToast.show("已保存到相册", EchoToastKind.SUCCESS)
-                            } else {
-                                echoToast.show("保存失败", EchoToastKind.WARNING)
-                            }
-                        }
-                    },
-                    interactionSource = saveInteraction,
-                    color = controlBg,
-                    shape = CircleShape,
-                    border = if (useGlassViewer) null else BorderStroke(0.75.dp, tokens.borderHairline),
-                    modifier = Modifier
-                        .echoLiquidGlass(
-                            cornerRadius = 20.dp,
-                            enabled = useGlassViewer,
-                            tintAlpha = 0.34f,
-                            blurRadius = 6.dp,
-                            lensHeight = 10.dp,
-                            lensAmount = 20.dp,
-                            shadowRadius = 10.dp,
-                            shadowAlpha = 0.08f,
-                            interactionSource = saveInteraction
-                        )
-                ) {
-                    Text(
-                        text = "保存",
-                        color = controlFg,
-                        fontSize = 13.sp,
-                        fontFamily = EchoUiZhFontFamily,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(horizontal = 15.dp, vertical = 8.dp)
-                    )
-                }
-                Surface(
-                    onClick = onDismiss,
-                    interactionSource = closeInteraction,
-                    color = controlBg,
-                    shape = CircleShape,
-                    border = if (useGlassViewer) null else BorderStroke(0.75.dp, tokens.borderHairline),
-                    modifier = Modifier
-                        .echoLiquidGlass(
-                            cornerRadius = 18.dp,
-                            enabled = useGlassViewer,
-                            tintAlpha = 0.34f,
-                            blurRadius = 6.dp,
-                            lensHeight = 10.dp,
-                            lensAmount = 20.dp,
-                            shadowRadius = 10.dp,
-                            shadowAlpha = 0.08f,
-                            interactionSource = closeInteraction
-                        )
-                ) {
-                    Box(
-                        modifier = Modifier.size(36.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = EchoIcons.Close,
-                            contentDescription = "关闭预览",
-                            tint = controlFg,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    if (useGlassViewer) {
-        PredictiveBackHandler(enabled = relativePath != null) { progressFlow ->
-        try {
-            progressFlow.collect { }
-            onDismiss()
-        } catch (_: CancellationException) {
-        }
-    }
-        AnimatedVisibility(
-            visible = relativePath != null,
-            enter = fadeIn(EchoMotion.effectsDefault()) + scaleIn(EchoMotion.spatialDefault(), initialScale = 0.92f),
-            exit = fadeOut(EchoMotion.effectsFast()) + scaleOut(EchoMotion.spatialExit(), targetScale = 0.94f),
-            modifier = Modifier.fillMaxSize()
-        ) {
-            viewerContent()
-        }
-    } else if (relativePath != null) {
-        Dialog(
-            onDismissRequest = onDismiss,
-            properties = DialogProperties(usePlatformDefaultWidth = false)
-        ) {
-            viewerContent()
-        }
-    }
-}
 
 private val echoThumbnailCache = android.util.LruCache<String, ImageBitmap>(32)
 
@@ -2299,9 +2052,9 @@ private fun NotificationThumbnail(
             .widthIn(max = 300.dp)
             .fillMaxWidth()
             .heightIn(max = maxHeightDp.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(echoG2Shape(12.dp))
             .background(tokens.bgSubtle)
-            .border(0.5.dp, tokens.borderHairline, RoundedCornerShape(12.dp))
+            .border(0.5.dp, tokens.borderHairline, echoG2Shape(12.dp))
             .clickable(onClick = onClick)
     ) {
         Image(
@@ -2333,21 +2086,21 @@ private fun MutedAppsSheet(
         Text(
             text = "已屏蔽应用规则",
             color = tokens.textPrimary,
-            fontSize = 17.sp,
+            style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold
         )
         if (mutedApps.isEmpty()) {
             Text(
                 text = "暂无屏蔽规则。长按通知卡片或点「···」展开详情后可一键屏蔽对应应用。",
                 color = tokens.textMuted,
-                fontSize = 13.sp,
+                style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(vertical = 12.dp)
             )
         } else {
             mutedApps.forEach { app ->
                 Surface(
                     color = tokens.bgSubtle,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = echoG2Shape(14.dp),
                     border = BorderStroke(0.5.dp, tokens.borderHairline)
                 ) {
                     Row(
@@ -2364,8 +2117,8 @@ private fun MutedAppsSheet(
                         ) {
                             AppIconBadge(packageName = app.packageName, appName = app.appName, sizeDp = 28)
                             Column {
-                                Text(app.appName, color = tokens.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                                Text(app.packageName, color = tokens.textMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(app.appName, color = tokens.textPrimary, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                Text(app.packageName, color = tokens.textMuted, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                         Surface(
@@ -2376,7 +2129,7 @@ private fun MutedAppsSheet(
                             Text(
                                 text = "恢复记录",
                                 color = tokens.accent,
-                                fontSize = 12.sp,
+                                style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                             )
@@ -2407,7 +2160,7 @@ private fun NotificationDetailSheet(
     val tokens = LocalUxjlTokens.current
     val context = LocalContext.current
     val echoToast = LocalEchoToast.current
-    val haptic = LocalHapticFeedback.current
+    val hapticView = LocalView.current
     var copiedFull by remember(item.id) { mutableStateOf(false) }
     val hasDirect = remember(item.id) { PendingIntentCache.hasDirectIntent(item.id) }
     val categoryLabel = remember(item.category) { AppCategory.fromCode(item.category).label }
@@ -2470,7 +2223,7 @@ private fun NotificationDetailSheet(
                     Text(
                         text = item.appName,
                         color = tokens.textPrimary,
-                        fontSize = 14.5.sp,
+                        style = MaterialTheme.typography.titleSmall,
                         fontFamily = EchoUiZhFontFamily,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
@@ -2479,7 +2232,7 @@ private fun NotificationDetailSheet(
                     Text(
                         text = "$categoryLabel · $fullTime",
                         color = tokens.textMuted,
-                        fontSize = 11.5.sp,
+                        style = MaterialTheme.typography.labelMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -2503,7 +2256,7 @@ private fun NotificationDetailSheet(
             // Unified Pure Arc white content card (title + image + body + native notification actions)
             Surface(
                 color = tokens.bgSurface,
-                shape = RoundedCornerShape(20.dp),
+                shape = echoG2Shape(20.dp),
                 border = arcGlassBorder(tokens),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -2519,7 +2272,7 @@ private fun NotificationDetailSheet(
                                 Text(
                                     text = item.title,
                                     color = tokens.textPrimary,
-                                    fontSize = 16.5.sp,
+                                    style = MaterialTheme.typography.titleMedium,
                                     fontFamily = EchoUiZhFontFamily,
                                     fontWeight = FontWeight.Bold,
                                     lineHeight = 23.sp
@@ -2539,8 +2292,8 @@ private fun NotificationDetailSheet(
                             Text(
                                 text = displayBody.ifEmpty { "(无正文内容)" },
                                 color = tokens.textPrimary.copy(alpha = 0.90f),
-                                fontSize = 14.5.sp,
-                                lineHeight = 22.5.sp
+                                style = MaterialTheme.typography.titleSmall,
+                                lineHeight = 23.sp
                             )
                         }
                     }
@@ -2554,7 +2307,7 @@ private fun NotificationDetailSheet(
                         Text(
                             text = "原通知按钮",
                             color = tokens.textMuted,
-                            fontSize = 11.sp,
+                            style = MaterialTheme.typography.labelSmall,
                             fontFamily = EchoUiZhFontFamily,
                             modifier = Modifier.padding(start = 16.dp, top = 8.dp)
                         )
@@ -2580,7 +2333,7 @@ private fun NotificationDetailSheet(
                                     Text(
                                         text = act.title,
                                         color = tokens.textPrimary,
-                                        fontSize = 12.sp,
+                                        style = MaterialTheme.typography.labelMedium,
                                         fontFamily = EchoUiZhFontFamily,
                                         fontWeight = FontWeight.Medium,
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
@@ -2596,11 +2349,11 @@ private fun NotificationDetailSheet(
                 Surface(
                     onClick = {
                         copyToClipboard(context, item.otpCode)
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        EchoHaptics.confirm(hapticView)
                         echoToast.show("已复制验证码 ${item.otpCode}")
                     },
                     color = tokens.bgSurface,
-                    shape = RoundedCornerShape(10.dp),
+                    shape = echoG2Shape(10.dp),
                     border = BorderStroke(0.75.dp, tokens.textPrimary.copy(alpha = 0.20f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -2611,14 +2364,12 @@ private fun NotificationDetailSheet(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("验证码", color = tokens.textSecondary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        Text("验证码", color = tokens.textSecondary, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
                         Text(
                             text = item.otpCode,
                             color = tokens.textPrimary,
-                            fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace,
-                            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum")
                         )
                     }
                 }
@@ -2628,7 +2379,7 @@ private fun NotificationDetailSheet(
                 Surface(
                     onClick = onTogglePickedUp,
                     color = tokens.bgSurface,
-                    shape = RoundedCornerShape(10.dp),
+                    shape = echoG2Shape(10.dp),
                     border = BorderStroke(0.75.dp, tokens.amber.copy(alpha = 0.30f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -2643,20 +2394,19 @@ private fun NotificationDetailSheet(
                             Text(
                                 text = if (item.isPickedUp) "已标记取件" else "取件码",
                                 color = tokens.textMuted,
-                                fontSize = 11.5.sp
+                                style = MaterialTheme.typography.labelMedium
                             )
                             Text(
                                 text = item.pickupCode,
                                 color = tokens.textPrimary,
-                                fontSize = 15.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = FontFamily.Monospace
+                                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.Bold
                             )
                         }
                         Text(
                             text = if (item.isPickedUp) "取消标记" else "标记已取",
                             color = tokens.accent,
-                            fontSize = 12.5.sp,
+                            style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
@@ -2667,7 +2417,7 @@ private fun NotificationDetailSheet(
                 Surface(
                     onClick = onOpenThread,
                     color = tokens.bgSurface,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = echoG2Shape(14.dp),
                     border = BorderStroke(0.75.dp, tokens.borderHairline),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -2681,7 +2431,7 @@ private fun NotificationDetailSheet(
                         Text(
                             text = "查看同会话上下文",
                             color = tokens.textPrimary,
-                            fontSize = 13.sp,
+                            style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -2690,7 +2440,7 @@ private fun NotificationDetailSheet(
                         Text(
                             text = "共 $threadCount 条 ›",
                             color = tokens.textSecondary,
-                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Medium,
                             maxLines = 1
                         )
@@ -2701,7 +2451,7 @@ private fun NotificationDetailSheet(
             if (replyAction != null) {
                 Surface(
                     color = tokens.bgSurface,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = echoG2Shape(16.dp),
                     border = BorderStroke(0.75.dp, tokens.borderHairline),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -2717,17 +2467,13 @@ private fun NotificationDetailSheet(
                             contentAlignment = Alignment.CenterStart
                         ) {
                             if (replyDraft.isEmpty()) {
-                                Text("直接快捷回复（无需打开原应用）…", color = tokens.textMuted, fontSize = 13.5.sp)
+                                Text("直接快捷回复（无需打开原应用）…", color = tokens.textMuted, style = MaterialTheme.typography.bodyMedium)
                             }
                             BasicTextField(
                                 value = replyDraft,
                                 onValueChange = { replyDraft = it },
                                 singleLine = true,
-                                textStyle = TextStyle(
-                                    color = tokens.textPrimary,
-                                    fontSize = 13.5.sp,
-                                    fontFamily = EchoUiZhFontFamily
-                                ),
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(color = tokens.textPrimary, fontFamily = EchoUiZhFontFamily),
                                 cursorBrush = SolidColor(tokens.accent),
                                 modifier = Modifier.fillMaxWidth()
                             )
@@ -2750,7 +2496,7 @@ private fun NotificationDetailSheet(
                             Text(
                                 text = "发送",
                                 color = Color.White,
-                                fontSize = 12.sp,
+                                style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                             )
@@ -2783,7 +2529,7 @@ private fun NotificationDetailSheet(
                         Text(
                             text = "挂回通知栏",
                             color = tokens.textSecondary,
-                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.labelMedium,
                             fontFamily = EchoUiZhFontFamily,
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp)
@@ -2801,7 +2547,7 @@ private fun NotificationDetailSheet(
                         Text(
                             text = "为这类通知建规则",
                             color = tokens.textSecondary,
-                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.labelMedium,
                             fontFamily = EchoUiZhFontFamily,
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp)
@@ -2827,7 +2573,7 @@ private fun NotificationDetailSheet(
             Surface(
                 onClick = {
                     copyToClipboard(context, item.content)
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    EchoHaptics.confirm(hapticView)
                     copiedFull = true
                 },
                 interactionSource = copyInteraction,
@@ -2869,7 +2615,7 @@ private fun NotificationDetailSheet(
                     Text(
                         text = if (copiedFull) "已复制全文" else "复制全文",
                         color = if (copiedFull) tokens.green else tokens.textPrimary,
-                        fontSize = 13.5.sp,
+                        style = MaterialTheme.typography.bodyMedium,
                         fontFamily = EchoUiZhFontFamily,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -2903,7 +2649,7 @@ private fun NotificationDetailSheet(
                         Text(
                             text = if (isConversationJump) "直达原对话" else "打开原应用",
                             color = tokens.bgSurface,
-                            fontSize = 13.5.sp,
+                            style = MaterialTheme.typography.bodyMedium,
                             fontFamily = EchoUiZhFontFamily,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -2945,13 +2691,13 @@ private fun AppIconBadge(packageName: String, appName: String, sizeDp: Int) {
             contentDescription = appName,
             modifier = Modifier
                 .size(sizeDp.dp)
-                .clip(RoundedCornerShape((sizeDp * 0.28f).dp))
+                .clip(echoG2Shape((sizeDp * 0.28f).dp))
         )
     } else {
         Box(
             modifier = Modifier
                 .size(sizeDp.dp)
-                .clip(RoundedCornerShape((sizeDp * 0.28f).dp))
+                .clip(echoG2Shape((sizeDp * 0.28f).dp))
                 .background(tokens.accentSoft),
             contentAlignment = Alignment.Center
         ) {
@@ -3016,7 +2762,7 @@ private fun PermissionOnboardingScreen(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Surface(
-                shape = RoundedCornerShape(20.dp),
+                shape = echoG2Shape(20.dp),
                 border = arcGlassBorder(tokens),
                 shadowElevation = if (!tokens.isDark) 4.dp else 0.dp,
                 modifier = Modifier.size(72.dp)
@@ -3041,7 +2787,7 @@ private fun PermissionOnboardingScreen(
                     }
                 },
                 color = tokens.textPrimary,
-                fontSize = 27.sp,
+                style = MaterialTheme.typography.displaySmall,
                 letterSpacing = (-0.3).sp,
                 textAlign = TextAlign.Center
             )
@@ -3051,7 +2797,7 @@ private fun PermissionOnboardingScreen(
             Text(
                 text = "静默归档通知，提取验证码和账单。\n通知和本机应用信息仅用于本地归类过滤，默认仅存于本机。",
                 color = tokens.textSecondary,
-                fontSize = 13.5.sp,
+                style = MaterialTheme.typography.bodyMedium,
                 lineHeight = 21.sp,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(horizontal = 6.dp)
@@ -3065,13 +2811,13 @@ private fun PermissionOnboardingScreen(
                     onGrantPermission()
                 },
                 color = tokens.textPrimary,
-                shape = RoundedCornerShape(14.dp),
+                shape = echoG2Shape(14.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
                     text = "开启通知使用权",
                     color = tokens.bgSurface,
-                    fontSize = 15.5.sp,
+                    style = MaterialTheme.typography.titleMedium,
                     fontFamily = EchoUiZhFontFamily,
                     fontWeight = FontWeight.SemiBold,
                     textAlign = TextAlign.Center,
@@ -3086,7 +2832,7 @@ private fun PermissionOnboardingScreen(
             Text(
                 text = "稍后设置",
                 color = tokens.textSecondary,
-                fontSize = 14.sp,
+                style = MaterialTheme.typography.bodyMedium,
                 fontFamily = EchoUiZhFontFamily,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier
@@ -3104,19 +2850,19 @@ private fun PermissionOnboardingScreen(
                 Text(
                     text = "隐私政策",
                     color = tokens.textMuted,
-                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(echoG2Shape(6.dp))
                         .clickable { activeLegalDoc = AboutDoc.PRIVACY }
                         .padding(horizontal = 6.dp, vertical = 3.dp)
                 )
-                Text("·", color = tokens.textMuted, fontSize = 12.sp)
+                Text("·", color = tokens.textMuted, style = MaterialTheme.typography.labelMedium)
                 Text(
                     text = "使用条款",
                     color = tokens.textMuted,
-                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(echoG2Shape(6.dp))
                         .clickable { activeLegalDoc = AboutDoc.TERMS }
                         .padding(horizontal = 6.dp, vertical = 3.dp)
                 )
@@ -3127,9 +2873,9 @@ private fun PermissionOnboardingScreen(
                 Text(
                     text = if (showRestrictedTip) "收起受限设置说明" else "开关呈灰色无法开启？",
                     color = tokens.textMuted,
-                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(echoG2Shape(8.dp))
                         .clickable { showRestrictedTip = !showRestrictedTip }
                         .padding(horizontal = 10.dp, vertical = 4.dp)
                 )
@@ -3141,7 +2887,7 @@ private fun PermissionOnboardingScreen(
                 ) {
                     Surface(
                         color = tokens.bgSurface,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = echoG2Shape(16.dp),
                         border = arcGlassBorder(tokens),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -3154,16 +2900,16 @@ private fun PermissionOnboardingScreen(
                             Text(
                                 text = "Android 13 及以上系统会限制侧载应用开启敏感权限。前往 Echo 应用详情，轻点右上角菜单并选择「允许受限设置」，验证后即可开启。",
                                 color = tokens.textSecondary,
-                                fontSize = 12.5.sp,
+                                style = MaterialTheme.typography.bodySmall,
                                 lineHeight = 19.sp
                             )
                             Text(
                                 text = "前往 Echo 应用详情",
                                 color = tokens.accent,
-                                fontSize = 13.sp,
+                                style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(echoG2Shape(8.dp))
                                     .clickable {
                                         val detailsIntent = Intent(
                                             Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
@@ -3183,15 +2929,17 @@ private fun PermissionOnboardingScreen(
             }
         }
 
-        activeLegalDoc?.let { doc ->
-            Dialog(
-                onDismissRequest = { activeLegalDoc = null },
-                properties = DialogProperties(usePlatformDefaultWidth = false)
-            ) {
+        EchoGlassModalHost(
+            visible = activeLegalDoc != null,
+            onDismiss = { activeLegalDoc = null },
+            fromBottom = false,
+            affectDepth = false
+        ) {
+            activeLegalDoc?.let { doc ->
                 val docScroll = rememberScrollState()
                 Surface(
                     color = tokens.bgSurface,
-                    shape = RoundedCornerShape(24.dp),
+                    shape = echoG2Shape(24.dp),
                     border = BorderStroke(0.75.dp, tokens.borderHairline),
                     modifier = Modifier
                         .fillMaxWidth(0.94f)
@@ -3212,7 +2960,7 @@ private fun PermissionOnboardingScreen(
                             Text(
                                 text = doc.title,
                                 color = tokens.textPrimary,
-                                fontSize = 17.5.sp,
+                                style = MaterialTheme.typography.titleLarge,
                                 fontFamily = EchoUiZhFontFamily,
                                 fontWeight = FontWeight.Bold
                             )
@@ -3224,7 +2972,7 @@ private fun PermissionOnboardingScreen(
                                 Text(
                                     text = "关闭",
                                     color = tokens.textPrimary,
-                                    fontSize = 12.5.sp,
+                                    style = MaterialTheme.typography.bodySmall,
                                     fontFamily = EchoUiZhFontFamily,
                                     fontWeight = FontWeight.Medium,
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
@@ -3256,7 +3004,7 @@ private fun PermissionBanner(onGrant: () -> Unit) {
     val tokens = LocalUxjlTokens.current
     Surface(
         color = tokens.bgSurface,
-        shape = RoundedCornerShape(18.dp),
+        shape = echoG2Shape(18.dp),
         border = BorderStroke(0.5.dp, tokens.borderHairline)
     ) {
         Row(
@@ -3267,15 +3015,15 @@ private fun PermissionBanner(onGrant: () -> Unit) {
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("需要开启通知使用权", color = tokens.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                Text("仅在本地记录通知与验证码，不上传任何数据", color = tokens.textMuted, fontSize = 12.sp)
+                Text("需要开启通知使用权", color = tokens.textPrimary, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                Text("仅在本地记录通知与验证码，不上传任何数据", color = tokens.textMuted, style = MaterialTheme.typography.labelMedium)
             }
             Spacer(modifier = Modifier.width(10.dp))
-            Surface(onClick = onGrant, color = tokens.accent, shape = when { tokens.isLiquidGlass -> CircleShape; tokens.isDark -> RoundedCornerShape(8.dp); else -> RoundedCornerShape(6.dp) }) {
+            Surface(onClick = onGrant, color = tokens.accent, shape = when { tokens.isLiquidGlass -> CircleShape; tokens.isDark -> echoG2Shape(8.dp); else -> echoG2Shape(6.dp) }) {
                 Text(
                     text = "去开启",
                     color = Color.White,
-                    fontSize = 12.5.sp,
+                    style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
                 )
@@ -3313,7 +3061,7 @@ private fun NotificationCard(
     var cardBounds by remember { mutableStateOf<Rect?>(null) }
     val context = LocalContext.current
     val echoToast = LocalEchoToast.current
-    val haptic = LocalHapticFeedback.current
+    val hapticView = LocalView.current
     var copiedOtp by remember(item.id) { mutableStateOf(false) }
     val categoryLabel = remember(item.category) { AppCategory.fromCode(item.category).label }
 
@@ -3395,7 +3143,7 @@ private fun NotificationCard(
     val safeBottomGap = bottomGap.coerceAtLeast(0.dp)
     val safeElevation = liquidElevation.coerceAtLeast(0.dp)
 
-    val rowShape = RoundedCornerShape(
+    val rowShape = echoG2Shape(
         topStart = safeTopCorner,
         topEnd = safeTopCorner,
         bottomStart = safeBottomCorner,
@@ -3501,7 +3249,7 @@ private fun NotificationCard(
                     }
                 },
                 onLongClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    EchoHaptics.dragStart(hapticView)
                     if (onLongPressWithBounds != null) {
                         onLongPressWithBounds(cardBounds)
                     } else {
@@ -3540,7 +3288,7 @@ private fun NotificationCard(
                             Text(
                                 text = item.title,
                                 color = tokens.textPrimary,
-                                fontSize = 15.sp,
+                                style = MaterialTheme.typography.titleSmall,
                                 fontFamily = EchoBrandFontFamily,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
@@ -3550,7 +3298,7 @@ private fun NotificationCard(
                             if (item.isStarred) {
                                 Box(
                                     modifier = Modifier
-                                        .size(28.dp)
+                                        .size(36.dp)
                                         .clip(CircleShape)
                                         .clickable(onClick = onToggleStar),
                                     contentAlignment = Alignment.Center
@@ -3566,31 +3314,31 @@ private fun NotificationCard(
                             Text(
                                 text = timeStr,
                                 color = tokens.textMuted,
-                                fontSize = 11.5.sp,
-                                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                                                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum")
                             )
                         }
                         Text(
                             text = "${item.appName} · $categoryLabel",
                             color = tokens.textMuted,
-                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.labelMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
 
+                val chipCorner = tokens.containerCorner.concentricInner(inset = 14.dp, minFloor = 5.dp)
                 if (item.wasFiltered && !item.matchedRuleName.isNullOrBlank()) {
                     Surface(
                         color = tokens.amberSoft,
-                        shape = RoundedCornerShape(6.dp),
+                        shape = echoG2Shape(chipCorner),
                         border = BorderStroke(0.5.dp, tokens.amber.copy(alpha = 0.24f)),
                         modifier = Modifier.padding(start = 47.dp)
                     ) {
                         Text(
                             text = "已自动划掉 · ${item.matchedRuleName}",
                             color = tokens.amber,
-                            fontSize = 11.sp,
+                            style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -3613,17 +3361,16 @@ private fun NotificationCard(
                     val isIncome = item.billType == "INCOME"
                     Surface(
                         color = if (isIncome) tokens.greenSoft else tokens.bgSubtle,
-                        shape = RoundedCornerShape(7.dp),
+                        shape = echoG2Shape(chipCorner),
                         border = BorderStroke(0.75.dp, if (isIncome) tokens.green.copy(alpha = 0.28f) else tokens.borderHairline),
                         modifier = Modifier.padding(start = 47.dp)
                     ) {
                         Text(
                             text = if (isIncome) "收入 +¥${BillExtractor.formatYuan(item.billAmountCents)}" else "支出 ¥${BillExtractor.formatYuan(item.billAmountCents)}",
                             color = if (isIncome) tokens.green else tokens.textPrimary,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.SemiBold,
+                                                        fontWeight = FontWeight.SemiBold,
                             fontFamily = EchoUiZhFontFamily,
-                            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                         )
                     }
@@ -3639,41 +3386,41 @@ private fun NotificationCard(
                     ) {
                         Surface(
                             color = if (item.isPickedUp) tokens.bgSubtle else tokens.amberSoft,
-                            shape = RoundedCornerShape(7.dp),
+                            shape = echoG2Shape(chipCorner),
                             border = BorderStroke(0.75.dp, if (item.isPickedUp) tokens.borderHairline else tokens.amber.copy(alpha = 0.30f)),
                             modifier = Modifier
-                                .clip(RoundedCornerShape(7.dp))
+                                .clip(echoG2Shape(chipCorner))
                                 .clickable {
                                     copyToClipboard(context, item.pickupCode)
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    EchoHaptics.confirm(hapticView)
                                     echoToast.show("已复制取件码: ${item.pickupCode}")
                                 }
                         ) {
                             Text(
                                 text = "取件码 ${item.pickupCode}",
                                 color = if (item.isPickedUp) tokens.textMuted else tokens.amber,
-                                fontSize = 12.5.sp,
                                 fontWeight = FontWeight.Bold,
-                                fontFamily = FontFamily.Monospace,
                                 maxLines = 1,
                                 softWrap = false,
-                                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                                 modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.5.dp)
                             )
                         }
                         Surface(
                             onClick = onTogglePickedUp,
                             color = if (item.isPickedUp) tokens.greenSoft else tokens.bgSurface,
-                            shape = RoundedCornerShape(7.dp),
+                            shape = echoG2Shape(chipCorner),
                             border = BorderStroke(0.75.dp, if (item.isPickedUp) tokens.green.copy(alpha = 0.28f) else tokens.borderHairline)
                         ) {
                             Text(
                                 text = if (item.isPickedUp) "已取件" else "标记已取",
                                 color = if (item.isPickedUp) tokens.green else tokens.textSecondary,
-                                fontSize = 11.5.sp,
+                                style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Medium,
                                 maxLines = 1,
                                 softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.5.dp)
                             )
                         }
@@ -3690,10 +3437,10 @@ private fun NotificationCard(
                     Text(
                         text = item.content,
                         color = tokens.textSecondary,
-                        fontSize = 13.5.sp,
+                        style = MaterialTheme.typography.bodyMedium,
                         fontFamily = EchoBrandFontFamily,
                         fontWeight = FontWeight.Normal,
-                        lineHeight = 19.5.sp,
+                        lineHeight = 20.sp,
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
@@ -3703,16 +3450,16 @@ private fun NotificationCard(
                         Spacer(modifier = Modifier.width(10.dp))
                         Surface(
                             color = if (copiedOtp) tokens.greenSoft else tokens.bgSubtle,
-                            shape = RoundedCornerShape(7.dp),
+                            shape = echoG2Shape(chipCorner),
                             border = BorderStroke(
                                 0.75.dp,
                                 if (copiedOtp) tokens.green.copy(alpha = 0.30f) else tokens.textPrimary.copy(alpha = 0.22f)
                             ),
                             modifier = Modifier
-                                .clip(RoundedCornerShape(7.dp))
+                                .clip(echoG2Shape(chipCorner))
                                 .clickable {
                                     copyToClipboard(context, item.otpCode)
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    EchoHaptics.confirm(hapticView)
                                     copiedOtp = true
                                 }
                         ) {
@@ -3728,15 +3475,13 @@ private fun NotificationCard(
                                         tint = tokens.green,
                                         modifier = Modifier.size(13.dp)
                                     )
-                                    Text("已复制", color = tokens.green, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("已复制", color = tokens.green, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                                 } else {
                                     Text(
                                         text = item.otpCode,
                                         color = tokens.textPrimary,
-                                        fontSize = 13.5.sp,
                                         fontWeight = FontWeight.Bold,
-                                        fontFamily = FontFamily.Monospace,
-                                        style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                                        style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum")
                                     )
                                 }
                             }
@@ -3774,7 +3519,7 @@ private fun ThreadSummaryCard(
     val timeStr = remember(thread.latestItem.timestamp) {
         formatCardTimestamp(thread.latestItem.timestamp)
     }
-    val rowShape = RoundedCornerShape(
+    val rowShape = echoG2Shape(
         topStart = if (isFirstInGroup) tokens.containerCorner else 0.dp,
         topEnd = if (isFirstInGroup) tokens.containerCorner else 0.dp,
         bottomStart = if (isLastInGroup) tokens.containerCorner else 0.dp,
@@ -3833,7 +3578,7 @@ private fun ThreadSummaryCard(
                             Text(
                                 text = thread.title,
                                 color = tokens.textPrimary,
-                                fontSize = 15.sp,
+                                style = MaterialTheme.typography.titleSmall,
                                 fontFamily = EchoBrandFontFamily,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
@@ -3843,14 +3588,13 @@ private fun ThreadSummaryCard(
                             Text(
                                 text = timeStr,
                                 color = tokens.textMuted,
-                                fontSize = 11.5.sp,
-                                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                                                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum")
                             )
                         }
                         Text(
                             text = if (thread.count >= 2) "${thread.appName} · ${thread.count} 条" else thread.appName,
                             color = tokens.textMuted,
-                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.labelMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -3860,10 +3604,10 @@ private fun ThreadSummaryCard(
                 Text(
                     text = thread.latestItem.content,
                     color = tokens.textSecondary,
-                    fontSize = 13.5.sp,
+                    style = MaterialTheme.typography.bodyMedium,
                     fontFamily = EchoBrandFontFamily,
                     fontWeight = FontWeight.Normal,
-                    lineHeight = 19.5.sp,
+                    lineHeight = 20.sp,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(start = 47.dp)
@@ -3890,7 +3634,7 @@ private fun ThreadConversationSheet(
     val tokens = LocalUxjlTokens.current
     val context = LocalContext.current
     val echoToast = LocalEchoToast.current
-    val haptic = LocalHapticFeedback.current
+    val hapticView = LocalView.current
     val timeFmt = remember { SimpleDateFormat("MM-dd HH:mm:ss", Locale.getDefault()) }
 
     Column(
@@ -3911,7 +3655,7 @@ private fun ThreadConversationSheet(
                 Text(
                     text = thread.title,
                     color = tokens.textPrimary,
-                    fontSize = 16.5.sp,
+                    style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -3919,16 +3663,16 @@ private fun ThreadConversationSheet(
                 Text(
                     text = "${thread.appName} · ${thread.count} 条消息",
                     color = tokens.textMuted,
-                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.labelMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Surface(onClick = onDirectJump, color = tokens.textPrimary, shape = when { tokens.isLiquidGlass -> CircleShape; tokens.isDark -> RoundedCornerShape(8.dp); else -> RoundedCornerShape(6.dp) }) {
+            Surface(onClick = onDirectJump, color = tokens.textPrimary, shape = when { tokens.isLiquidGlass -> CircleShape; tokens.isDark -> echoG2Shape(8.dp); else -> echoG2Shape(6.dp) }) {
                 Text(
                     text = "打开原对话",
                     color = tokens.bgSurface,
-                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                 )
@@ -3945,14 +3689,14 @@ private fun ThreadConversationSheet(
             thread.items.forEach { msg ->
                 Surface(
                     color = tokens.bgSubtle,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = echoG2Shape(16.dp),
                     border = BorderStroke(0.5.dp, tokens.borderHairline),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(echoG2Shape(16.dp))
                         .clickable {
                             copyToClipboard(context, msg.content)
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            EchoHaptics.confirm(hapticView)
                             echoToast.show("已复制该条内容")
                         }
                 ) {
@@ -3970,10 +3714,10 @@ private fun ThreadConversationSheet(
                             Text(
                                 text = timeFmt.format(Date(msg.timestamp)),
                                 color = tokens.textMuted,
-                                fontSize = 11.sp
+                                style = MaterialTheme.typography.labelSmall
                             )
                             if (msg.wasFiltered) {
-                                Text("已降噪", color = tokens.amber, fontSize = 10.5.sp, fontWeight = FontWeight.Medium)
+                                Text("已降噪", color = tokens.amber, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium)
                             }
                         }
                         if (msg.imagePath != null) {
@@ -3986,7 +3730,7 @@ private fun ThreadConversationSheet(
                         Text(
                             text = msg.content.ifEmpty { "(无正文)" },
                             color = tokens.textPrimary,
-                            fontSize = 14.sp,
+                            style = MaterialTheme.typography.bodyMedium,
                             lineHeight = 20.sp
                         )
                     }
@@ -4059,26 +3803,24 @@ private fun LargeScreenAppDirectoryPane(
             .sortedByDescending { it.latestTimestamp }
     }
 
-    val primaryViews = remember(state.allItems, state.threads, tokens.isDark) {
+    val primaryViews = remember(state.allItems, state.threads, tokens) {
         val nonClip = state.allItems.filter { !it.isClipboard }
-        val dark = tokens.isDark
         listOf(
-            SidebarViewDef(NavView.ALL, "全部", top.uxjl.echo.R.drawable.ic_ph_inbox, if (dark) Color(0xFF60A5FA) else Color(0xFF2563EB), nonClip.count { !it.wasFiltered }),
-            SidebarViewDef(NavView.THREADS, "会话", top.uxjl.echo.R.drawable.ic_ph_chat, if (dark) Color(0xFF34D399) else Color(0xFF059669), state.threads.size),
-            SidebarViewDef(NavView.PICKUP, "取件码", top.uxjl.echo.R.drawable.ic_ph_package, if (dark) Color(0xFFFBBF24) else Color(0xFFD97706), nonClip.count { it.pickupCode != null }),
-            SidebarViewDef(NavView.BILLS, "账单", top.uxjl.echo.R.drawable.ic_ph_receipt, if (dark) Color(0xFF818CF8) else Color(0xFF6366F1), nonClip.count { it.billAmountCents != null })
+            SidebarViewDef(NavView.ALL, "全部", top.uxjl.echo.R.drawable.ic_ph_inbox, tokens.accent, nonClip.count { !it.wasFiltered }),
+            SidebarViewDef(NavView.THREADS, "会话", top.uxjl.echo.R.drawable.ic_ph_chat, tokens.iconDefault, state.threads.size),
+            SidebarViewDef(NavView.PICKUP, "取件码", top.uxjl.echo.R.drawable.ic_ph_package, tokens.iconDefault, nonClip.count { it.pickupCode != null }),
+            SidebarViewDef(NavView.BILLS, "账单", top.uxjl.echo.R.drawable.ic_ph_receipt, tokens.iconDefault, nonClip.count { it.billAmountCents != null })
         )
     }
 
-    val secondaryViews = remember(state.allItems, tokens.isDark) {
+    val secondaryViews = remember(state.allItems, tokens) {
         val nonClip = state.allItems.filter { !it.isClipboard }
-        val dark = tokens.isDark
         listOf(
-            SidebarViewDef(NavView.OTP, "验证码", top.uxjl.echo.R.drawable.ic_ph_key, if (dark) Color(0xFF38BDF8) else Color(0xFF0284C7), nonClip.count { it.otpCode != null }),
-            SidebarViewDef(NavView.STARRED, "标星", top.uxjl.echo.R.drawable.ic_ph_star, if (dark) Color(0xFFFACC15) else Color(0xFFCA8A04), state.allItems.count { it.isStarred }),
-            SidebarViewDef(NavView.MEDIA, "图片", top.uxjl.echo.R.drawable.ic_ph_image, if (dark) Color(0xFFFB7185) else Color(0xFFE11D48), nonClip.count { it.imagePath != null }),
-            SidebarViewDef(NavView.CLIPBOARD, "剪贴板", top.uxjl.echo.R.drawable.ic_ph_clipboard, if (dark) Color(0xFFA78BFA) else Color(0xFF7C3AED), state.allItems.count { it.isClipboard }),
-            SidebarViewDef(NavView.FILTERED, "已拦截", top.uxjl.echo.R.drawable.ic_ph_shield_off, if (dark) Color(0xFF94A3B8) else Color(0xFF64748B), nonClip.count { it.wasFiltered })
+            SidebarViewDef(NavView.OTP, "验证码", top.uxjl.echo.R.drawable.ic_ph_key, tokens.iconDefault, nonClip.count { it.otpCode != null }),
+            SidebarViewDef(NavView.STARRED, "标星", top.uxjl.echo.R.drawable.ic_ph_star, tokens.iconDefault, state.allItems.count { it.isStarred }),
+            SidebarViewDef(NavView.MEDIA, "图片", top.uxjl.echo.R.drawable.ic_ph_image, tokens.iconDefault, nonClip.count { it.imagePath != null }),
+            SidebarViewDef(NavView.CLIPBOARD, "剪贴板", top.uxjl.echo.R.drawable.ic_ph_clipboard, tokens.iconDefault, state.allItems.count { it.isClipboard }),
+            SidebarViewDef(NavView.FILTERED, "已拦截", top.uxjl.echo.R.drawable.ic_ph_shield_off, tokens.amber, nonClip.count { it.wasFiltered })
         )
     }
 
@@ -4134,7 +3876,7 @@ private fun LargeScreenAppDirectoryPane(
             Text(
                 text = "Echo",
                 color = tokens.textPrimary,
-                fontSize = 25.sp,
+                style = MaterialTheme.typography.headlineLarge,
                 fontFamily = EchoBrandFontFamily,
                 fontWeight = FontWeight.Medium,
                 letterSpacing = (-0.5).sp
@@ -4152,7 +3894,7 @@ private fun LargeScreenAppDirectoryPane(
                         Text(
                             text = "未开启监听",
                             color = tokens.amber,
-                            fontSize = 11.sp,
+                            style = MaterialTheme.typography.labelSmall,
                             fontFamily = EchoUiZhFontFamily,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
@@ -4238,7 +3980,7 @@ private fun LargeScreenAppDirectoryPane(
                 }
                 Surface(
                     color = if (tokens.isLiquidGlass) Color.White.copy(alpha = 0.88f) else tokens.bgSurface,
-                    shape = if (tokens.isLiquidGlass) CircleShape else RoundedCornerShape(12.dp),
+                    shape = if (tokens.isLiquidGlass) CircleShape else echoG2Shape(12.dp),
                     border = BorderStroke(
                         0.6.dp,
                         if (tokens.isLiquidGlass) Color.Black.copy(alpha = 0.06f) else tokens.borderHairline
@@ -4272,15 +4014,14 @@ private fun LargeScreenAppDirectoryPane(
                         contentAlignment = Alignment.CenterStart
                     ) {
                         if (state.query.isEmpty()) {
-                            Text("搜索内容或验证码...", color = tokens.textMuted, fontSize = 13.sp, maxLines = 1)
+                            Text("搜索内容或验证码...", color = tokens.textMuted, style = MaterialTheme.typography.bodySmall, maxLines = 1)
                         }
                         BasicTextField(
                             value = state.query,
                             onValueChange = viewModel::updateQuery,
                             singleLine = true,
-                            textStyle = TextStyle(
+                            textStyle = MaterialTheme.typography.bodySmall.copy(
                                 color = tokens.textPrimary,
-                                fontSize = 13.sp,
                                 fontFamily = EchoUiZhFontFamily
                             ),
                             cursorBrush = SolidColor(tokens.accent),
@@ -4290,14 +4031,20 @@ private fun LargeScreenAppDirectoryPane(
                         )
                     }
                     if (state.query.isNotEmpty()) {
-                        Icon(
-                            imageVector = EchoIcons.Close,
-                            contentDescription = "清空搜索",
-                            tint = tokens.textMuted,
+                        Box(
                             modifier = Modifier
-                                .size(15.dp)
-                                .clickable { viewModel.updateQuery("") }
-                        )
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .clickable { viewModel.updateQuery("") },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = EchoIcons.Close,
+                                contentDescription = "清空搜索",
+                                tint = tokens.textMuted,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
                     }
                 }
                 }
@@ -4777,7 +4524,7 @@ private fun LargeScreenAppDirectoryPane(
                         Text(
                             text = "应用",
                             color = tokens.textMuted,
-                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.labelMedium,
                             fontFamily = EchoUiZhFontFamily,
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier.padding(start = 10.dp, top = 14.dp, bottom = 4.dp)
@@ -4919,7 +4666,7 @@ private fun SidebarNavItemRow(
             tokens.isLiquidGlass -> Color.White.copy(alpha = 0.56f)
             else -> tokens.bgSubtle
         },
-        shape = RoundedCornerShape(tokens.navPillCorner),
+        shape = echoG2Shape(tokens.navPillCorner),
         border = if (showPill && tokens.isLiquidGlass) BorderStroke(0.75.dp, Color.White) else null,
         modifier = modifier
             .fillMaxWidth()
@@ -4952,7 +4699,7 @@ private fun SidebarNavItemRow(
             Text(
                 text = label,
                 color = if (selected) tokens.textPrimary else tokens.textPrimary.copy(alpha = 0.86f),
-                fontSize = 14.sp,
+                style = MaterialTheme.typography.bodyMedium,
                 fontFamily = EchoUiZhFontFamily,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                 maxLines = 1,
@@ -4963,7 +4710,7 @@ private fun SidebarNavItemRow(
                 Text(
                     text = if (count > 99) "99+" else count.toString(),
                     color = if (selected) tokens.textPrimary else tokens.textMuted,
-                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.labelMedium,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                 )
             }
@@ -4992,7 +4739,7 @@ private fun SidebarOthersToggleRow(
     val rowInteraction = remember { MutableInteractionSource() }
     Surface(
         color = if (hasActiveChild) tokens.bgSurface else Color.Transparent,
-        shape = RoundedCornerShape(tokens.navPillCorner),
+        shape = echoG2Shape(tokens.navPillCorner),
         border = if (hasActiveChild) arcGlassBorder(tokens) else null,
         modifier = Modifier
             .fillMaxWidth()
@@ -5019,7 +4766,7 @@ private fun SidebarOthersToggleRow(
             Text(
                 text = "其他",
                 color = tokens.textPrimary,
-                fontSize = 14.sp,
+                style = MaterialTheme.typography.bodyMedium,
                 fontFamily = EchoUiZhFontFamily,
                 fontWeight = if (hasActiveChild || expanded) FontWeight.SemiBold else FontWeight.Medium,
                 maxLines = 1,
@@ -5054,7 +4801,7 @@ private fun SidebarAppItemRow(
             tokens.isLiquidGlass -> Color.White.copy(alpha = 0.56f)
             else -> tokens.bgSubtle
         },
-        shape = RoundedCornerShape(tokens.navPillCorner),
+        shape = echoG2Shape(tokens.navPillCorner),
         border = if (showPill && tokens.isLiquidGlass) BorderStroke(0.75.dp, Color.White) else null,
         modifier = modifier
             .fillMaxWidth()
@@ -5076,7 +4823,7 @@ private fun SidebarAppItemRow(
             Text(
                 text = entry.appName,
                 color = if (selected) tokens.textPrimary else tokens.textSecondary,
-                fontSize = 14.sp,
+                style = MaterialTheme.typography.bodyMedium,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -5085,9 +4832,8 @@ private fun SidebarAppItemRow(
             Text(
                 text = if (entry.count > 99) "99+" else entry.count.toString(),
                 color = if (selected) tokens.textPrimary else tokens.textMuted,
-                fontSize = 12.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum")
             )
         }
     }
@@ -5200,7 +4946,7 @@ private fun LargeScreenContentFeedPane(
                             NavView.FILTERED -> "已拦截"
                         },
                         color = tokens.textPrimary,
-                        fontSize = 18.sp,
+                        style = MaterialTheme.typography.titleLarge,
                         fontFamily = if (selectedAppName == null) EchoUiZhFontFamily else null,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
@@ -5210,7 +4956,7 @@ private fun LargeScreenContentFeedPane(
                     Text(
                         text = if (state.view == NavView.THREADS && selectedAppKey == null) "$countNum 个会话" else "$countNum 条记录",
                         color = tokens.textMuted,
-                        fontSize = 11.5.sp
+                        style = MaterialTheme.typography.labelMedium
                     )
                 }
             }
@@ -5228,10 +4974,11 @@ private fun LargeScreenContentFeedPane(
                     Text(
                         text = if (isAppMuted) "已忽略" else "不再记录此应用",
                         color = if (isAppMuted) tokens.amber else tokens.textSecondary,
-                        fontSize = 12.sp,
+                        style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
                     )
                 }
@@ -5287,7 +5034,21 @@ private fun LargeScreenContentFeedPane(
         val pageView = snapshotViewState.value
         val pageAppKey = snapshotAppKeyState.value
         val isEmpty = if (pageView == NavView.THREADS && pageAppKey == null) pageThreads.isEmpty() else pageItems.isEmpty()
-        if (isEmpty) {
+        if (!state.hasLoaded && state.isLoading) {
+            var showColdLoader by remember { mutableStateOf(false) }
+            LaunchedEffect(Unit) {
+                kotlinx.coroutines.delay(150L)
+                showColdLoader = true
+            }
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                if (showColdLoader) {
+                    EchoMorphLoadingIndicator(size = 32.dp, color = tokens.accent)
+                }
+            }
+        } else if (isEmpty) {
             val showListenerCta = !hasListenerPermission && state.query.isBlank() && pageView != NavView.CLIPBOARD
             val (emptyMood, emptyTitle, emptySubtitle) = when {
                 showListenerCta -> Triple(
@@ -5365,13 +5126,13 @@ private fun LargeScreenContentFeedPane(
                             onClick = onGrantPermission,
                             interactionSource = grantInteraction,
                             color = tokens.textPrimary,
-                            shape = when { tokens.isLiquidGlass -> CircleShape; tokens.isDark -> RoundedCornerShape(8.dp); else -> RoundedCornerShape(6.dp) },
+                            shape = when { tokens.isLiquidGlass -> CircleShape; tokens.isDark -> echoG2Shape(8.dp); else -> echoG2Shape(6.dp) },
                             modifier = Modifier.echoGelPress(grantInteraction)
                         ) {
                             Text(
                                 text = "去开启监听",
                                 color = tokens.bgSurface,
-                                fontSize = 13.5.sp,
+                                style = MaterialTheme.typography.bodyMedium,
                                 fontFamily = EchoUiZhFontFamily,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
@@ -5425,7 +5186,7 @@ private fun LargeScreenContentFeedPane(
                             Text(
                                 text = label,
                                 color = tokens.textMuted,
-                                fontSize = 12.sp,
+                                style = MaterialTheme.typography.labelMedium,
                                 fontFamily = EchoUiZhFontFamily,
                                 fontWeight = FontWeight.Medium,
                                 modifier = Modifier.padding(
@@ -5459,7 +5220,7 @@ private fun LargeScreenContentFeedPane(
                             Text(
                                 text = label,
                                 color = tokens.textMuted,
-                                fontSize = 12.sp,
+                                style = MaterialTheme.typography.labelMedium,
                                 fontFamily = EchoUiZhFontFamily,
                                 fontWeight = FontWeight.Medium,
                                 modifier = Modifier.padding(
@@ -5510,6 +5271,34 @@ private fun LargeScreenContentFeedPane(
                                     },
                                     isHiddenForOverlay = activeContextItemId == item.id
                                 )
+                            }
+                        }
+                    }
+                    if (state.totalArchiveCount > state.allItems.size &&
+                        state.query.isBlank() &&
+                        pageView != NavView.STARRED
+                    ) {
+                        item(key = "archive_load_more", contentType = "footer") {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 14.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Surface(
+                                    onClick = { viewModel.loadMoreArchive() },
+                                    color = tokens.bgSubtle,
+                                    shape = echoG2Shape(tokens.navPillCorner),
+                                    border = arcGlassBorder(tokens)
+                                ) {
+                                    Text(
+                                        text = "加载更早记录（已载入 ${state.allItems.size} / 共 ${state.totalArchiveCount} 条）",
+                                        color = tokens.textSecondary,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontFamily = EchoUiZhFontFamily,
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -5599,8 +5388,8 @@ private fun ContextMenuActionRow(
     ) {
         Text(
             text = label,
-            color = if (destructive) (if (tokens.isDark) Color(0xFFF87171) else Color(0xFFDC2626)) else tokens.textPrimary,
-            fontSize = 14.5.sp,
+            color = if (destructive) tokens.danger else tokens.textPrimary,
+            style = MaterialTheme.typography.titleSmall,
             fontFamily = EchoUiZhFontFamily,
             fontWeight = FontWeight.Medium
         )

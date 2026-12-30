@@ -6,6 +6,8 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.util.Base64
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -50,12 +52,13 @@ object LanMirrorServer {
     private const val LOCKOUT_DURATION_MS = 60_000L
     private const val MAX_TRACKED_IPS = 64
 
-    private data class FailureRecord(val failures: Int, val lockedUntilMs: Long)
+    private data class FailureRecord(val failures: Int, val lockedUntilMs: Long, val lastSeenMs: Long)
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, _ -> })
     private val mainHandler = Handler(Looper.getMainLooper())
     private val secureRandom = SecureRandom()
-    private val connectionSemaphore = Semaphore(MAX_CONCURRENT_SOCKETS, true)
+    @Volatile
+    private var connectionSemaphore = Semaphore(MAX_CONCURRENT_SOCKETS, true)
     private val authFailures = ConcurrentHashMap<String, FailureRecord>()
 
     private val serverLock = Any()
@@ -75,6 +78,8 @@ object LanMirrorServer {
         val ip = detectLocalIpv4() ?: "127.0.0.1"
         return try {
             val ss = ServerSocket(PORT)
+            val sem = Semaphore(MAX_CONCURRENT_SOCKETS, true)
+            connectionSemaphore = sem
             serverSocket = ss
             authFailures.clear()
             val next = LanMirrorState(running = true, url = "http://$ip:$PORT", pin = token)
@@ -83,7 +88,7 @@ object LanMirrorServer {
                 while (!ss.isClosed) {
                     try {
                         val client = ss.accept()
-                        if (!connectionSemaphore.tryAcquire()) {
+                        if (!sem.tryAcquire()) {
                             try {
                                 client.use {
                                     it.soTimeout = 1_500
@@ -93,12 +98,20 @@ object LanMirrorServer {
                             }
                             continue
                         }
-                        launch {
-                            try {
-                                handleClient(appCtx, client, token, ip)
-                            } finally {
-                                connectionSemaphore.release()
+                        try {
+                            launch {
+                                try {
+                                    handleClient(appCtx, client, token, ip)
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Throwable) {
+                                } finally {
+                                    sem.release()
+                                }
                             }
+                        } catch (_: Throwable) {
+                            sem.release()
+                            try { client.close() } catch (_: Throwable) {}
                         }
                     } catch (_: Throwable) {
                         if (ss.isClosed) break
@@ -206,16 +219,16 @@ object LanMirrorServer {
         if (authFailures.size >= MAX_TRACKED_IPS && !authFailures.containsKey(ip)) {
             authFailures.entries.removeIf { it.value.lockedUntilMs in 1..nowMs }
             if (authFailures.size >= MAX_TRACKED_IPS) {
-                val victim = authFailures.entries.minByOrNull { it.value.lockedUntilMs }?.key
+                val victim = authFailures.entries.minByOrNull { it.value.lastSeenMs }?.key
                 if (victim != null) authFailures.remove(victim)
             }
         }
         authFailures.compute(ip) { _, prev ->
             val nextCount = (prev?.failures ?: 0) + 1
             if (nextCount >= MAX_AUTH_FAILURES) {
-                FailureRecord(nextCount, nowMs + LOCKOUT_DURATION_MS)
+                FailureRecord(nextCount, nowMs + LOCKOUT_DURATION_MS, nowMs)
             } else {
-                FailureRecord(nextCount, 0L)
+                FailureRecord(nextCount, 0L, nowMs)
             }
         }
     }
@@ -556,6 +569,10 @@ let pollTimer = null;
   if (m && m[1]) {
     try { TOKEN = decodeURIComponent(m[1]).trim(); } catch(_) { TOKEN = m[1].trim(); }
     history.replaceState(null, '', window.location.pathname);
+  } else {
+    try { TOKEN = (sessionStorage.getItem('echo_lan_token') || '').trim(); } catch(_) {}
+  }
+  if (TOKEN) {
     document.getElementById('pin').value = TOKEN;
     connect();
   }
@@ -565,6 +582,7 @@ async function connect() {
   if (!TOKEN) return;
   const status = await refresh();
   if (status === 200) {
+    try { sessionStorage.setItem('echo_lan_token', TOKEN); } catch(_) {}
     document.getElementById('authBox').style.display = 'none';
     document.getElementById('sendBox').style.display = 'block';
     document.getElementById('st').textContent = '局域网实时同步中';
@@ -572,14 +590,25 @@ async function connect() {
   } else if (status === 429) {
     document.getElementById('st').textContent = '尝试次数过多，请 1 分钟后再试';
   } else {
+    try { sessionStorage.removeItem('echo_lan_token'); } catch(_) {}
     document.getElementById('st').textContent = '配对码错误';
   }
+}
+function handleUnauthorized() {
+  TOKEN = '';
+  try { sessionStorage.removeItem('echo_lan_token'); } catch(_) {}
+  if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+  document.getElementById('authBox').style.display = 'block';
+  document.getElementById('sendBox').style.display = 'none';
+  document.getElementById('list').innerHTML = '';
+  document.getElementById('st').textContent = '会话已失效，请重新输入配对码';
 }
 async function refresh() {
   try {
     const r = await fetch('/api/feed', {
       headers: { 'Authorization': 'Bearer ' + TOKEN }
     });
+    if (r.status === 401 && pollTimer) { handleUnauthorized(); return 401; }
     if (!r.ok) return r.status;
     const data = await r.json();
     window.__feed = data;
@@ -599,15 +628,23 @@ async function sendClip() {
   const el = document.getElementById('clipInput');
   const txt = el.value.trim();
   if (!txt) return;
-  const r = await fetch('/api/clipboard', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Authorization': 'Bearer ' + TOKEN },
-    body: JSON.stringify({text: txt})
-  });
-  if (r.ok) {
-    el.value = '';
-    document.getElementById('st').textContent = '已推送到手机剪贴板';
-    setTimeout(() => document.getElementById('st').textContent = '局域网实时同步中', 1800);
+  try {
+    const r = await fetch('/api/clipboard', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json; charset=utf-8', 'Authorization': 'Bearer ' + TOKEN },
+      body: JSON.stringify({text: txt})
+    });
+    if (r.ok) {
+      el.value = '';
+      document.getElementById('st').textContent = '已推送到手机剪贴板';
+      setTimeout(() => document.getElementById('st').textContent = '局域网实时同步中', 1800);
+    } else if (r.status === 401) {
+      handleUnauthorized();
+    } else {
+      document.getElementById('st').textContent = '推送失败（' + r.status + '）';
+    }
+  } catch(e) {
+    document.getElementById('st').textContent = '连接异常，推送未送达';
   }
 }
 async function cpField(i, k) {

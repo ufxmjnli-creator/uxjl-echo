@@ -1,5 +1,7 @@
 package top.uxjl.echo.data
 
+import androidx.compose.runtime.Immutable
+
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -7,12 +9,19 @@ import androidx.room.PrimaryKey
 @Entity(
     tableName = "notifications",
     indices = [
-        Index(value = ["timestamp"]),
         Index(value = ["packageName"]),
         Index(value = ["isClipboard"]),
-        Index(value = ["category"])
+        Index(value = ["category"]),
+        Index(value = ["timestamp", "id"]),
+        Index(value = ["isStarred", "timestamp"]),
+        Index(value = ["wasFiltered", "timestamp"]),
+        Index(value = ["billAmountCents", "timestamp"]),
+        Index(value = ["sourceDevice"]),
+        Index(value = ["otpCode"]),
+        Index(value = ["pickupCode"])
     ]
 )
+@Immutable
 data class NotificationEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val packageName: String,

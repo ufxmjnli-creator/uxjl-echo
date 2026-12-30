@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -72,7 +73,7 @@ fun EchoCloudEmptyState(
         Text(
             text = title,
             color = tokens.textPrimary.copy(alpha = 0.85f),
-            fontSize = 14.5.sp,
+            style = MaterialTheme.typography.titleSmall,
             fontFamily = EchoUiZhFontFamily,
             fontWeight = FontWeight.SemiBold,
             textAlign = TextAlign.Center
@@ -82,8 +83,7 @@ fun EchoCloudEmptyState(
             Text(
                 text = subtitle,
                 color = tokens.textMuted,
-                fontSize = 12.5.sp,
-                lineHeight = 18.sp,
+                style = MaterialTheme.typography.bodySmall,
                 fontFamily = EchoUiZhFontFamily,
                 textAlign = TextAlign.Center
             )

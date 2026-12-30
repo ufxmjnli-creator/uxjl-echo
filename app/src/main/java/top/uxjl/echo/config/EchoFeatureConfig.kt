@@ -1,5 +1,7 @@
 package top.uxjl.echo.config
 
+import androidx.compose.runtime.Immutable
+
 import android.content.Context
 import android.os.Build
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,6 +45,7 @@ enum class EchoUiTheme(
     }
 }
 
+@Immutable
 data class EchoFeatureFlags(
     val enableActiveRules: Boolean = true,
     val enableAutoCategorize: Boolean = true,
@@ -186,7 +189,7 @@ object EchoFeatureConfig {
         return _flags.value
     }
 
-    fun update(context: Context, transform: (EchoFeatureFlags) -> EchoFeatureFlags): EchoFeatureFlags {
+    fun update(context: Context, transform: (EchoFeatureFlags) -> EchoFeatureFlags) {
         init(context)
         val next = _flags.updateAndGet(transform)
         context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
@@ -230,6 +233,5 @@ object EchoFeatureConfig {
             .putBoolean(KEY_GLASS_DARK_EDGE, next.glassDarkEdge)
             .putBoolean(KEY_GLASS_EXP_ADAPTIVE, next.glassExperimentalAdaptive)
             .apply()
-        return next
     }
 }

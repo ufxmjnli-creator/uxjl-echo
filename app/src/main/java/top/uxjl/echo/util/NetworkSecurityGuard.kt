@@ -112,8 +112,21 @@ object NetworkSecurityGuard {
         if (isNat64) {
             return isBlockedIpv4Bytes(byteArrayOf(b[12], b[13], b[14], b[15]))
         }
-        // 2001:0000::/32 (Teredo)
+        // ::/96 (deprecated IPv4-compatible IPv6)
+        if ((0..11).all { b[it].toInt() == 0 }) return true
+        // ::ffff:0:0:0/96 (IPv4-translated RFC 2765)
+        if ((0..7).all { b[it].toInt() == 0 } &&
+            (b[8].toInt() and 0xFF) == 0xFF && (b[9].toInt() and 0xFF) == 0xFF &&
+            b[10].toInt() == 0 && b[11].toInt() == 0
+        ) return true
+        // 64:ff9b:1::/48 (local-use NAT64 RFC 8215)
+        if (b0 == 0x00 && b1 == 0x64 &&
+            (b[2].toInt() and 0xFF) == 0xFF && (b[3].toInt() and 0xFF) == 0x9B &&
+            b[4].toInt() == 0 && (b[5].toInt() and 0xFF) == 0x01
+        ) return true
+        // 2001:0000::/32 (Teredo) and 2002::/16 (6to4)
         if (b0 == 0x20 && b1 == 0x01 && b[2].toInt() == 0 && b[3].toInt() == 0) return true
+        if (b0 == 0x20 && b1 == 0x02) return true
         return false
     }
 }

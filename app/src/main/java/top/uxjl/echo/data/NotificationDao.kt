@@ -9,11 +9,44 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface NotificationDao {
 
-    @Query("SELECT * FROM notifications ORDER BY timestamp DESC LIMIT 2000")
+    @Query("SELECT * FROM notifications ORDER BY timestamp DESC, id DESC LIMIT 2000")
     fun observeAll(): Flow<List<NotificationEntity>>
 
-    @Query("SELECT * FROM notifications ORDER BY timestamp DESC LIMIT :limit OFFSET :offset")
-    suspend fun getExportPage(limit: Int, offset: Int): List<NotificationEntity>
+    @Query("SELECT * FROM notifications ORDER BY timestamp DESC, id DESC LIMIT :limit")
+    fun observeRecent(limit: Int): Flow<List<NotificationEntity>>
+
+    @Query("SELECT COUNT(*) FROM notifications")
+    fun observeTotalCount(): Flow<Int>
+
+    @Query("SELECT * FROM notifications WHERE isStarred = 1 ORDER BY timestamp DESC, id DESC LIMIT :limit")
+    fun observeStarred(limit: Int = 2000): Flow<List<NotificationEntity>>
+
+    @Query(
+        "SELECT notifications.* FROM notifications " +
+        "JOIN notifications_fts ON notifications.id = notifications_fts.docid " +
+        "WHERE notifications_fts MATCH :ftsQuery " +
+        "ORDER BY notifications.timestamp DESC, notifications.id DESC LIMIT :limit"
+    )
+    fun searchFts(ftsQuery: String, limit: Int = 500): Flow<List<NotificationEntity>>
+
+    @Query(
+        "SELECT * FROM notifications " +
+        "WHERE title LIKE '%' || :q || '%' OR content LIKE '%' || :q || '%' " +
+        "OR appName LIKE '%' || :q || '%' OR otpCode LIKE '%' || :q || '%' " +
+        "OR pickupCode LIKE '%' || :q || '%' " +
+        "ORDER BY timestamp DESC, id DESC LIMIT 500"
+    )
+    fun searchAll(q: String): Flow<List<NotificationEntity>>
+
+    @Query("SELECT * FROM notifications WHERE billAmountCents IS NOT NULL AND timestamp >= :sinceMs ORDER BY timestamp DESC, id DESC")
+    fun observeBillsSince(sinceMs: Long): Flow<List<NotificationEntity>>
+
+    @Query(
+        "SELECT * FROM notifications " +
+        "WHERE (timestamp < :lastTimestamp) OR (timestamp = :lastTimestamp AND id < :lastId) " +
+        "ORDER BY timestamp DESC, id DESC LIMIT :limit"
+    )
+    suspend fun getExportPageKeyset(lastTimestamp: Long, lastId: Long, limit: Int): List<NotificationEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(entity: NotificationEntity): Long
@@ -42,7 +75,7 @@ interface NotificationDao {
     @Query("UPDATE notifications SET isPickedUp = :pickedUp WHERE id = :id")
     suspend fun setPickedUp(id: Long, pickedUp: Boolean)
 
-    @Query("SELECT * FROM notifications WHERE isClipboard = 0 ORDER BY timestamp DESC LIMIT :limit")
+    @Query("SELECT * FROM notifications WHERE isClipboard = 0 AND wasFiltered = 0 ORDER BY timestamp DESC, id DESC LIMIT :limit")
     suspend fun getRecentForWidget(limit: Int): List<NotificationEntity>
 
     @Query("SELECT COUNT(*) FROM notifications WHERE packageName = :pkg AND title = :title AND timestamp = :ts")
@@ -64,8 +97,11 @@ interface NotificationDao {
     suspend fun clearAllImagePaths()
 
     // Muted app rules
-    @Query("SELECT * FROM muted_apps ORDER BY createdAt DESC")
+    @Query("SELECT * FROM muted_apps ORDER BY createdAt DESC, packageName ASC")
     fun observeMutedApps(): Flow<List<MutedAppEntity>>
+
+    @Query("SELECT * FROM muted_apps ORDER BY createdAt DESC, packageName ASC")
+    suspend fun getAllMutedApps(): List<MutedAppEntity>
 
     @Query("SELECT COUNT(*) FROM muted_apps WHERE packageName = :pkg")
     suspend fun isPackageMuted(pkg: String): Int
@@ -82,6 +118,9 @@ interface NotificationDao {
 
     @Query("SELECT * FROM filter_rules WHERE enabled = 1 ORDER BY isPreset ASC, id ASC")
     suspend fun getEnabledRules(): List<FilterRuleEntity>
+
+    @Query("SELECT * FROM filter_rules ORDER BY isPreset DESC, id ASC")
+    suspend fun getAllRules(): List<FilterRuleEntity>
 
     @Query("SELECT * FROM filter_rules WHERE isPreset = 1 ORDER BY id ASC")
     suspend fun getPresetRules(): List<FilterRuleEntity>

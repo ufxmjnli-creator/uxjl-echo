@@ -118,8 +118,18 @@ object PresetRules {
         }.toString(2)
     }
 
+    private val validActions = setOf(
+        RuleAction.DISMISS_ARCHIVE,
+        RuleAction.DISMISS_DROP,
+        RuleAction.COOLDOWN,
+        RuleAction.STAR,
+        RuleAction.PRIORITY_ALERT,
+        RuleAction.PRIVACY_MASK
+    )
+    private const val MAX_IMPORT_RULES = 500
+
     fun importFromJson(rawJson: String): List<FilterRuleEntity> {
-        val trimmed = rawJson.trim()
+        val trimmed = rawJson.removePrefix("\uFEFF").trim()
         if (trimmed.isEmpty()) return emptyList()
         val arr = try {
             if (trimmed.startsWith("[")) {
@@ -131,26 +141,30 @@ object PresetRules {
             return emptyList()
         }
         val result = mutableListOf<FilterRuleEntity>()
-        for (i in 0 until arr.length()) {
+        val limit = minOf(arr.length(), MAX_IMPORT_RULES)
+        for (i in 0 until limit) {
             val obj = arr.optJSONObject(i) ?: continue
-            val name = obj.optString("name").trim()
+            val name = if (obj.isNull("name")) "" else obj.optString("name", "").trim()
             if (name.isEmpty()) continue
-            val pattern = obj.optString("pattern", "")
+            val pattern = if (obj.isNull("pattern")) "" else obj.optString("pattern", "")
             val isRegex = obj.optBoolean("isRegex", true)
             if (pattern.isNotBlank() && !RuleEngine.validatePattern(pattern, isRegex).ok) {
                 continue
             }
+            val rawPkg = if (obj.isNull("packageFilter")) "*" else obj.optString("packageFilter", "*").trim()
+            val rawAction = if (obj.isNull("action")) RuleAction.DISMISS_ARCHIVE else obj.optString("action", RuleAction.DISMISS_ARCHIVE).trim()
+            val safeAction = if (rawAction in validActions) rawAction else RuleAction.DISMISS_ARCHIVE
             result.add(
                 FilterRuleEntity(
                     name = name,
                     enabled = obj.optBoolean("enabled", true),
-                    packageFilter = obj.optString("packageFilter", "*").ifBlank { "*" },
+                    packageFilter = rawPkg.ifBlank { "*" },
                     pattern = pattern,
                     isRegex = isRegex,
-                    action = obj.optString("action", RuleAction.DISMISS_ARCHIVE),
+                    action = safeAction,
                     cooldownSec = obj.optInt("cooldownSec", 0).coerceAtLeast(0),
                     isPreset = false,
-                    activeTimeRange = obj.optString("activeTimeRange", "").trim()
+                    activeTimeRange = if (obj.isNull("activeTimeRange")) "" else obj.optString("activeTimeRange", "").trim().let { if (RuleEngine.validateTimeRange(it).ok) it else "" }
                 )
             )
         }

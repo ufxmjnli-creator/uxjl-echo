@@ -21,10 +21,10 @@ class EchoWidgetActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != ACTION_COPY_CODE) return
         if (EchoFeatureConfig.current(context).enableBiometricLock) return
-        val code = intent.getStringExtra(EXTRA_CODE)?.trim().orEmpty()
+        val code = runCatching { intent.getStringExtra(EXTRA_CODE)?.trim().orEmpty().take(32) }.getOrDefault("")
         if (code.isEmpty()) return
-        val isSensitive = intent.getBooleanExtra(EXTRA_IS_SENSITIVE, true)
-        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        val isSensitive = runCatching { intent.getBooleanExtra(EXTRA_IS_SENSITIVE, true) }.getOrDefault(true)
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
         val clip = ClipData.newPlainText("Echo Code", code).apply {
             if (isSensitive) {
                 description.extras = PersistableBundle().apply {
@@ -37,9 +37,11 @@ class EchoWidgetActionReceiver : BroadcastReceiver() {
                 }
             }
         }
-        cm?.setPrimaryClip(clip)
-        val toastMsg = if (isSensitive) "验证码已复制" else "已复制: $code"
-        Toast.makeText(context, toastMsg, Toast.LENGTH_SHORT).show()
+        val copied = runCatching { cm.setPrimaryClip(clip) }.isSuccess
+        if (copied) {
+            val toastMsg = if (isSensitive) "验证码已复制" else "已复制: $code"
+            Toast.makeText(context, toastMsg, Toast.LENGTH_SHORT).show()
+        }
     }
 
     companion object {
