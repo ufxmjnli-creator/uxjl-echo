@@ -81,7 +81,11 @@ import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.provider.Settings
 import android.widget.Toast
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.foundation.systemGestureExclusion
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.semantics
+import kotlinx.coroutines.CancellationException
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -186,7 +190,12 @@ import top.uxjl.echo.ui.theme.LocalLiquidGlassBackdrop
 import top.uxjl.echo.ui.theme.LocalSpatialGlassTuning
 import top.uxjl.echo.ui.theme.SpatialGlassTuning
 import top.uxjl.echo.ui.theme.EchoGlassModalHost
+import top.uxjl.echo.ui.theme.EchoHaptics
 import top.uxjl.echo.ui.theme.EchoMotion
+import top.uxjl.echo.ui.theme.EchoProgressiveTopScrim
+import top.uxjl.echo.ui.theme.LocalModalDepthController
+import top.uxjl.echo.ui.theme.ModalDepthController
+import top.uxjl.echo.ui.theme.echoG2Shape
 import top.uxjl.echo.ui.theme.echoGelPress
 import top.uxjl.echo.ui.theme.echoLiquidGlass
 import top.uxjl.echo.ui.theme.echoLiquidGlassLens
@@ -209,7 +218,9 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.text.SimpleDateFormat
 import java.util.Collections
+import java.util.Date
 import java.util.Locale
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
@@ -330,7 +341,10 @@ fun MainScreen(
             val launchIntent = context.packageManager.getLaunchIntentForPackage(item.packageName)
             if (launchIntent != null) {
                 launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                context.startActivity(launchIntent)
+                val started = runCatching { context.startActivity(launchIntent) }.isSuccess
+                if (!started) {
+                    echoToast.show("无法打开目标应用", EchoToastKind.WARNING)
+                }
             } else if (item.imagePath != null) {
                 previewImagePath = item.imagePath
             } else {
@@ -371,8 +385,9 @@ fun MainScreen(
         }
     }
 
-    BackHandler(
-        enabled = contextMenuItem != null ||
+    val rootImeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    PredictiveBackHandler(
+        enabled = !rootImeOpen && (contextMenuItem != null ||
             previewImagePath != null ||
             drawerProgress.value > 0.01f ||
             activeThreadKey != null ||
@@ -380,27 +395,39 @@ fun MainScreen(
             showSettings ||
             searchBarOpen ||
             state.query.isNotEmpty() ||
-            selectedAppPkg != null
-    ) {
-        when {
-            contextMenuItem != null -> contextMenuItem = null
-            previewImagePath != null -> previewImagePath = null
-            drawerProgress.value > 0.01f -> closeCompactDrawer()
-            activeThreadKey != null -> closeThreadBack()
-            activeDetailItem != null -> activeDetailItem = null
-            showSettings -> showSettings = false
-            searchBarOpen || state.query.isNotEmpty() -> {
-                viewModel.updateQuery("")
-                searchBarOpen = false
+            selectedAppPkg != null)
+    ) { progressFlow ->
+        try {
+            progressFlow.collect { }
+            when {
+                contextMenuItem != null -> contextMenuItem = null
+                previewImagePath != null -> previewImagePath = null
+                drawerProgress.value > 0.01f -> closeCompactDrawer()
+                activeThreadKey != null -> closeThreadBack()
+                activeDetailItem != null -> activeDetailItem = null
+                showSettings -> showSettings = false
+                searchBarOpen || state.query.isNotEmpty() -> {
+                    viewModel.updateQuery("")
+                    searchBarOpen = false
+                }
+                selectedAppPkg != null -> selectedAppPkg = null
             }
-            selectedAppPkg != null -> selectedAppPkg = null
+        } catch (_: CancellationException) {
+            // Cancelled predictive back gesture; keep current state
         }
     }
 
     val glassBackdropState = rememberLiquidGlassBackdropState()
     val mainUiBackdrop = rememberLiquidGlassBackdropState()
+    val modalDepthController = remember { ModalDepthController() }
+    val rootModalDepth by animateFloatAsState(
+        targetValue = modalDepthController.targetDepth,
+        animationSpec = EchoMotion.spatialDefault(),
+        label = "root_modal_depth"
+    )
     CompositionLocalProvider(
         LocalEchoToast provides echoToast,
+        LocalModalDepthController provides modalDepthController,
         LocalLiquidGlassBackdrop provides glassBackdropState,
         LocalSpatialGlassTuning provides SpatialGlassTuning(
             frost = state.flags.glassFrost,
@@ -426,15 +453,26 @@ fun MainScreen(
         )
     val contextBgBlur by animateDpAsState(
         targetValue = if (tokens.isLiquidGlass && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && contextMenuItem != null) 12.dp else 0.dp,
-        animationSpec = tween(
-            durationMillis = 155,
-            easing = androidx.compose.animation.core.CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
-        ),
+        animationSpec = EchoMotion.effectsDefault(),
         label = "context_overlay_bg_blur"
     )
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
+            .graphicsLayer {
+                if (rootModalDepth > 0.002f) {
+                    val s = 1f - 0.07f * rootModalDepth
+                    scaleX = s
+                    scaleY = s
+                    clip = true
+                    shape = echoG2Shape((24f * rootModalDepth).dp)
+                }
+            }
+            .then(
+                if (modalDepthController.isModalActive) {
+                    Modifier.semantics { hideFromAccessibility() }
+                } else Modifier
+            )
             .liquidGlassBackdropSource(mainUiBackdrop, enabled = tokens.isLiquidGlass && contextMenuItem != null)
             .then(if (contextBgBlur > 0.2.dp) Modifier.blur(contextBgBlur) else Modifier)
             .statusBarsPadding()
@@ -1345,86 +1383,73 @@ fun MainScreen(
         )
     }
 
+    }
+    // Layer 2: Muted apps sheet outside Layer 1 so Layer 1 scales cleanly without scaling the modal
     val useGlassSheet = tokens.isLiquidGlass &&
         android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
         LocalLiquidGlassBackdrop.current != null
-    if (useGlassSheet) {
-        EchoGlassModalHost(
-            visible = showMutedSheet,
-            onDismiss = { showMutedSheet = false },
-            alignment = Alignment.BottomCenter,
-            fromBottom = true
+    EchoGlassModalHost(
+        visible = showMutedSheet,
+        onDismiss = { showMutedSheet = false },
+        alignment = Alignment.BottomCenter,
+        fromBottom = true
+    ) {
+        Surface(
+            color = if (useGlassSheet) Color.Transparent else tokens.bgSurfaceSolid,
+            shape = echoG2Shape(28.dp),
+            border = if (useGlassSheet) null else BorderStroke(0.75.dp, tokens.borderHairline),
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 520.dp)
+                .navigationBarsPadding()
+                .padding(horizontal = 12.dp, vertical = 10.dp)
+                .clickable(
+                    indication = null,
+                    interactionSource = remember { MutableInteractionSource() },
+                    onClick = {}
+                )
+                .then(
+                    if (useGlassSheet) {
+                        Modifier.echoLiquidGlass(
+                            cornerRadius = 28.dp,
+                            enabled = true,
+                            tintAlpha = 0.84f,
+                            blurRadius = 28.dp,
+                            lensHeight = 10.dp,
+                            lensAmount = 14.dp,
+                            chromaticAberration = false,
+                            shadowRadius = 26.dp,
+                            shadowAlpha = 0.14f,
+                            shadowOffsetY = 10.dp,
+                            innerSheenAlpha = 0.14f,
+                            minTintAlpha = 0.84f,
+                            minBlurRadius = 26.dp,
+                            maxLensAmount = 14.dp,
+                            allowChromatic = false
+                        )
+                    } else Modifier
+                )
         ) {
-            Surface(
-                color = Color.Transparent,
-                shape = RoundedCornerShape(28.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 520.dp)
-                    .navigationBarsPadding()
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
-                    .clickable(
-                        indication = null,
-                        interactionSource = remember { MutableInteractionSource() },
-                        onClick = {}
-                    )
-                    .echoLiquidGlass(
-                        cornerRadius = 28.dp,
-                        enabled = true,
-                        tintAlpha = 0.84f,
-                        blurRadius = 28.dp,
-                        lensHeight = 10.dp,
-                        lensAmount = 14.dp,
-                        chromaticAberration = false,
-                        shadowRadius = 26.dp,
-                        shadowAlpha = 0.14f,
-                        shadowOffsetY = 10.dp,
-                        innerSheenAlpha = 0.14f,
-                        minTintAlpha = 0.84f,
-                        minBlurRadius = 26.dp,
-                        maxLensAmount = 14.dp,
-                        allowChromatic = false
-                    )
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .padding(top = 10.dp, bottom = 4.dp)
-                            .size(width = 36.dp, height = 4.dp)
-                            .clip(CircleShape)
-                            .background(tokens.textMuted.copy(alpha = 0.35f))
-                    )
-                    MutedAppsSheet(
-                        mutedApps = state.mutedApps,
-                        applyNavPadding = false,
-                        onUnmute = { app ->
-                            viewModel.unmuteApp(app.packageName)
-                        }
-                    )
-                }
+                Box(
+                    modifier = Modifier
+                        .padding(top = 10.dp, bottom = 4.dp)
+                        .size(width = 36.dp, height = 4.dp)
+                        .clip(CircleShape)
+                        .background(tokens.textMuted.copy(alpha = 0.35f))
+                )
+                MutedAppsSheet(
+                    mutedApps = state.mutedApps,
+                    applyNavPadding = false,
+                    onUnmute = { app ->
+                        viewModel.unmuteApp(app.packageName)
+                    }
+                )
             }
         }
-    } else if (showMutedSheet) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
-            onDismissRequest = { showMutedSheet = false },
-            sheetState = sheetState,
-            containerColor = tokens.bgSurfaceSolid,
-            contentColor = tokens.textPrimary,
-            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-        ) {
-            MutedAppsSheet(
-                mutedApps = state.mutedApps,
-                onUnmute = { app ->
-                    viewModel.unmuteApp(app.packageName)
-                }
-            )
-        }
-    }
-
     }
     var lastContextItem by remember { mutableStateOf<NotificationEntity?>(null) }
     var lastContextAnchor by remember { mutableStateOf<Rect?>(null) }
@@ -1434,8 +1459,12 @@ fun MainScreen(
         lastContextAnchor = contextMenuAnchor
         contextDismissForNav = false
     }
-    BackHandler(enabled = contextMenuItem != null) {
-        contextMenuItem = null
+    PredictiveBackHandler(enabled = contextMenuItem != null) { progressFlow ->
+        try {
+            progressFlow.collect { }
+            contextMenuItem = null
+        } catch (_: CancellationException) {
+        }
     }
     AnimatedVisibility(
         visible = contextMenuItem != null,
@@ -1468,7 +1497,7 @@ fun MainScreen(
                         .fillMaxSize()
                         .animateEnterExit(
                             enter = fadeIn(animationSpec = EchoMotion.effectsDefault()),
-                            exit = fadeOut(animationSpec = if (contextDismissForNav) tween(85) else EchoMotion.effectsFast())
+                            exit = fadeOut(animationSpec = EchoMotion.effectsFast())
                         )
                         .background(Color.Black.copy(alpha = if (tokens.isDark) 0.52f else 0.24f))
                         .clickable(
@@ -1513,7 +1542,7 @@ fun MainScreen(
                             .animateEnterExit(
                                 enter = scaleIn(EchoMotion.appleSpring(durationSec = 0.24f, bounce = 0.08f), initialScale = 0.992f),
                                 exit = if (contextDismissForNav) {
-                                    fadeOut(tween(75)) + scaleOut(tween(80), targetScale = 0.96f)
+                                    fadeOut(EchoMotion.effectsFast()) + scaleOut(EchoMotion.spatialExit(), targetScale = 0.96f)
                                 } else {
                                     scaleOut(EchoMotion.spatialExit(), targetScale = 1.0f)
                                 }
@@ -1562,9 +1591,10 @@ fun MainScreen(
                 val menuTextAlpha = remember(menuItem.id) { Animatable(0f) }
                 LaunchedEffect(menuItem.id, contextMenuItem != null) {
                     if (contextMenuItem != null) {
-                        menuTextAlpha.animateTo(1f, tween(durationMillis = 80, delayMillis = 42))
+                        delay(36L)
+                        menuTextAlpha.animateTo(1f, EchoMotion.effectsFast())
                     } else {
-                        menuTextAlpha.animateTo(0f, tween(durationMillis = 55))
+                        menuTextAlpha.animateTo(0f, EchoMotion.effectsFast())
                     }
                 }
                 val menuTransformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, if (placeMenuAbove) 1f else 0f)
@@ -1581,12 +1611,12 @@ fun MainScreen(
                                     animationSpec = EchoMotion.appleSpring(durationSec = 0.24f, bounce = 0.14f),
                                     initialScale = 0.88f,
                                     transformOrigin = menuTransformOrigin
-                                ) + fadeIn(tween(durationMillis = 55)),
+                                ) + fadeIn(EchoMotion.effectsFast()),
                                 exit = scaleOut(
-                                    animationSpec = tween(durationMillis = 90),
+                                    animationSpec = EchoMotion.spatialExit(),
                                     targetScale = 0.90f,
                                     transformOrigin = menuTransformOrigin
-                                ) + fadeOut(tween(durationMillis = 85))
+                                ) + fadeOut(EchoMotion.effectsFast())
                             )
                             .echoLiquidGlass(
                                 cornerRadius = menuCorner,
@@ -2033,17 +2063,24 @@ private fun FullscreenImageDialog(
                     )
                 }
                 .pointerInput(Unit) {
+                    val velocityTracker = VelocityTracker()
                     detectVerticalDragGestures(
+                        onDragStart = { velocityTracker.resetTracking() },
                         onDragEnd = {
                             if (zoomAnim.value > 1.02f) return@detectVerticalDragGestures
-                            if (abs(dragDismissY.value) > 140f) {
-                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                val flyTarget = (if (dragDismissY.value >= 0f) 1f else -1f) * 900f
+                            val vy = velocityTracker.calculateVelocity().y
+                            val projected = dragDismissY.value + EchoMotion.project(vy, 0.992f)
+                            if (abs(projected) > 160f || abs(dragDismissY.value) > 140f) {
+                                EchoHaptics.confirm(view)
+                                val flyTarget = (if (projected >= 0f) 1f else -1f) * 920f
                                 scope.launch {
-                                    dragDismissY.animateTo(flyTarget, EchoMotion.spatialExit())
+                                    dragDismissY.animateTo(flyTarget, EchoMotion.spatialExit(), initialVelocity = vy)
                                     onDismiss()
                                 }
                             } else {
+                                if (abs(dragDismissY.value) > 40f) {
+                                    EchoHaptics.rubberBandBounce(view)
+                                }
                                 scope.launch {
                                     dragDismissY.animateTo(0f, EchoMotion.spatialDefault())
                                 }
@@ -2054,8 +2091,9 @@ private fun FullscreenImageDialog(
                                 dragDismissY.animateTo(0f, EchoMotion.spatialDefault())
                             }
                         },
-                        onVerticalDrag = { _, dragAmount ->
+                        onVerticalDrag = { change, dragAmount ->
                             if (zoomAnim.value > 1.02f) return@detectVerticalDragGestures
+                            velocityTracker.addPosition(change.uptimeMillis, change.position)
                             scope.launch {
                                 dragDismissY.snapTo(dragDismissY.value + dragAmount)
                             }
@@ -2070,22 +2108,23 @@ private fun FullscreenImageDialog(
                     }
                 }
         ) {
-            if (bitmap != null) {
+            val currentBitmap = bitmap
+            if (currentBitmap != null) {
                 val effectiveScale = zoomAnim.value * dragScale
                 Image(
-                    bitmap = bitmap!!,
+                    bitmap = currentBitmap,
                     contentDescription = "通知大图预览",
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(horizontal = 12.dp, vertical = 28.dp)
-                        .graphicsLayer(
-                            scaleX = effectiveScale,
-                            scaleY = effectiveScale,
-                            translationX = offset.x,
+                        .graphicsLayer {
+                            scaleX = effectiveScale
+                            scaleY = effectiveScale
+                            translationX = offset.x
                             translationY = offset.y + dampedY
-                        )
-                        .clip(RoundedCornerShape(16.dp))
+                        }
+                        .clip(echoG2Shape(16.dp))
                 )
             } else {
                 Text(
@@ -2107,7 +2146,7 @@ private fun FullscreenImageDialog(
             ) {
                 Surface(
                     onClick = {
-                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        EchoHaptics.tick(view)
                         scope.launch {
                             val ok = withContext(Dispatchers.IO) {
                                 runCatching {
@@ -2121,8 +2160,18 @@ private fun FullscreenImageDialog(
                                         }
                                     }
                                     val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return@runCatching false
-                                    context.contentResolver.openOutputStream(uri)?.use { out ->
-                                        srcFile.inputStream().use { inp -> inp.copyTo(out) }
+                                    val stream = context.contentResolver.openOutputStream(uri)
+                                    if (stream == null) {
+                                        runCatching { context.contentResolver.delete(uri, null, null) }
+                                        return@runCatching false
+                                    }
+                                    try {
+                                        stream.use { out ->
+                                            srcFile.inputStream().use { inp -> inp.copyTo(out) }
+                                        }
+                                    } catch (t: Throwable) {
+                                        runCatching { context.contentResolver.delete(uri, null, null) }
+                                        throw t
                                     }
                                     true
                                 }.getOrDefault(false)
@@ -2196,7 +2245,13 @@ private fun FullscreenImageDialog(
     }
 
     if (useGlassViewer) {
-        BackHandler(enabled = relativePath != null, onBack = onDismiss)
+        PredictiveBackHandler(enabled = relativePath != null) { progressFlow ->
+        try {
+            progressFlow.collect { }
+            onDismiss()
+        } catch (_: CancellationException) {
+        }
+    }
         AnimatedVisibility(
             visible = relativePath != null,
             enter = fadeIn(EchoMotion.effectsDefault()) + scaleIn(EchoMotion.spatialDefault(), initialScale = 0.92f),
@@ -2910,16 +2965,20 @@ private fun AppIconBadge(packageName: String, appName: String, sizeDp: Int) {
 }
 
 private fun drawableToBitmap(drawable: Drawable): Bitmap? {
-    if (drawable is BitmapDrawable && drawable.bitmap != null) {
+    if (drawable is BitmapDrawable) {
         val src = drawable.bitmap
-        if (src.width <= 128 && src.height <= 128) return src
-        val scale = 128f / maxOf(src.width, src.height)
-        return Bitmap.createScaledBitmap(
-            src,
-            (src.width * scale).toInt().coerceAtLeast(1),
-            (src.height * scale).toInt().coerceAtLeast(1),
-            true
-        )
+        if (src != null && !src.isRecycled && src.width > 0 && src.height > 0) {
+            if (src.width <= 128 && src.height <= 128) {
+                return src.copy(Bitmap.Config.ARGB_8888, false)
+            }
+            val scale = 128f / maxOf(src.width, src.height)
+            return Bitmap.createScaledBitmap(
+                src,
+                (src.width * scale).toInt().coerceAtLeast(1),
+                (src.height * scale).toInt().coerceAtLeast(1),
+                true
+            )
+        }
     }
     val w = drawable.intrinsicWidth.takeIf { it > 0 } ?: 96
     val h = drawable.intrinsicHeight.takeIf { it > 0 } ?: 96
@@ -3113,7 +3172,7 @@ private fun PermissionOnboardingScreen(
                                                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                             }
                                         }
-                                        context.startActivity(detailsIntent)
+                                        runCatching { context.startActivity(detailsIntent) }
                                     }
                                     .padding(vertical = 2.dp)
                             )
@@ -3358,7 +3417,7 @@ private fun NotificationCard(
     LaunchedEffect(isCardPressed, tokens.isLiquidGlass, isOverlayPreview) {
         if (!isOverlayPreview && tokens.isLiquidGlass && isCardPressed) {
             delay(80L)
-            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            EchoHaptics.tick(view)
             onLiquidPressChange(true)
         } else if (!isOverlayPreview) {
             onLiquidPressChange(false)
@@ -3698,7 +3757,7 @@ private fun NotificationCard(
 
 private fun copyToClipboard(context: Context, text: String) {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
-    cm.setPrimaryClip(ClipData.newPlainText("Echo", text))
+    runCatching { cm.setPrimaryClip(ClipData.newPlainText("Echo", text.take(100_000))) }
 }
 
 
@@ -4145,16 +4204,16 @@ private fun LargeScreenAppDirectoryPane(
                         transformOrigin = searchOrigin
                     )
                 } else EnterTransition.None) +
-                fadeIn(tween(durationMillis = 110)),
+                fadeIn(EchoMotion.effectsFast()),
             exit = shrinkVertically(EchoMotion.spatialExit()) +
                 (if (tokens.isLiquidGlass) {
                     scaleOut(
-                        animationSpec = tween(durationMillis = 125),
+                        animationSpec = EchoMotion.spatialExit(),
                         targetScale = 0.86f,
                         transformOrigin = searchOrigin
                     )
                 } else ExitTransition.None) +
-                fadeOut(tween(durationMillis = 95))
+                fadeOut(EchoMotion.effectsFast())
         ) {
             val sidebarFocusRequester = remember { FocusRequester() }
             LaunchedEffect(searchExpanded) {
@@ -4285,10 +4344,10 @@ private fun LargeScreenAppDirectoryPane(
                     pillDeltaX.snapTo(prevBounds.third - activeBounds.third + pillDeltaX.value)
                     committedPillKey = activeSidebarKey
                     committedPillBounds = activeBounds
-                    val tapGlideSpec = EchoMotion.appleSpring<Float>(durationSec = 0.19f, bounce = 0.18f)
-                    launch { pillDeltaY.animateTo(0f, tapGlideSpec) }
-                    launch { pillDeltaH.animateTo(0f, tapGlideSpec) }
-                    launch { pillDeltaX.animateTo(0f, tapGlideSpec) }
+                    // Gate 2 asymmetric leading (spatialFast) vs trailing (spatialTrailing k=420, z=0.78 -> 1.64x peak)
+                    launch { pillDeltaY.animateTo(0f, EchoMotion.spatialFast()) }
+                    launch { pillDeltaH.animateTo(0f, EchoMotion.spatialTrailing()) }
+                    launch { pillDeltaX.animateTo(0f, EchoMotion.spatialFast()) }
                 } else if (prevKey != null && prevKey != activeSidebarKey) {
                     // Previous active item was scrolled off-screen: subtle in-place 0.96 -> 1.0 settle instead of flying from off-screen
                     pillDeltaY.snapTo(0f)
@@ -4299,7 +4358,7 @@ private fun LargeScreenAppDirectoryPane(
                     pillPopScale.snapTo(0.96f)
                     pillPopAlpha.snapTo(0f)
                     launch { pillPopScale.animateTo(1f, EchoMotion.spatialFast()) }
-                    launch { pillPopAlpha.animateTo(1f, tween(durationMillis = 120)) }
+                    launch { pillPopAlpha.animateTo(1f, EchoMotion.effectsFast()) }
                 } else {
                     committedPillKey = activeSidebarKey
                     committedPillBounds = activeBounds
@@ -4401,7 +4460,7 @@ private fun LargeScreenAppDirectoryPane(
                             dragLensStart = best.value.third
                             if (best.key != hoveredSidebarKey) {
                                 hoveredSidebarKey = best.key
-                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                EchoHaptics.tick(view)
                             }
                         }
                     }
@@ -4447,8 +4506,10 @@ private fun LargeScreenAppDirectoryPane(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
+                .systemGestureExclusion()
                 .onGloballyPositioned { listBoxCoords = it }
                 .pointerInput(tokens.isLiquidGlass) {
+                    val velocityTracker = VelocityTracker()
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                         val curKey = latestActiveSidebarKey ?: return@awaitEachGesture
@@ -4459,6 +4520,8 @@ private fun LargeScreenAppDirectoryPane(
 
                         // Press on active pill: immediately swell into transparent mercury refracting lens
                         try {
+                            velocityTracker.resetTracking()
+                            velocityTracker.addPosition(down.uptimeMillis, down.position)
                             isLensPressed = true
                             hoveredSidebarKey = curKey
                             dragLensTop = curBounds.first
@@ -4479,7 +4542,13 @@ private fun LargeScreenAppDirectoryPane(
                                 if (!change.pressed) {
                                     if (dragged) {
                                         change.consume()
-                                        val finalKey = hoveredSidebarKey ?: curKey
+                                        val vy = velocityTracker.calculateVelocity().y
+                                        val projectedCenterY = dragLensTop + dragLensHeight * 0.5f + EchoMotion.project(vy, 0.99f) * 0.35f
+                                        val entriesNow = itemBoundsMap.entries.toList()
+                                        val projectedKey = entriesNow.minByOrNull { (_, b) ->
+                                            abs((b.first + b.second * 0.5f) - projectedCenterY)
+                                        }?.key
+                                        val finalKey = projectedKey ?: hoveredSidebarKey ?: curKey
                                         val targetBounds = itemBoundsMap[finalKey]
                                         if (targetBounds != null) {
                                             val releaseOffsetY = dragLensTop - targetBounds.first
@@ -4508,12 +4577,13 @@ private fun LargeScreenAppDirectoryPane(
                                     }
                                     break
                                 }
+                                velocityTracker.addPosition(change.uptimeMillis, change.position)
                                 val dy = change.position.y - change.previousPosition.y
                                 totalDy += dy
                                 if (!dragged && abs(totalDy) > touchSlopPx) {
                                     dragged = true
                                     isDraggingLens = true
-                                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                    EchoHaptics.dragStart(view)
                                 }
                                 if (dragged) {
                                     change.consume()
@@ -4548,7 +4618,7 @@ private fun LargeScreenAppDirectoryPane(
                                             dragLensStart = best.value.third
                                             if (best.key != hoveredSidebarKey) {
                                                 hoveredSidebarKey = best.key
-                                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                                EchoHaptics.tick(view)
                                             }
                                         }
                                     }
@@ -4573,7 +4643,7 @@ private fun LargeScreenAppDirectoryPane(
             if (activeBounds != null && restingPillAlpha > 0.01f) {
                 val heightDp = with(density) { drawHeight.toDp() }
                 val startDp = with(density) { drawStart.toDp() }
-                val pillShape = RoundedCornerShape(tokens.navPillCorner)
+                val pillShape = echoG2Shape(tokens.navPillCorner)
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -5195,8 +5265,8 @@ private fun LargeScreenContentFeedPane(
                 .weight(1f)
                 .fillMaxWidth(),
             transitionSpec = {
-                fadeIn(animationSpec = tween(durationMillis = 130))
-                    .togetherWith(fadeOut(animationSpec = tween(durationMillis = 110)))
+                fadeIn(animationSpec = EchoMotion.effectsFast())
+                    .togetherWith(fadeOut(animationSpec = EchoMotion.effectsFast()))
             },
             label = "feed_category_crossfade"
         ) { targetCategoryKey ->
@@ -5339,7 +5409,7 @@ private fun LargeScreenContentFeedPane(
                 state = categoryListState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalFadingEdge(topFade = feedTopFade),
+                    .verticalFadingEdge(topFade = if (tokens.isLiquidGlass) 0.dp else feedTopFade),
                 verticalArrangement = Arrangement.spacedBy(0.dp),
                 contentPadding = PaddingValues(
                     start = startPadding,
@@ -5448,6 +5518,10 @@ private fun LargeScreenContentFeedPane(
         }
     }
     if (tokens.isLiquidGlass && !hideFloatingHeader) {
+        EchoProgressiveTopScrim(
+            height = maxOf(80.dp, measuredHeaderDp + 14.dp),
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
         Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)

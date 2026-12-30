@@ -72,17 +72,17 @@ data class EchoFeatureFlags(
     val enableHolidayAutoIcon: Boolean = true,
     val uiThemeKey: String = EchoUiTheme.ECHO_2019.key,
     val followSystemDark: Boolean = true,
-    // Glass physical optical parameters (default: 光学玻璃 / iOS 27 Regular official kit calibration)
-    val glassFrost: Float = 0.44f,          // Blur normalized 0..1 -> 0..24dp (default 10.5dp / iOS 27 Regular)
-    val glassTint: Float = 0.48f,           // Surface white veil normalized 0..1 -> 0..75% (default 36% / Regular)
-    val glassRefraction: Float = 0.167f,    // Lens displacement amount 0..1 -> 0..72dp (default 12dp)
-    val glassLensHeight: Float = 0.094f,    // Lens bevel band width 0..1 -> 4..36dp (default 7dp)
+    // Glass physical optical parameters (Gate 2 calibrated 默认 preset: blur=10.5dp, tint=30%, IOR=1.54, F0=0.09)
+    val glassFrost: Float = 0.44f,          // Blur normalized 0..1 -> 0..24dp (default 10.5dp)
+    val glassTint: Float = 0.40f,           // Surface white veil normalized 0..1 -> 0..75% (default 30%)
+    val glassRefraction: Float = 0.22f,     // Lens displacement amount 0..1 -> 0..72dp (default ~15.8dp)
+    val glassLensHeight: Float = 0.18f,     // Lens bevel band width 0..1 -> 4..36dp (default ~9.8dp)
     val glassCardAlpha: Float = 0.88f,      // Feed card opacity 0.45..0.98
     val glassDepthEffect: Boolean = true,   // 3D radial normal bending inside SDF lens
-    val glassChromatic: Boolean = false,    // Prism RGB dispersion (off by default in 光学玻璃 for crisp text)
+    val glassChromatic: Boolean = false,    // Prism RGB/Cauchy dispersion (off by default for crisp text)
     val glassVibrancy: Boolean = true,      // Backdrop color vibrancy boost
-    val glassDarkEdge: Boolean = true,      // iOS 27 3-layer micro-optics: 4% lift + 1dp 8% edge-shade + 0deg 75% rim-light
-    val glassExperimentalAdaptive: Boolean = false // Experimental per-frame GPU AGSL adaptive backdrop shader
+    val glassDarkEdge: Boolean = true,      // 3-layer micro-optics: airy lift + smoothstep dark-rim + 0deg rim-light
+    val glassExperimentalAdaptive: Boolean = true // Gate 2 smoothstep GPU AGSL adaptive luminance shader (default ON)
 )
 
 object EchoFeatureConfig {
@@ -115,16 +115,16 @@ object EchoFeatureConfig {
     private const val KEY_HOLIDAY_AUTO_ICON = "enable_holiday_auto_icon"
     private const val KEY_UI_THEME = "ui_theme_key"
     private const val KEY_FOLLOW_SYSTEM_DARK = "follow_system_dark"
-    private const val KEY_GLASS_FROST = "glass_frost_v3"
-    private const val KEY_GLASS_TINT = "glass_tint_v3"
-    private const val KEY_GLASS_REFRACTION = "glass_refraction_v3"
-    private const val KEY_GLASS_LENS_HEIGHT = "glass_lens_height_v3"
+    private const val KEY_GLASS_FROST = "glass_frost_v4"
+    private const val KEY_GLASS_TINT = "glass_tint_v4"
+    private const val KEY_GLASS_REFRACTION = "glass_refraction_v4"
+    private const val KEY_GLASS_LENS_HEIGHT = "glass_lens_height_v4"
     private const val KEY_GLASS_CARD_ALPHA = "glass_card_alpha"
     private const val KEY_GLASS_DEPTH = "glass_depth_effect_v2"
     private const val KEY_GLASS_CHROMATIC = "glass_chromatic_v3"
     private const val KEY_GLASS_VIBRANCY = "glass_vibrancy_v2"
     private const val KEY_GLASS_DARK_EDGE = "glass_dark_edge_v1"
-    private const val KEY_GLASS_EXP_ADAPTIVE = "glass_exp_adaptive_v1"
+    private const val KEY_GLASS_EXP_ADAPTIVE = "glass_exp_adaptive_v2"
 
     private val _flags = MutableStateFlow(EchoFeatureFlags())
     val flags: StateFlow<EchoFeatureFlags> = _flags.asStateFlow()
@@ -167,15 +167,15 @@ object EchoFeatureConfig {
                 uiThemeKey = prefs.getString(KEY_UI_THEME, EchoUiTheme.ECHO_2019.key) ?: EchoUiTheme.ECHO_2019.key,
                 followSystemDark = prefs.getBoolean(KEY_FOLLOW_SYSTEM_DARK, true),
                 glassFrost = prefs.getFloat(KEY_GLASS_FROST, 0.44f).coerceIn(0f, 1f),
-                glassTint = prefs.getFloat(KEY_GLASS_TINT, 0.48f).coerceIn(0f, 1f),
-                glassRefraction = prefs.getFloat(KEY_GLASS_REFRACTION, 0.167f).coerceIn(0f, 1f),
-                glassLensHeight = prefs.getFloat(KEY_GLASS_LENS_HEIGHT, 0.094f).coerceIn(0f, 1f),
+                glassTint = prefs.getFloat(KEY_GLASS_TINT, 0.40f).coerceIn(0f, 1f),
+                glassRefraction = prefs.getFloat(KEY_GLASS_REFRACTION, 0.22f).coerceIn(0f, 1f),
+                glassLensHeight = prefs.getFloat(KEY_GLASS_LENS_HEIGHT, 0.18f).coerceIn(0f, 1f),
                 glassCardAlpha = prefs.getFloat(KEY_GLASS_CARD_ALPHA, 0.88f).coerceIn(0.45f, 0.98f),
                 glassDepthEffect = prefs.getBoolean(KEY_GLASS_DEPTH, true),
                 glassChromatic = prefs.getBoolean(KEY_GLASS_CHROMATIC, false),
                 glassVibrancy = prefs.getBoolean(KEY_GLASS_VIBRANCY, true),
                 glassDarkEdge = prefs.getBoolean(KEY_GLASS_DARK_EDGE, true),
-                glassExperimentalAdaptive = prefs.getBoolean(KEY_GLASS_EXP_ADAPTIVE, false)
+                glassExperimentalAdaptive = prefs.getBoolean(KEY_GLASS_EXP_ADAPTIVE, true)
             )
             initialized = true
         }

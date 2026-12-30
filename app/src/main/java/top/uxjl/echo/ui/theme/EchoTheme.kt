@@ -1,8 +1,8 @@
 package top.uxjl.echo.ui.theme
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.runtime.getValue
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.foundation.text.selection.TextSelectionColors
@@ -13,6 +13,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -24,20 +25,24 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kyant.capsule.ContinuousRoundedRectangle
 import top.uxjl.echo.R
 import top.uxjl.echo.config.EchoUiTheme
 import kotlin.math.pow
 
-// Minimal-memory unified 2-weight font family:
-// Rubik (rounded geometric Latin & digits, SIL OFL 1.1) merged natively with
-// Resource Han Rounded CN (6,763 GB2312 Simplified Chinese + full UI coverage) — zero visual seam across UI & notifications.
+// Unified rounded geometric font family:
+// Rubik (Latin & digits) merged natively with Resource Han Rounded CN (6,763 GB2312 Chinese)
 val EchoUnifiedFontFamily: FontFamily = FontFamily(
     Font(R.font.echo_unified_regular, FontWeight.Normal),
     Font(R.font.echo_unified_regular, FontWeight.Medium),
@@ -49,24 +54,73 @@ val EchoBrandFontFamily: FontFamily = EchoUnifiedFontFamily
 val EchoUiZhFontFamily: FontFamily = EchoUnifiedFontFamily
 val EchoSansFontFamily: FontFamily = EchoUnifiedFontFamily
 
+private val EchoPlatformTextStyle = PlatformTextStyle(includeFontPadding = false)
+private val EchoLineHeightStyle = LineHeightStyle(
+    alignment = LineHeightStyle.Alignment.Center,
+    trim = LineHeightStyle.Trim.None
+)
+
+private fun TextStyle.echoNormalize(
+    family: FontFamily,
+    lineHeightRatio: Float,
+    letterSpacingSp: Float = 0f
+): TextStyle = copy(
+    fontFamily = family,
+    lineHeight = fontSize * lineHeightRatio,
+    letterSpacing = letterSpacingSp.sp,
+    platformStyle = EchoPlatformTextStyle,
+    lineHeightStyle = EchoLineHeightStyle
+)
+
+object EchoTextStyles {
+    /** Monospace tabular numerals for timestamps, counts, and percentage sliders (zero jitter). */
+    val tabularNumber: TextStyle = TextStyle(
+        fontFamily = EchoSansFontFamily,
+        fontFeatureSettings = "tnum",
+        platformStyle = EchoPlatformTextStyle,
+        lineHeightStyle = EchoLineHeightStyle
+    )
+}
+
 private val BaseTypography = Typography()
 val EchoTypography: Typography = Typography(
-    displayLarge = BaseTypography.displayLarge.copy(fontFamily = EchoBrandFontFamily, letterSpacing = (-0.5).sp),
-    displayMedium = BaseTypography.displayMedium.copy(fontFamily = EchoBrandFontFamily, letterSpacing = (-0.4).sp),
-    displaySmall = BaseTypography.displaySmall.copy(fontFamily = EchoBrandFontFamily, letterSpacing = (-0.3).sp),
-    headlineLarge = BaseTypography.headlineLarge.copy(fontFamily = EchoBrandFontFamily, letterSpacing = (-0.3).sp),
-    headlineMedium = BaseTypography.headlineMedium.copy(fontFamily = EchoBrandFontFamily, letterSpacing = (-0.25).sp),
-    headlineSmall = BaseTypography.headlineSmall.copy(fontFamily = EchoSansFontFamily, letterSpacing = (-0.2).sp),
-    titleLarge = BaseTypography.titleLarge.copy(fontFamily = EchoSansFontFamily, letterSpacing = (-0.15).sp),
-    titleMedium = BaseTypography.titleMedium.copy(fontFamily = EchoSansFontFamily),
-    titleSmall = BaseTypography.titleSmall.copy(fontFamily = EchoSansFontFamily),
-    bodyLarge = BaseTypography.bodyLarge.copy(fontFamily = EchoSansFontFamily),
-    bodyMedium = BaseTypography.bodyMedium.copy(fontFamily = EchoSansFontFamily),
-    bodySmall = BaseTypography.bodySmall.copy(fontFamily = EchoSansFontFamily),
-    labelLarge = BaseTypography.labelLarge.copy(fontFamily = EchoSansFontFamily),
-    labelMedium = BaseTypography.labelMedium.copy(fontFamily = EchoSansFontFamily),
-    labelSmall = BaseTypography.labelSmall.copy(fontFamily = EchoSansFontFamily)
+    displayLarge = BaseTypography.displayLarge.echoNormalize(EchoBrandFontFamily, 1.22f, -0.5f),
+    displayMedium = BaseTypography.displayMedium.echoNormalize(EchoBrandFontFamily, 1.22f, -0.4f),
+    displaySmall = BaseTypography.displaySmall.echoNormalize(EchoBrandFontFamily, 1.24f, -0.3f),
+    headlineLarge = BaseTypography.headlineLarge.echoNormalize(EchoBrandFontFamily, 1.25f, -0.3f),
+    headlineMedium = BaseTypography.headlineMedium.echoNormalize(EchoBrandFontFamily, 1.25f, -0.25f),
+    headlineSmall = BaseTypography.headlineSmall.echoNormalize(EchoSansFontFamily, 1.28f, -0.2f),
+    titleLarge = BaseTypography.titleLarge.echoNormalize(EchoSansFontFamily, 1.32f, -0.15f),
+    titleMedium = BaseTypography.titleMedium.echoNormalize(EchoSansFontFamily, 1.35f, -0.1f),
+    titleSmall = BaseTypography.titleSmall.echoNormalize(EchoSansFontFamily, 1.35f, 0f),
+    bodyLarge = BaseTypography.bodyLarge.echoNormalize(EchoSansFontFamily, 1.50f, 0f),
+    bodyMedium = BaseTypography.bodyMedium.echoNormalize(EchoSansFontFamily, 1.50f, 0f),
+    bodySmall = BaseTypography.bodySmall.echoNormalize(EchoSansFontFamily, 1.46f, 0f),
+    labelLarge = BaseTypography.labelLarge.echoNormalize(EchoSansFontFamily, 1.30f, 0f),
+    labelMedium = BaseTypography.labelMedium.echoNormalize(EchoSansFontFamily, 1.30f, 0f),
+    labelSmall = BaseTypography.labelSmall.echoNormalize(EchoSansFontFamily, 1.28f, 0f)
 )
+
+/**
+ * Gate 1 Red-Team verified 3-era concentric inner corner formula:
+ * - Preserves exact concentricity (outer - inset) whenever >= minFloor (e.g. Echo 2024: 22 - 10 = 12dp)
+ * - Prevents pillow distortion on tight-radius eras (Echo 2019: 8dp outer / 10dp inset -> crisp 2dp)
+ */
+fun Dp.concentricInner(
+    inset: Dp,
+    minFloor: Dp = 2.dp,
+    maxRatio: Float = 0.5f
+): Dp {
+    val exact = this - inset
+    return if (exact >= minFloor) {
+        exact
+    } else {
+        minOf(minFloor, this * maxRatio)
+    }
+}
+
+/** G2 curvature-continuous superellipse shape (zero highlight crease at tangent junctions). */
+fun echoG2Shape(radius: Dp): Shape = ContinuousRoundedRectangle(radius.coerceAtLeast(0.dp))
 
 @Immutable
 data class UxjlTokens(
@@ -158,8 +212,8 @@ val DarkUxjlTokens = UxjlTokens(
     tagCorner = 6.dp
 )
 
-// Echo 2024: iOS 27-calibrated restrained Liquid Glass (API 33+ only)
-// Concentric 22dp containers + full-capsule nav pills + luminous ambient blooms for live AGSL refraction.
+// Echo 2024: iOS 27-calibrated Transparent Mercury Liquid Glass (API 33+ only)
+// Concentric 22dp G2 containers + full-capsule nav pills + luminous ambient blooms for live AGSL refraction.
 val LiquidGlassUxjlTokens = UxjlTokens(
     bgCanvas = Color(0xFFEEF2F8),
     bgSurface = Color(0xFAFFFFFF),
@@ -267,7 +321,7 @@ fun Modifier.verticalFadingEdge(
 ): Modifier {
     if (topFade <= 0.dp && bottomFade <= 0.dp) return this
     return this
-        .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
         .drawWithContent {
             drawContent()
             val topPx = topFade.toPx().coerceAtMost(size.height * 0.35f)
@@ -323,18 +377,35 @@ fun EchoTheme(
     val animBgSurfaceSolid by animateColorAsState(targetTokens.bgSurfaceSolid, EchoMotion.effectsDefault(), label = "theme_bg_surface_solid")
     val animBgSubtle by animateColorAsState(targetTokens.bgSubtle, EchoMotion.effectsDefault(), label = "theme_bg_subtle")
     val animBorder by animateColorAsState(targetTokens.borderHairline, EchoMotion.effectsDefault(), label = "theme_border")
+    val animSpecularTop by animateColorAsState(targetTokens.borderSpecularTop, EchoMotion.effectsDefault(), label = "theme_spec_top")
+    val animSpecularBottom by animateColorAsState(targetTokens.borderSpecularBottom, EchoMotion.effectsDefault(), label = "theme_spec_bot")
     val animTextPrimary by animateColorAsState(targetTokens.textPrimary, EchoMotion.effectsDefault(), label = "theme_text_primary")
     val animTextSecondary by animateColorAsState(targetTokens.textSecondary, EchoMotion.effectsDefault(), label = "theme_text_secondary")
     val animTextMuted by animateColorAsState(targetTokens.textMuted, EchoMotion.effectsDefault(), label = "theme_text_muted")
+    val animBloomTL by animateColorAsState(targetTokens.bloomTopLeft, EchoMotion.effectsSlow(), label = "theme_bloom_tl")
+    val animBloomTR by animateColorAsState(targetTokens.bloomTopRight, EchoMotion.effectsSlow(), label = "theme_bloom_tr")
+    val animBloomLower by animateColorAsState(targetTokens.bloomLower, EchoMotion.effectsSlow(), label = "theme_bloom_lo")
+    val animContainerCorner by animateDpAsState(targetTokens.containerCorner, EchoMotion.effectsDefault(), label = "theme_container_corner")
+    val animNavPillCorner by animateDpAsState(targetTokens.navPillCorner, EchoMotion.effectsDefault(), label = "theme_nav_pill_corner")
+    val animTagCorner by animateDpAsState(targetTokens.tagCorner, EchoMotion.effectsDefault(), label = "theme_tag_corner")
+
     val tokens = targetTokens.copy(
         bgCanvas = animBgCanvas,
         bgSurface = animBgSurface,
         bgSurfaceSolid = animBgSurfaceSolid,
         bgSubtle = animBgSubtle,
         borderHairline = animBorder,
+        borderSpecularTop = animSpecularTop,
+        borderSpecularBottom = animSpecularBottom,
         textPrimary = animTextPrimary,
         textSecondary = animTextSecondary,
-        textMuted = animTextMuted
+        textMuted = animTextMuted,
+        bloomTopLeft = animBloomTL,
+        bloomTopRight = animBloomTR,
+        bloomLower = animBloomLower,
+        containerCorner = animContainerCorner,
+        navPillCorner = animNavPillCorner,
+        tagCorner = animTagCorner
     )
     val darkTheme = tokens.isDark
     val colorScheme = if (darkTheme) {
@@ -355,14 +426,10 @@ fun EchoTheme(
         )
     }
 
-    val selectionColors = remember(darkTheme) {
+    val selectionColors = remember(tokens.accent, darkTheme) {
         TextSelectionColors(
-            handleColor = if (darkTheme) Color(0xFFF2A7B8) else Color(0xFFE58599),
-            backgroundColor = if (darkTheme) {
-                Color(0xFFF8B4C0).copy(alpha = 0.28f)
-            } else {
-                Color(0xFFF8B4C0).copy(alpha = 0.34f)
-            }
+            handleColor = tokens.accent,
+            backgroundColor = tokens.accent.copy(alpha = if (darkTheme) 0.28f else 0.20f)
         )
     }
 

@@ -1,6 +1,7 @@
 package top.uxjl.echo.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -11,6 +12,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,7 +24,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,6 +31,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -37,15 +40,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import top.uxjl.echo.ui.theme.EchoHaptics
 import top.uxjl.echo.ui.theme.EchoMotion
 import top.uxjl.echo.ui.theme.EchoUiZhFontFamily
 import top.uxjl.echo.ui.theme.LocalUxjlTokens
 import top.uxjl.echo.ui.theme.MercurySplitBridge
+import top.uxjl.echo.ui.theme.echoG2Shape
 import top.uxjl.echo.ui.theme.echoLiquidGlass
 
 enum class EchoToastKind { INFO, SUCCESS, WARNING }
@@ -93,11 +103,27 @@ fun EchoToastHost(
     modifier: Modifier = Modifier
 ) {
     val tokens = LocalUxjlTokens.current
+    val view = LocalView.current
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
     val active = state.current
     var lastMessage by rememberLastMessage(active)
 
+    val swipeOffsetY = remember { Animatable(0f) }
+    val dotScale = remember { Animatable(1f) }
+
     LaunchedEffect(active?.id) {
         if (active != null) {
+            swipeOffsetY.snapTo(0f)
+            when (active.kind) {
+                EchoToastKind.SUCCESS -> EchoHaptics.confirm(view)
+                EchoToastKind.WARNING -> EchoHaptics.reject(view)
+                EchoToastKind.INFO -> EchoHaptics.tick(view)
+            }
+            launch {
+                dotScale.snapTo(0.35f)
+                dotScale.animateTo(1f, EchoMotion.spatialBouncy())
+            }
             val timeoutMs = if (active.actionLabel != null) 4200L else 2000L
             delay(timeoutMs)
             if (state.current?.id == active.id) {
@@ -106,13 +132,15 @@ fun EchoToastHost(
         }
     }
 
+    val dismissThresholdPx = with(density) { 44.dp.toPx() }
+
     if (tokens.isLiquidGlass) {
-        // Echo 2024 exclusive: Toast emerges from the bottom edge of the top mercury bar with
-        // a brief concave surface-tension bridge, then retracts back into the bar on dismiss.
+        // Echo 2024 exclusive: Toast emerges from top mercury bar with concave surface-tension bridge
+        // and supports swipe-up-to-dismiss with VelocityTracker + rubber-band downward resistance.
         val mergeProgress by animateFloatAsState(
             targetValue = if (active != null) 1f else 0f,
             animationSpec = if (active != null) {
-                EchoMotion.appleSpring(durationSec = 0.34f, bounce = 0.24f)
+                EchoMotion.spatialBouncy()
             } else {
                 EchoMotion.spatialExit()
             },
@@ -139,15 +167,47 @@ fun EchoToastHost(
                 }
                 Surface(
                     color = Color.White.copy(alpha = 0.26f),
-                    shape = CircleShape,
+                    shape = echoG2Shape(24.dp),
                     border = null,
                     shadowElevation = 0.dp,
                     modifier = Modifier
                         .widthIn(max = 320.dp)
+                        .pointerInput(msg.id) {
+                            val velocityTracker = VelocityTracker()
+                            detectVerticalDragGestures(
+                                onDragStart = { velocityTracker.resetTracking() },
+                                onVerticalDrag = { change, dragAmount ->
+                                    velocityTracker.addPosition(change.uptimeMillis, change.position)
+                                    val nextRaw = swipeOffsetY.value + dragAmount
+                                    val damped = if (nextRaw > 0f) {
+                                        EchoMotion.rubberBand(nextRaw, 72f, coeff = 0.45f)
+                                    } else {
+                                        nextRaw
+                                    }
+                                    scope.launch { swipeOffsetY.snapTo(damped) }
+                                },
+                                onDragEnd = {
+                                    val vy = velocityTracker.calculateVelocity().y
+                                    val projected = swipeOffsetY.value + EchoMotion.project(vy, 0.99f)
+                                    if (projected < -dismissThresholdPx && swipeOffsetY.value < 0f) {
+                                        EchoHaptics.tick(view)
+                                        state.dismiss()
+                                    } else {
+                                        if (swipeOffsetY.value > with(density) { 10.dp.toPx() }) {
+                                            EchoHaptics.rubberBandBounce(view)
+                                        }
+                                        scope.launch { swipeOffsetY.animateTo(0f, EchoMotion.spatialFast()) }
+                                    }
+                                },
+                                onDragCancel = {
+                                    scope.launch { swipeOffsetY.animateTo(0f, EchoMotion.spatialFast()) }
+                                }
+                            )
+                        }
                         .graphicsLayer {
                             val clamped = mergeProgress.coerceIn(0f, 1.15f)
                             transformOrigin = TransformOrigin(0.5f, 0f)
-                            translationY = -24.dp.toPx() * (1f - mergeProgress)
+                            translationY = -24.dp.toPx() * (1f - mergeProgress) + swipeOffsetY.value
                             scaleX = (0.64f + 0.36f * clamped).coerceAtLeast(0.5f)
                             scaleY = (0.72f + 0.28f * clamped).coerceAtLeast(0.5f)
                             alpha = (mergeProgress * 1.4f).coerceIn(0f, 1f)
@@ -171,6 +231,10 @@ fun EchoToastHost(
                         Box(
                             modifier = Modifier
                                 .size(6.dp)
+                                .graphicsLayer {
+                                    scaleX = dotScale.value
+                                    scaleY = dotScale.value
+                                }
                                 .background(dotColor, CircleShape)
                         )
                         Text(
@@ -195,6 +259,7 @@ fun EchoToastHost(
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier
                                     .clickable {
+                                        EchoHaptics.tick(view)
                                         state.dismiss()
                                         onAction()
                                     }
@@ -236,10 +301,43 @@ fun EchoToastHost(
             val pillText = if (tokens.isDark) tokens.textPrimary else tokens.bgSurface
             Surface(
                 color = pillBg,
-                shape = RoundedCornerShape(14.dp),
+                shape = echoG2Shape(tokens.cardCorner),
                 border = if (tokens.isDark) BorderStroke(0.75.dp, tokens.borderHairline) else null,
                 shadowElevation = 0.dp,
-                modifier = Modifier.widthIn(max = 320.dp)
+                modifier = Modifier
+                    .widthIn(max = 320.dp)
+                    .pointerInput(msg.id) {
+                        val velocityTracker = VelocityTracker()
+                        detectVerticalDragGestures(
+                            onDragStart = { velocityTracker.resetTracking() },
+                            onVerticalDrag = { change, dragAmount ->
+                                velocityTracker.addPosition(change.uptimeMillis, change.position)
+                                val nextRaw = swipeOffsetY.value + dragAmount
+                                val damped = if (nextRaw < 0f) {
+                                    EchoMotion.rubberBand(nextRaw, 72f, coeff = 0.45f)
+                                } else {
+                                    nextRaw
+                                }
+                                scope.launch { swipeOffsetY.snapTo(damped) }
+                            },
+                            onDragEnd = {
+                                val vy = velocityTracker.calculateVelocity().y
+                                val projected = swipeOffsetY.value + EchoMotion.project(vy, 0.99f)
+                                if (projected > dismissThresholdPx && swipeOffsetY.value > 0f) {
+                                    EchoHaptics.tick(view)
+                                    state.dismiss()
+                                } else {
+                                    scope.launch { swipeOffsetY.animateTo(0f, EchoMotion.spatialFast()) }
+                                }
+                            },
+                            onDragCancel = {
+                                scope.launch { swipeOffsetY.animateTo(0f, EchoMotion.spatialFast()) }
+                            }
+                        )
+                    }
+                    .graphicsLayer {
+                        translationY = swipeOffsetY.value
+                    }
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -249,6 +347,10 @@ fun EchoToastHost(
                     Box(
                         modifier = Modifier
                             .size(6.dp)
+                            .graphicsLayer {
+                                scaleX = dotScale.value
+                                scaleY = dotScale.value
+                            }
                             .background(dotColor, CircleShape)
                     )
                     Text(
@@ -273,6 +375,7 @@ fun EchoToastHost(
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier
                                 .clickable {
+                                    EchoHaptics.tick(view)
                                     state.dismiss()
                                     onAction()
                                 }
@@ -287,7 +390,7 @@ fun EchoToastHost(
 
 @Composable
 private fun rememberLastMessage(active: EchoToastMessage?): androidx.compose.runtime.MutableState<EchoToastMessage?> {
-    val holder = androidx.compose.runtime.remember { mutableStateOf(active) }
+    val holder = remember { mutableStateOf(active) }
     if (active != null) {
         holder.value = active
     }

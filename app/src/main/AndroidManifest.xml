@@ -16,13 +16,15 @@
         android:label="Echo"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
+        android:enableOnBackInvokedCallback="true"
         android:theme="@style/Theme.Echo">
 
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:resizeableActivity="true"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density" />
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode" />
 
         <activity-alias
             android:name=".IconDefault"
@@ -263,7 +265,7 @@
 
         <service
             android:name=".service.EchoListenerService"
-            android:exported="false"
+            android:exported="true"
             android:label="Echo 回声 · 通知记录服务"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>

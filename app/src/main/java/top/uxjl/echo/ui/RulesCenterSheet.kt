@@ -8,7 +8,10 @@ import android.view.HapticFeedbackConstants
 import android.net.Uri
 import android.provider.Settings
 import android.widget.Toast
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import kotlinx.coroutines.CancellationException
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
@@ -43,7 +46,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
@@ -106,7 +108,11 @@ import top.uxjl.echo.ui.theme.LocalLiquidGlassBackdrop
 import com.kyant.backdrop.Backdrop
 import top.uxjl.echo.ui.theme.EchoGlassModalHost
 import top.uxjl.echo.ui.theme.EchoLiquidSwitch
+import top.uxjl.echo.ui.theme.EchoHaptics
 import top.uxjl.echo.ui.theme.EchoMotion
+import top.uxjl.echo.ui.theme.EchoPressExpandButtonGroup
+import top.uxjl.echo.ui.theme.EchoTextStyles
+import top.uxjl.echo.ui.theme.echoG2Shape
 import top.uxjl.echo.ui.theme.SpatialGlassTuning
 import top.uxjl.echo.ui.theme.echoLiquidGlass
 import top.uxjl.echo.ui.theme.liquidGlassBackdropSource
@@ -205,22 +211,29 @@ fun RulesCenterSheet(
         }
     }
 
-    // Intercept system edge-swipe back: Modal -> About Doc -> Inner Form -> Section -> Settings -> Feed
-    BackHandler(
-        enabled = whatsNewPayload != null ||
+    // Intercept system edge-swipe back (IME-guarded): Modal -> About Doc -> Inner Form -> Section -> Settings -> Feed
+    val sheetImeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    PredictiveBackHandler(
+        enabled = !sheetImeOpen && (whatsNewPayload != null ||
             activeAboutDoc != null ||
             showAddForm ||
             showImportBox ||
             activeSection != null ||
-            embedded
-    ) {
-        navigateBack()
+            embedded)
+    ) { progressFlow ->
+        try {
+            progressFlow.collect { }
+            navigateBack()
+        } catch (_: CancellationException) {
+            // Cancelled predictive back gesture
+        }
     }
 
     var draftName by remember { mutableStateOf("") }
     var draftScope by remember { mutableStateOf("*") }
     var draftPattern by remember { mutableStateOf("") }
     var draftTimeRange by remember { mutableStateOf("") }
+    var draftAction by remember { mutableStateOf(RuleAction.DISMISS_ARCHIVE) }
 
     LaunchedEffect(prefillRule) {
         if (prefillRule != null) {
@@ -231,10 +244,11 @@ fun RulesCenterSheet(
             draftName = prefillRule.name
             draftScope = prefillRule.packageFilter
             draftPattern = prefillRule.pattern
+            draftTimeRange = ""
+            draftAction = RuleAction.DISMISS_ARCHIVE
             onClearPrefill()
         }
     }
-    var draftAction by remember { mutableStateOf(RuleAction.DISMISS_ARCHIVE) }
     var draftImportJson by remember { mutableStateOf("") }
     var draftRuleUrl by remember(state.flags.ruleSyncUrl) { mutableStateOf(state.flags.ruleSyncUrl) }
     var draftDictUrl by remember(state.flags.dictSyncUrl) { mutableStateOf(state.flags.dictSyncUrl) }
@@ -971,6 +985,7 @@ fun RulesCenterSheet(
                                                     draftScope = "*"
                                                     draftPattern = ""
                                                     draftTimeRange = ""
+                                                    draftAction = RuleAction.DISMISS_ARCHIVE
                                                     showAddForm = false
                                                     echoToast.show("规则已保存")
                                                 }
@@ -1584,7 +1599,7 @@ fun RulesCenterSheet(
                                                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                             }
                                         }
-                                        context.startActivity(intent)
+                                        runCatching { context.startActivity(intent) }
                                     },
                                     color = tokens.bgSubtle,
                                     shape = RoundedCornerShape(10.dp),
@@ -2718,7 +2733,7 @@ private fun EchoThemeGalleryCard(
         modifier = modifier
             .echoGelPress(cardInteraction)
             .clickable(interactionSource = cardInteraction, indication = null) {
-                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                EchoHaptics.tick(view)
                 onClick()
             },
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -2926,7 +2941,8 @@ private fun SpatialGlassSliderRow(
                 text = valueText,
                 color = tokens.textMuted,
                 fontSize = 12.sp,
-                fontFamily = EchoUiZhFontFamily
+                fontFamily = EchoUiZhFontFamily,
+                style = EchoTextStyles.tabularNumber
             )
         }
         EchoLiquidSlider(
@@ -2981,18 +2997,19 @@ private fun SpatialGlassTuningCard(
     onUpdate: (SpatialGlassTuning) -> Unit
 ) {
     val tokens = LocalUxjlTokens.current
+    // Gate 2 calibrated optical presets: 透亮 (Clear), 默认 (Default), 柔雾 (Frost)
     val presets = remember {
         listOf(
             SpatialGlassPreset(
                 "透亮",
                 SpatialGlassTuning(
-                    frost = 0.23f,
-                    tint = 0.27f,
-                    refraction = 0.195f,
-                    lensHeight = 0.125f,
+                    frost = 0.19f,
+                    tint = 0.21f,
+                    refraction = 0.26f,
+                    lensHeight = 0.20f,
                     cardAlpha = 0.84f,
                     depthEffect = true,
-                    chromatic = false,
+                    chromatic = true,
                     vibrancy = true,
                     darkEdge = true
                 )
@@ -3001,9 +3018,9 @@ private fun SpatialGlassTuningCard(
                 "默认",
                 SpatialGlassTuning(
                     frost = 0.44f,
-                    tint = 0.48f,
-                    refraction = 0.167f,
-                    lensHeight = 0.094f,
+                    tint = 0.40f,
+                    refraction = 0.22f,
+                    lensHeight = 0.18f,
                     cardAlpha = 0.88f,
                     depthEffect = true,
                     chromatic = false,
@@ -3015,9 +3032,9 @@ private fun SpatialGlassTuningCard(
                 "柔雾",
                 SpatialGlassTuning(
                     frost = 0.75f,
-                    tint = 0.85f,
+                    tint = 0.64f,
                     refraction = 0.10f,
-                    lensHeight = 0.0625f,
+                    lensHeight = 0.08f,
                     cardAlpha = 0.94f,
                     depthEffect = false,
                     chromatic = false,
@@ -3028,11 +3045,19 @@ private fun SpatialGlassTuningCard(
         )
     }
 
+    val selectedPresetIndex = presets.indexOfFirst { preset ->
+        val p = preset.tuning
+        kotlin.math.abs(tuning.frost - p.frost) < 0.06f &&
+            kotlin.math.abs(tuning.tint - p.tint) < 0.06f &&
+            kotlin.math.abs(tuning.refraction - p.refraction) < 0.08f &&
+            tuning.darkEdge == p.darkEdge
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SettingsGroupHeader("透明水银")
         Surface(
             color = tokens.bgSurface,
-            shape = RoundedCornerShape(14.dp),
+            shape = echoG2Shape(tokens.containerCorner),
             border = BorderStroke(0.5.dp, tokens.borderHairline),
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -3040,45 +3065,20 @@ private fun SpatialGlassTuningCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 // Echo 2024 exclusive interactive Mercury Metaball optical ruler preview
                 MercuryMetaballPreview(tuning = tuning)
 
-                // Three one-tap presets: 流体玻璃 / 光学玻璃 / 磨砂玻璃
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    presets.forEach { preset ->
-                        val p = preset.tuning
-                        val active = kotlin.math.abs(tuning.frost - p.frost) < 0.06f &&
-                            kotlin.math.abs(tuning.tint - p.tint) < 0.06f &&
-                            kotlin.math.abs(tuning.refraction - p.refraction) < 0.08f &&
-                            tuning.darkEdge == p.darkEdge
-                        Surface(
-                            onClick = { onUpdate(p.copy(experimentalAdaptive = tuning.experimentalAdaptive)) },
-                            color = if (active) tokens.textPrimary else tokens.bgSubtle,
-                            shape = CircleShape,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 8.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = preset.label,
-                                    color = if (active) tokens.bgSurface else tokens.textSecondary,
-                                    fontSize = 12.5.sp,
-                                    fontFamily = EchoUiZhFontFamily,
-                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium
-                                )
-                            }
-                        }
+                // Material 3 Expressive +15% press-expand connected preset group
+                EchoPressExpandButtonGroup(
+                    labels = presets.map { it.label },
+                    selectedIndex = selectedPresetIndex,
+                    onSelect = { idx ->
+                        val p = presets[idx].tuning
+                        onUpdate(p.copy(experimentalAdaptive = tuning.experimentalAdaptive))
                     }
-                }
+                )
 
                 SpatialGlassSliderRow(
                     label = "背景模糊",

@@ -1,9 +1,12 @@
 package top.uxjl.echo
 
+import android.app.KeyguardManager
 import android.content.ComponentName
+import android.content.Context
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.SystemBarStyle
@@ -11,13 +14,19 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
@@ -26,9 +35,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -41,9 +52,13 @@ import top.uxjl.echo.service.EchoListenerService
 import top.uxjl.echo.ui.EchoViewModel
 import top.uxjl.echo.ui.MainScreen
 import top.uxjl.echo.ui.theme.EchoBrandFontFamily
+import top.uxjl.echo.ui.theme.EchoHaptics
+import top.uxjl.echo.ui.theme.EchoMotion
 import top.uxjl.echo.ui.theme.EchoTheme
 import top.uxjl.echo.ui.theme.LocalUxjlTokens
 import top.uxjl.echo.ui.theme.arcAmbientCanvas
+import top.uxjl.echo.ui.theme.echoG2Shape
+import top.uxjl.echo.ui.theme.echoGelPress
 import top.uxjl.echo.util.EchoIconManager
 
 class MainActivity : FragmentActivity() {
@@ -91,52 +106,70 @@ class MainActivity : FragmentActivity() {
             }
 
             EchoTheme(theme = effectiveTheme) {
-                if (isLocked) {
-                    val tokens = LocalUxjlTokens.current
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .arcAmbientCanvas(tokens),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(14.dp),
-                            modifier = Modifier.padding(32.dp)
+                AnimatedContent(
+                    targetState = isLocked,
+                    transitionSpec = {
+                        (fadeIn(EchoMotion.effectsSlow()) +
+                            scaleIn(EchoMotion.spatialDefault(), initialScale = 0.96f)) togetherWith
+                            (fadeOut(EchoMotion.effectsDefault()) +
+                                scaleOut(EchoMotion.spatialExit(), targetScale = 1.03f))
+                    },
+                    label = "echo_lock_transition"
+                ) { locked ->
+                    if (locked) {
+                        val tokens = LocalUxjlTokens.current
+                        val view = LocalView.current
+                        val unlockInteraction = remember { MutableInteractionSource() }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .arcAmbientCanvas(tokens),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Text(
-                                text = "Echo 已锁定",
-                                color = tokens.textPrimary,
-                                fontSize = 22.sp,
-                                fontFamily = EchoBrandFontFamily,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = lockErrorHint ?: "通知归档与聊天记录已受隐私锁保护",
-                                color = tokens.textMuted,
-                                fontSize = 13.5.sp
-                            )
-                            Surface(
-                                onClick = { promptBiometricUnlock() },
-                                color = tokens.textPrimary,
-                                shape = CircleShape
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(14.dp),
+                                modifier = Modifier.padding(32.dp)
                             ) {
                                 Text(
-                                    text = "验证指纹 / 面容解锁",
-                                    color = tokens.bgSurface,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 11.dp)
+                                    text = "Echo 已锁定",
+                                    color = tokens.textPrimary,
+                                    fontSize = 22.sp,
+                                    fontFamily = EchoBrandFontFamily,
+                                    fontWeight = FontWeight.Bold
                                 )
+                                Text(
+                                    text = lockErrorHint ?: "通知归档与聊天记录已受隐私锁保护",
+                                    color = tokens.textMuted,
+                                    fontSize = 13.5.sp
+                                )
+                                Surface(
+                                    onClick = {
+                                        EchoHaptics.tick(view)
+                                        promptBiometricUnlock()
+                                    },
+                                    interactionSource = unlockInteraction,
+                                    color = tokens.textPrimary,
+                                    shape = echoG2Shape(tokens.pillCorner),
+                                    modifier = Modifier.echoGelPress(unlockInteraction)
+                                ) {
+                                    Text(
+                                        text = "验证指纹 / 面容解锁",
+                                        color = tokens.bgSurface,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 11.dp)
+                                    )
+                                }
                             }
                         }
+                    } else {
+                        MainScreen(
+                            viewModel = vm,
+                            windowSizeClass = windowSizeClass,
+                            hasListenerPermission = listenerGranted
+                        )
                     }
-                } else {
-                    MainScreen(
-                        viewModel = vm,
-                        windowSizeClass = windowSizeClass,
-                        hasListenerPermission = listenerGranted
-                    )
                 }
             }
         }
@@ -192,46 +225,75 @@ class MainActivity : FragmentActivity() {
     override fun onResume() {
         super.onResume()
         listenerGranted = isNotificationServiceEnabled()
-        if (lastBackgroundAtMs > 0L && (System.currentTimeMillis() - lastBackgroundAtMs) > 30_000L) {
+        if (lastBackgroundAtMs > 0L && (SystemClock.elapsedRealtime() - lastBackgroundAtMs) > 30_000L) {
             if (shouldRequireLock() && !isLocked) {
                 setLockedState(true)
                 promptBiometricUnlock()
             }
+        }
+        if (!isLocked) {
+            updateWindowSecureFlag(false)
         }
         lastBackgroundAtMs = 0L
     }
 
     override fun onStop() {
         super.onStop()
-        lastBackgroundAtMs = System.currentTimeMillis()
+        lastBackgroundAtMs = SystemClock.elapsedRealtime()
+        val flags = EchoFeatureConfig.current(this)
+        if (flags.enableBiometricLock && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
         if (listenerGranted) {
-            EchoIconManager.applyIfNeeded(this, EchoFeatureConfig.current(this))
+            EchoIconManager.applyIfNeeded(this, flags)
         }
     }
+
+    private var isPromptShowing = false
 
     private fun shouldRequireLock(): Boolean {
         if (!EchoFeatureConfig.current(this).enableBiometricLock) return false
         val bm = BiometricManager.from(this)
-        val authenticators = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            bm.canAuthenticate(
+                BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL
+            ) == BiometricManager.BIOMETRIC_SUCCESS
         } else {
-            BiometricManager.Authenticators.BIOMETRIC_WEAK
+            val km = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+            bm.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) == BiometricManager.BIOMETRIC_SUCCESS ||
+                (km?.isDeviceSecure == true)
         }
-        return bm.canAuthenticate(authenticators) == BiometricManager.BIOMETRIC_SUCCESS
     }
 
     private fun promptBiometricUnlock() {
+        if (isPromptShowing) return
+        if (!shouldRequireLock()) {
+            setLockedState(false)
+            return
+        }
         lockErrorHint = null
+        isPromptShowing = true
         val executor = ContextCompat.getMainExecutor(this)
         val prompt = BiometricPrompt(
             this,
             executor,
             object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    isPromptShowing = false
+                    window.decorView.let { EchoHaptics.confirm(it) }
                     setLockedState(false)
                 }
 
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    isPromptShowing = false
+                    window.decorView.let { EchoHaptics.reject(it) }
+                    if ((errorCode == BiometricPrompt.ERROR_NO_BIOMETRICS ||
+                            errorCode == BiometricPrompt.ERROR_NO_DEVICE_CREDENTIAL ||
+                            errorCode == BiometricPrompt.ERROR_HW_NOT_PRESENT) && !shouldRequireLock()
+                    ) {
+                        setLockedState(false)
+                        return
+                    }
                     setLockedState(true)
                     lockErrorHint = when (errorCode) {
                         BiometricPrompt.ERROR_USER_CANCELED,
@@ -260,7 +322,7 @@ class MainActivity : FragmentActivity() {
         try {
             prompt.authenticate(builder.build())
         } catch (_: Throwable) {
-            // Fail closed: never unlock on biometric prompt exceptions
+            isPromptShowing = false
             setLockedState(true)
             lockErrorHint = "暂时无法调起系统验证，请重试"
         }

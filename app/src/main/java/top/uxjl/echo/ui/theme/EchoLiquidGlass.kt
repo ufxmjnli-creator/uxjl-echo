@@ -1,56 +1,17 @@
 package top.uxjl.echo.ui.theme
 
-import android.os.Build
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Text
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
-import kotlin.math.hypot
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.progressBarRangeInfo
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.setProgress
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.asComposeRenderEffect
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChange
-import androidx.compose.ui.layout.onSizeChanged
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.drawscope.Stroke
-import com.kyant.backdrop.effects.effect
-import android.view.HapticFeedbackConstants
-import androidx.activity.compose.BackHandler
+import android.graphics.Shader
+import android.os.Build
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -60,40 +21,87 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.border
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
+import androidx.graphics.shapes.CornerRounding
+import androidx.graphics.shapes.Morph
+import androidx.graphics.shapes.RoundedPolygon
+import androidx.graphics.shapes.circle
+import androidx.graphics.shapes.star
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -101,22 +109,25 @@ import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.effect
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.math.sign
 
 /**
- * Unified physics-based motion tokens grounded in:
- * 1. Apple SwiftUI `spring(duration:bounce:)` exact conversion:
- *    stiffness k = (2π / duration)², dampingRatio ζ = 1 - bounce (for bounce >= 0)
- * 2. Material 3 Expressive Spatial vs. Effects spring split:
- *    - Spatial springs (position, size, scale, shape): allow subtle physical overshoot
- *    - Effects springs (opacity, color, blur): critically damped (ζ = 1.0, zero overshoot)
+ * Gate 2 calibrated unified physics-based motion tokens:
+ * - Spatial springs (position, size, scale, shape): allow calibrated physical overshoot
+ * - Effects springs (opacity, color, blur): critically damped (ζ = 1.0, zero overshoot)
+ * - WWDC18 exact deceleration projection for momentum-preserving flick & detent snap.
  */
 object EchoMotion {
     fun <T> appleSpring(
@@ -138,29 +149,45 @@ object EchoMotion {
         )
     }
 
-    /** Fast spatial micro-interactions: buttons, pills, toast, chevron, press bounce. */
+    /** Crisp micro-tactile press & immediate response (ts=110.6ms, 0.4% overshoot). */
+    fun <T> spatialSnappy(visibilityThreshold: T? = null): SpringSpec<T> =
+        spring(dampingRatio = 0.86f, stiffness = 1755f, visibilityThreshold = visibilityThreshold)
+
+    /** Fast spatial micro-interactions: buttons, pills, leading edge, toast (ts=263.7ms, 3.7% ov). */
     fun <T> spatialFast(visibilityThreshold: T? = null): SpringSpec<T> =
-        appleSpring(durationSec = 0.28f, bounce = 0.16f, visibilityThreshold = visibilityThreshold)
+        spring(dampingRatio = 0.72f, stiffness = 620f, visibilityThreshold = visibilityThreshold)
 
-    /** Primary spatial transitions: modals, sheets, page drill-in, list item placement. */
+    /** Gate 2 calibrated trailing edge for asymmetric mercury pill stretch (ts=315.2ms, 1.64x peak). */
+    fun <T> spatialTrailing(visibilityThreshold: T? = null): SpringSpec<T> =
+        spring(dampingRatio = 0.78f, stiffness = 420f, visibilityThreshold = visibilityThreshold)
+
+    /** Primary spatial transitions: modals, sheets, depth scale, list item placement (ts=322.7ms). */
     fun <T> spatialDefault(visibilityThreshold: T? = null): SpringSpec<T> =
-        appleSpring(durationSec = 0.36f, bounce = 0.12f, visibilityThreshold = visibilityThreshold)
+        spring(dampingRatio = 0.80f, stiffness = 380f, visibilityThreshold = visibilityThreshold)
 
-    /** Lively liquid droplet glide: sidebar active pill & icon settle. */
+    /** Lively liquid droplet glide: metaball flick & morphing indicator settle (ts=348.2ms, 6.7% ov). */
     fun <T> spatialBouncy(visibilityThreshold: T? = null): SpringSpec<T> =
-        appleSpring(durationSec = 0.34f, bounce = 0.22f, visibilityThreshold = visibilityThreshold)
+        spring(dampingRatio = 0.65f, stiffness = 340f, visibilityThreshold = visibilityThreshold)
+
+    /** Heavy large-surface spatial choreography (ts=445.8ms, 1.5% ov). */
+    fun <T> spatialSlow(visibilityThreshold: T? = null): SpringSpec<T> =
+        spring(dampingRatio = 0.80f, stiffness = 200f, visibilityThreshold = visibilityThreshold)
 
     /** Apple HIG rule: exits resolve faster than entries with zero overshoot. */
     fun <T> spatialExit(visibilityThreshold: T? = null): SpringSpec<T> =
-        appleSpring(durationSec = 0.22f, bounce = 0.0f, visibilityThreshold = visibilityThreshold)
+        spring(dampingRatio = 1.0f, stiffness = 920f, visibilityThreshold = visibilityThreshold)
 
-    /** Fast critically-damped effects spring for opacity & color (zero overshoot). */
+    /** Fast critically-damped effects spring for opacity & color (ts=109.1ms, 0% ov). */
     fun <T> effectsFast(visibilityThreshold: T? = null): SpringSpec<T> =
-        spring(dampingRatio = 1.0f, stiffness = 700f, visibilityThreshold = visibilityThreshold)
+        spring(dampingRatio = 1.0f, stiffness = 3800f, visibilityThreshold = visibilityThreshold)
 
-    /** Smooth critically-damped effects spring for scrim & surface fades (zero overshoot). */
+    /** Smooth critically-damped effects spring for scrim & surface fades (ts=167.7ms, 0% ov). */
     fun <T> effectsDefault(visibilityThreshold: T? = null): SpringSpec<T> =
-        spring(dampingRatio = 1.0f, stiffness = 420f, visibilityThreshold = visibilityThreshold)
+        spring(dampingRatio = 1.0f, stiffness = 1600f, visibilityThreshold = visibilityThreshold)
+
+    /** Slow critically-damped effects spring for ambient theme & lock screen transitions (ts=236.2ms). */
+    fun <T> effectsSlow(visibilityThreshold: T? = null): SpringSpec<T> =
+        spring(dampingRatio = 1.0f, stiffness = 800f, visibilityThreshold = visibilityThreshold)
 
     /** Apple iOS rubber-band damping formula: b = (1 - 1 / (x * c / d + 1)) * d */
     fun rubberBand(offset: Float, dimension: Float, coeff: Float = 0.55f): Float {
@@ -169,10 +196,60 @@ object EchoMotion {
         val damped = (1f - 1f / (absOffset * coeff / dimension + 1f)) * dimension
         return damped * sign(offset)
     }
+
+    /**
+     * WWDC18 exact UIScrollView deceleration projection:
+     * projects final resting distance in px from initial velocity (px/s).
+     */
+    fun project(initialVelocityPxPerSec: Float, decelerationRate: Float = 0.998f): Float {
+        if (!initialVelocityPxPerSec.isFinite() || abs(initialVelocityPxPerSec) < 0.01f) return 0f
+        val d = decelerationRate.coerceIn(0.90f, 0.9995f)
+        return (initialVelocityPxPerSec / 1000f) * d / (1f - d)
+    }
 }
 
 /**
- * In-window Liquid Glass modal overlay with Apple-style spring entrance & faster critically-damped exit.
+ * Shared 5-layer depth coordinator: tracks active EchoGlassModalHost count and interactive
+ * predictive-back / drag-dismiss progress so Layer 1 (MainScreen) scales smoothly 1.0 -> 0.93
+ * and hides from accessibility while a modal is presented in Layer 2.
+ */
+@Stable
+class ModalDepthController {
+    private var activeCount by mutableIntStateOf(0)
+    var interactiveReleaseProgress by mutableFloatStateOf(0f)
+
+    val isModalActive: Boolean
+        get() = activeCount > 0
+
+    val targetDepth: Float
+        get() = if (activeCount > 0) (1f - interactiveReleaseProgress).coerceIn(0f, 1f) else 0f
+
+    fun acquire() {
+        activeCount += 1
+    }
+
+    fun release() {
+        activeCount = (activeCount - 1).coerceAtLeast(0)
+        if (activeCount == 0) {
+            interactiveReleaseProgress = 0f
+        }
+    }
+}
+
+val LocalModalDepthController = compositionLocalOf<ModalDepthController?> { null }
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
+/**
+ * In-window Liquid Glass modal overlay (Layer 2) with:
+ * - Android 14+ PredictiveBackHandler (IME-guarded so keyboard back closes IME first)
+ * - Layer 1 depth scaling coordination via LocalModalDepthController
+ * - Interactive vertical drag-to-dismiss with VelocityTracker + WWDC18 projection + rubber-band
+ * - Automatic status-bar contrast coordination when dimmed scrim is active.
  */
 @Composable
 fun EchoGlassModalHost(
@@ -181,10 +258,86 @@ fun EchoGlassModalHost(
     modifier: Modifier = Modifier,
     alignment: Alignment = Alignment.Center,
     fromBottom: Boolean = false,
-    scrimAlpha: Float = 0.16f,
+    scrimAlpha: Float = 0.22f,
+    enableDragDismiss: Boolean = fromBottom,
+    affectDepth: Boolean = true,
     content: @Composable () -> Unit
 ) {
-    BackHandler(enabled = visible, onBack = onDismiss)
+    val view = LocalView.current
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val depthController = LocalModalDepthController.current
+    val tokens = LocalUxjlTokens.current
+    val latestOnDismiss by rememberUpdatedState(onDismiss)
+
+    val isImeOpen = WindowInsets.ime.getBottom(density) > 0
+    var predictiveBackProgress by remember { mutableFloatStateOf(0f) }
+    val dragOffsetY = remember { Animatable(0f) }
+    var cardHeightPx by remember { mutableFloatStateOf(600f) }
+
+    DisposableEffect(visible, affectDepth) {
+        if (visible && affectDepth) {
+            depthController?.acquire()
+            onDispose {
+                depthController?.release()
+            }
+        } else {
+            onDispose { }
+        }
+    }
+
+    // Status-bar icon polarity coordination when modal scrim dims a light theme
+    DisposableEffect(visible, scrimAlpha, tokens.isDark) {
+        val window = view.context.findActivity()?.window
+        val controller = window?.let { WindowCompat.getInsetsController(it, view) }
+        val prevLightStatus = controller?.isAppearanceLightStatusBars
+        if (visible && scrimAlpha >= 0.20f && !tokens.isDark && controller != null) {
+            controller.isAppearanceLightStatusBars = false
+        }
+        onDispose {
+            if (visible && scrimAlpha >= 0.20f && !tokens.isDark && controller != null && prevLightStatus != null) {
+                controller.isAppearanceLightStatusBars = prevLightStatus
+            }
+        }
+    }
+
+    LaunchedEffect(visible) {
+        if (visible) {
+            predictiveBackProgress = 0f
+            dragOffsetY.snapTo(0f)
+        }
+    }
+
+    PredictiveBackHandler(enabled = visible && !isImeOpen) { progressFlow ->
+        try {
+            progressFlow.collect { backEvent ->
+                val p = backEvent.progress.coerceIn(0f, 1f)
+                predictiveBackProgress = p
+                if (affectDepth) {
+                    depthController?.interactiveReleaseProgress = p * 0.65f
+                }
+            }
+            predictiveBackProgress = 0f
+            if (affectDepth) depthController?.interactiveReleaseProgress = 0f
+            EchoHaptics.confirm(view)
+            latestOnDismiss()
+        } catch (_: CancellationException) {
+            predictiveBackProgress = 0f
+            if (affectDepth) depthController?.interactiveReleaseProgress = 0f
+        }
+    }
+
+    val dragProgress = if (fromBottom && cardHeightPx > 1f) {
+        (dragOffsetY.value / (cardHeightPx * 0.65f)).coerceIn(0f, 1f)
+    } else 0f
+    val combinedRelease = maxOf(predictiveBackProgress, dragProgress).coerceIn(0f, 1f)
+
+    LaunchedEffect(dragProgress, visible, affectDepth) {
+        if (visible && affectDepth && predictiveBackProgress <= 0.001f) {
+            depthController?.interactiveReleaseProgress = dragProgress * 0.75f
+        }
+    }
+
     AnimatedVisibility(
         visible = visible,
         enter = fadeIn(animationSpec = EchoMotion.effectsDefault()),
@@ -207,22 +360,77 @@ fun EchoGlassModalHost(
             scaleOut(animationSpec = EchoMotion.spatialExit(), targetScale = 0.94f) +
                 fadeOut(animationSpec = EchoMotion.effectsFast())
         }
+
+        val dragModifier = if (fromBottom && enableDragDismiss) {
+            Modifier.pointerInput(Unit) {
+                val velocityTracker = VelocityTracker()
+                detectVerticalDragGestures(
+                    onDragStart = {
+                        velocityTracker.resetTracking()
+                    },
+                    onVerticalDrag = { change, dragAmount ->
+                        velocityTracker.addPosition(change.uptimeMillis, change.position)
+                        val nextRaw = dragOffsetY.value + dragAmount
+                        val damped = if (nextRaw < 0f) {
+                            EchoMotion.rubberBand(nextRaw, 180f, coeff = 0.45f)
+                        } else {
+                            nextRaw
+                        }
+                        scope.launch { dragOffsetY.snapTo(damped) }
+                    },
+                    onDragEnd = {
+                        val vy = velocityTracker.calculateVelocity().y
+                        val projected = dragOffsetY.value + EchoMotion.project(vy, 0.992f)
+                        val dismissThreshold = (cardHeightPx * 0.28f).coerceAtLeast(with(density) { 88.dp.toPx() })
+                        if (projected > dismissThreshold && dragOffsetY.value > 0f) {
+                            EchoHaptics.confirm(view)
+                            latestOnDismiss()
+                        } else {
+                            if (dragOffsetY.value < -with(density) { 14.dp.toPx() }) {
+                                EchoHaptics.rubberBandBounce(view)
+                            }
+                            scope.launch {
+                                dragOffsetY.animateTo(0f, EchoMotion.spatialDefault())
+                            }
+                        }
+                    },
+                    onDragCancel = {
+                        scope.launch {
+                            dragOffsetY.animateTo(0f, EchoMotion.spatialDefault())
+                        }
+                    }
+                )
+            }
+        } else {
+            Modifier
+        }
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = scrimAlpha))
+                .background(Color.Black.copy(alpha = (scrimAlpha * (1f - combinedRelease * 0.50f)).coerceIn(0f, 0.72f)))
                 .clickable(
                     indication = null,
                     interactionSource = remember { MutableInteractionSource() },
-                    onClick = onDismiss
+                    onClick = latestOnDismiss
                 ),
             contentAlignment = alignment
         ) {
+            val backTranslatePx = with(density) { 52.dp.toPx() }
             Box(
-                modifier = Modifier.animateEnterExit(
-                    enter = cardEnter,
-                    exit = cardExit
-                )
+                modifier = Modifier
+                    .animateEnterExit(
+                        enter = cardEnter,
+                        exit = cardExit
+                    )
+                    .onSizeChanged { cardHeightPx = it.height.toFloat().coerceAtLeast(240f) }
+                    .then(dragModifier)
+                    .graphicsLayer {
+                        val s = (1f - 0.08f * predictiveBackProgress).coerceIn(0.88f, 1f)
+                        scaleX = s
+                        scaleY = s
+                        translationY = dragOffsetY.value + if (fromBottom) backTranslatePx * predictiveBackProgress else 0f
+                    }
             ) {
                 content()
             }
@@ -232,6 +440,7 @@ fun EchoGlassModalHost(
 
 private const val PROGRESSIVE_TOP_BLUR_AGSL = """
 uniform shader content;
+uniform float2 resolution;
 uniform float bandHeight;
 uniform float maxRadius;
 
@@ -239,33 +448,34 @@ half4 main(float2 coord) {
     if (coord.y >= bandHeight || maxRadius <= 0.25) {
         return content.eval(coord);
     }
+    float2 safeMax = max(resolution - float2(0.5, 0.5), float2(1.0, 1.0));
+    float2 safeMin = float2(0.5, 0.5);
     float t = clamp((bandHeight - coord.y) / max(bandHeight, 1.0), 0.0, 1.0);
     float r = t * t * maxRadius;
     if (r <= 0.35) {
         return content.eval(coord);
     }
     float r2 = r * 0.55;
-    float4 acc = float4(content.eval(coord)) * 2.0;
-    acc += float4(content.eval(coord + float2( r,  0.0)));
-    acc += float4(content.eval(coord + float2(-r,  0.0)));
-    acc += float4(content.eval(coord + float2( 0.0,  r)));
-    acc += float4(content.eval(coord + float2( 0.0, -r)));
-    acc += float4(content.eval(coord + float2( r * 0.707,  r * 0.707)));
-    acc += float4(content.eval(coord + float2(-r * 0.707,  r * 0.707)));
-    acc += float4(content.eval(coord + float2( r * 0.707, -r * 0.707)));
-    acc += float4(content.eval(coord + float2(-r * 0.707, -r * 0.707)));
-    acc += float4(content.eval(coord + float2( r2,  r2 * 0.5)));
-    acc += float4(content.eval(coord + float2(-r2,  r2 * 0.5)));
-    acc += float4(content.eval(coord + float2( r2, -r2 * 0.5)));
-    acc += float4(content.eval(coord + float2(-r2, -r2 * 0.5)));
+    float4 acc = float4(content.eval(clamp(coord, safeMin, safeMax))) * 2.0;
+    acc += float4(content.eval(clamp(coord + float2( r,  0.0), safeMin, safeMax)));
+    acc += float4(content.eval(clamp(coord + float2(-r,  0.0), safeMin, safeMax)));
+    acc += float4(content.eval(clamp(coord + float2( 0.0,  r), safeMin, safeMax)));
+    acc += float4(content.eval(clamp(coord + float2( 0.0, -r), safeMin, safeMax)));
+    acc += float4(content.eval(clamp(coord + float2( r * 0.707,  r * 0.707), safeMin, safeMax)));
+    acc += float4(content.eval(clamp(coord + float2(-r * 0.707,  r * 0.707), safeMin, safeMax)));
+    acc += float4(content.eval(clamp(coord + float2( r * 0.707, -r * 0.707), safeMin, safeMax)));
+    acc += float4(content.eval(clamp(coord + float2(-r * 0.707, -r * 0.707), safeMin, safeMax)));
+    acc += float4(content.eval(clamp(coord + float2( r2,  r2 * 0.5), safeMin, safeMax)));
+    acc += float4(content.eval(clamp(coord + float2(-r2,  r2 * 0.5), safeMin, safeMax)));
+    acc += float4(content.eval(clamp(coord + float2( r2, -r2 * 0.5), safeMin, safeMax)));
+    acc += float4(content.eval(clamp(coord + float2(-r2, -r2 * 0.5), safeMin, safeMax)));
     return half4(acc / 14.0);
 }
 """
 
 /**
- * Apple iOS 26/27 progressive variable blur scrollEdgeEffect along the top edge of scrollable lists.
- * Smoothly ramps GPU blur from 0dp at [bandHeight] up to [maxBlurRadius] at y=0 so scrolling text
- * physically dissolves and scatters behind the floating Liquid Glass top bar.
+ * Progressive variable blur scrollEdgeEffect along the top edge of scrollable lists (API 33+).
+ * Clamps all sampled UVs to [0.5, resolution - 0.5] to prevent Skia kDecal black edge artifacts.
  */
 fun Modifier.echoProgressiveTopBlur(
     bandHeight: Dp = 96.dp,
@@ -278,9 +488,12 @@ fun Modifier.echoProgressiveTopBlur(
     val density = LocalDensity.current
     val bandPx = with(density) { bandHeight.toPx() }
     val maxRadiusPx = with(density) { maxBlurRadius.toPx() }
-    val composeRenderEffect = remember(bandPx, maxRadiusPx) {
+    var layerSize by remember { mutableStateOf(Size.Zero) }
+    val composeRenderEffect = remember(bandPx, maxRadiusPx, layerSize) {
+        if (layerSize.width <= 1f || layerSize.height <= 1f) return@remember null
         try {
             val shader = RuntimeShader(PROGRESSIVE_TOP_BLUR_AGSL).apply {
+                setFloatUniform("resolution", layerSize.width, layerSize.height)
                 setFloatUniform("bandHeight", bandPx)
                 setFloatUniform("maxRadius", maxRadiusPx)
             }
@@ -289,16 +502,54 @@ fun Modifier.echoProgressiveTopBlur(
             null
         }
     }
-    if (composeRenderEffect == null) {
-        this
-    } else {
-        this.graphicsLayer {
-            renderEffect = composeRenderEffect
-        }
-    }
+    this
+        .onSizeChanged { layerSize = Size(it.width.toFloat(), it.height.toFloat()) }
+        .then(
+            if (composeRenderEffect == null) {
+                Modifier
+            } else {
+                Modifier.graphicsLayer {
+                    renderEffect = composeRenderEffect
+                }
+            }
+        )
 }
 
-private const val ADAPTIVE_GLASS_AGSL = """
+/**
+ * Layer 1B soft progressive top status-bar scrim that replaces Destructive DstIn alpha cutout on
+ * Echo 2024 feeds so content smoothly dissolves beneath the floating glass top bar without harsh alpha banding.
+ */
+@Composable
+fun EchoProgressiveTopScrim(
+    height: Dp,
+    modifier: Modifier = Modifier
+) {
+    val tokens = LocalUxjlTokens.current
+    val baseColor = tokens.bgCanvas
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(height)
+            .drawBehind {
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        0.00f to baseColor.copy(alpha = 0.88f),
+                        0.42f to baseColor.copy(alpha = 0.52f),
+                        0.76f to baseColor.copy(alpha = 0.16f),
+                        1.00f to Color.Transparent
+                    )
+                )
+            }
+    )
+}
+
+/**
+ * Gate 2 verified AGSL adaptive luminance & optical micro-contrast shader.
+ * Replaces hard luminance thresholds with continuous smoothstep ramps:
+ * - Dark lift: smoothstep(0.58, 0.22, Y) * 0.10 (zero contour seam)
+ * - Bright edge control: 0.06 + 0.08 * smoothstep(0.58, 0.86, Y)
+ */
+private const val ECHO_MERCURY_OPTICS_AGSL = """
 uniform shader content;
 uniform float adaptiveStrength;
 
@@ -310,7 +561,7 @@ half4 main(float2 coord) {
     }
     float3 baseRgb = float3(baseHalf.rgb) / a;
 
-    // Coordinate-invariant 8-tap ring around coord so right-pane & scrolled glass never clamp to wrong origin
+    // Coordinate-invariant 8-tap local luminance probe
     float r = 18.0;
     float d = r * 0.7071;
     half4 s1 = content.eval(coord + float2( r,  0.0));
@@ -332,30 +583,30 @@ half4 main(float2 coord) {
         + float3(s7.rgb) / max(float(s7.a), 0.001)
         + float3(s8.rgb) / max(float(s8.a), 0.001);
     float3 avgRgb = clamp(sumRgb / 10.0, 0.0, 1.0);
-    float luma = dot(avgRgb, float3(0.299, 0.587, 0.114));
+    float Y = dot(avgRgb, float3(0.2126, 0.7152, 0.0722));
 
-    // Gently lift dark regions and tame blown-out highlights without altering rounded-corner edges
-    float darkFactor = 1.0 - smoothstep(0.10, 0.42, luma);
-    float brightFactor = smoothstep(0.68, 0.96, luma);
+    // Gate 2 continuous smoothstep ramps (zero hard contour band)
+    float darkLift = smoothstep(0.58, 0.22, Y) * 0.10 * adaptiveStrength;
+    float brightTame = smoothstep(0.58, 0.86, Y) * 0.08 * adaptiveStrength;
 
-    float3 lifted = mix(baseRgb, clamp(baseRgb * 1.12 + float3(0.06, 0.065, 0.075), 0.0, 1.0), darkFactor * adaptiveStrength * 0.72);
-    float3 balanced = mix(lifted, clamp(lifted * 0.94 + float3(0.02, 0.022, 0.028), 0.0, 1.0), brightFactor * adaptiveStrength * 0.55);
+    float3 lifted = clamp(baseRgb + float3(darkLift, darkLift * 1.03, darkLift * 1.08), 0.0, 1.0);
+    float3 balanced = clamp(lifted * (1.0 - brightTame * 0.65), 0.0, 1.0);
 
-    return half4(clamp(balanced, 0.0, 1.0) * a, a);
+    return half4(balanced * a, a);
 }
 """
 
 data class SpatialGlassTuning(
     val frost: Float = 0.44f,
-    val tint: Float = 0.48f,
-    val refraction: Float = 0.167f,
-    val lensHeight: Float = 0.094f,
+    val tint: Float = 0.40f,
+    val refraction: Float = 0.22f,
+    val lensHeight: Float = 0.18f,
     val cardAlpha: Float = 0.88f,
     val depthEffect: Boolean = true,
     val chromatic: Boolean = false,
     val vibrancy: Boolean = true,
     val darkEdge: Boolean = true,
-    val experimentalAdaptive: Boolean = false
+    val experimentalAdaptive: Boolean = true
 )
 
 val LocalSpatialGlassTuning = compositionLocalOf { SpatialGlassTuning() }
@@ -379,7 +630,6 @@ fun rememberCombinedGlassBackdrop(
 
 /**
  * Records a sibling background or scrolling content layer into [state] for Kyant0 Backdrop refraction.
- * Place BEFORE drawing modifiers you want captured (e.g. `.liquidGlassBackdropSource(state).arcAmbientCanvas(tokens)`).
  * Strictly no-op outside Echo 2024 or below Android 13 (API 33).
  */
 fun Modifier.liquidGlassBackdropSource(
@@ -393,10 +643,9 @@ fun Modifier.liquidGlassBackdropSource(
 }
 
 /**
- * True optical Liquid Glass powered by Kyant0 Backdrop (`io.github.kyant0:backdrop:1.0.6`):
- * - Fixed pipeline: vibrancy -> crisp light blur -> SDF edge lens refraction -> 45° specular highlight + outer shadow -> light surface tint
- * - Pass [interactionSource] for Apple `.interactive()` behavior: touch-point surface illumination, elastic scale via InverseLayerScope, and transient chromatic aberration while pressed
- * - Strictly gated to Echo 2024 on Android 13+ (API 33+) with zero fallback rendering code.
+ * True optical Liquid Glass powered by Kyant0 Backdrop (`io.github.kyant0:backdrop:1.0.6`) +
+ * G2 ContinuousRoundedRectangle squircle + Gate 2 calibrated smoothstep adaptive optics.
+ * Strictly gated to Echo 2024 on Android 13+ (API 33+) with zero fallback rendering code.
  */
 fun Modifier.echoLiquidGlass(
     cornerRadius: Dp,
@@ -439,7 +688,7 @@ fun Modifier.echoLiquidGlass(
     }
     val pressProgress by animateFloatAsState(
         targetValue = if (pressed) 1f else 0f,
-        animationSpec = EchoMotion.spatialFast(),
+        animationSpec = EchoMotion.spatialSnappy(),
         label = "echo_glass_press_glow"
     )
     var touchPoint by remember { mutableStateOf(Offset.Unspecified) }
@@ -462,8 +711,8 @@ fun Modifier.echoLiquidGlass(
     val adaptiveRenderEffect = remember(tuning.experimentalAdaptive) {
         if (tuning.experimentalAdaptive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             try {
-                val adaptiveShader = RuntimeShader(ADAPTIVE_GLASS_AGSL).apply {
-                    setFloatUniform("adaptiveStrength", 0.80f)
+                val adaptiveShader = RuntimeShader(ECHO_MERCURY_OPTICS_AGSL).apply {
+                    setFloatUniform("adaptiveStrength", 0.90f)
                 }
                 RenderEffect.createRuntimeShaderEffect(adaptiveShader, "content")
             } catch (_: Throwable) {
@@ -472,9 +721,11 @@ fun Modifier.echoLiquidGlass(
         } else null
     }
 
+    val g2Shape = remember(cornerRadius) { echoG2Shape(cornerRadius) }
+
     this.then(touchTrackerModifier).drawBackdrop(
         backdrop = backdrop,
-        shape = { RoundedCornerShape(cornerRadius) },
+        shape = { g2Shape },
         effects = {
             if (tuning.vibrancy) {
                 vibrancy()
@@ -503,7 +754,6 @@ fun Modifier.echoLiquidGlass(
             }
         },
         shadow = {
-            // Layer 1 (Apple iOS 27): airy 4%~10% ambient lift shadow, never muddy
             val liftAlpha = if (tuning.darkEdge) {
                 (shadowAlpha * 0.75f).coerceIn(0.04f, 0.14f)
             } else {
@@ -518,7 +768,7 @@ fun Modifier.echoLiquidGlass(
         innerShadow = null,
         layerBlock = if (interactionSource != null) {
             {
-                val s = 1f + 0.045f * pressProgress
+                val s = 1f + 0.042f * pressProgress
                 scaleX = s
                 scaleY = s
             }
@@ -541,7 +791,6 @@ fun Modifier.echoLiquidGlass(
                 )
             }
             if (tuning.darkEdge) {
-                // Layer 2 (Apple iOS 27 glass/rim-light): straight 0-deg top specular catch-light (white 75%)
                 val topRimH = 2.0.dp.toPx()
                 drawRect(
                     brush = Brush.verticalGradient(
@@ -553,7 +802,6 @@ fun Modifier.echoLiquidGlass(
                         endY = topRimH
                     )
                 )
-                // Gentle bottom bounce light for physical glass thickness
                 val bottomRimH = 1.4.dp.toPx()
                 drawRect(
                     brush = Brush.verticalGradient(
@@ -562,7 +810,6 @@ fun Modifier.echoLiquidGlass(
                         endY = size.height
                     )
                 )
-                // Layer 3 (Apple iOS 27 glass/edge-shade): crisp 1dp inset recessed dark cut-edge (black 8.5%)
                 val edgeStroke = 1.0.dp.toPx()
                 val halfStroke = edgeStroke * 0.5f
                 val crPx = (cornerRadius.toPx() - halfStroke).coerceAtLeast(0f)
@@ -577,7 +824,6 @@ fun Modifier.echoLiquidGlass(
                     style = Stroke(width = edgeStroke)
                 )
             } else {
-                // iOS 26 Clear style: airy specular top catch-light without darkened edge-shade
                 val sheenHeight = 2.dp.toPx()
                 drawRect(
                     brush = Brush.verticalGradient(
@@ -595,9 +841,7 @@ fun Modifier.echoLiquidGlass(
 }
 
 /**
- * Apple iOS 26/27 interactive Liquid Glass refracting lens overlay (used on press-and-drag
- * navigation pills so the indicator morphs from a resting solid pill into a transparent optical
- * lens that refracts underlying icons/labels as the finger glides).
+ * Interactive Liquid Glass refracting lens overlay for gliding navigation pills & active thumbs.
  */
 fun Modifier.echoLiquidGlassLens(
     backdrop: Backdrop?,
@@ -616,12 +860,12 @@ fun Modifier.echoLiquidGlassLens(
         return@composed this
     }
     val refractScale = 0.30f + 1.60f * tuning.refraction.coerceIn(0f, 1f)
+    val g2Shape = remember(cornerRadius) { echoG2Shape(cornerRadius) }
     this.drawBackdrop(
         backdrop = backdrop,
-        shape = { RoundedCornerShape(cornerRadius) },
+        shape = { g2Shape },
         effects = {
             vibrancy()
-            // Zero blur inside active text lens; cap small-control refraction so Chinese glyphs never tear.
             val clampedHeight = (lensHeight.toPx() * morph * refractScale).coerceAtMost(6.5.dp.toPx())
             val clampedAmount = (lensAmount.toPx() * morph * refractScale).coerceAtMost(10.dp.toPx())
             lens(
@@ -651,11 +895,11 @@ fun Modifier.echoLiquidGlassLens(
 }
 
 /**
- * Apple iOS 26/27 Liquid Glass dynamic switch:
- * - At rest: crisp luminous solid knob over clean capsule track
- * - While pressed or transitioning: knob inflates and morphs into a transparent Liquid Glass lens
- *   with live track refraction, chromatic aberration, and inner specular sheen
- * - Outside Echo 2024 or below API 33: renders standard Material 3 Switch unchanged.
+ * Era-adaptive dynamic switch:
+ * - Echo 2019: Authentic Material 2 slim track + elevated circular thumb
+ * - Echo 2022: Linear-inspired compact dark precision toggle
+ * - Echo 2024 (API 33+): Transparent Mercury dynamic switch supporting both tap AND horizontal
+ *   drag with VelocityTracker, live glass lens refraction, and API 34 semantic toggle haptics.
  */
 @Composable
 fun EchoLiquidSwitch(
@@ -664,8 +908,11 @@ fun EchoLiquidSwitch(
     modifier: Modifier = Modifier
 ) {
     val tokens = LocalUxjlTokens.current
+    val view = LocalView.current
+    val latestOnCheckedChange by rememberUpdatedState(onCheckedChange)
+    val latestChecked by rememberUpdatedState(checked)
+
     if (!tokens.isLiquidGlass || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-        val view = LocalView.current
         val interaction = remember { MutableInteractionSource() }
         val fraction by animateFloatAsState(
             targetValue = if (checked) 1f else 0f,
@@ -674,7 +921,6 @@ fun EchoLiquidSwitch(
         )
         val density = LocalDensity.current
         if (tokens.isDark) {
-            // Echo 2022: Linear-inspired compact dark precision toggle (40x22dp, crisp hairline + 16dp dot)
             val travelPx = with(density) { 18.dp.toPx() }
             val padPx = with(density) { 3.dp.toPx() }
             val trackColor = lerp(Color(0xFF232833), tokens.accent, fraction)
@@ -690,8 +936,8 @@ fun EchoLiquidSwitch(
                         indication = null,
                         role = Role.Switch,
                         onValueChange = { next ->
-                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                            onCheckedChange(next)
+                            EchoHaptics.toggle(view, next)
+                            latestOnCheckedChange(next)
                         }
                     ),
                 contentAlignment = Alignment.CenterStart
@@ -705,7 +951,6 @@ fun EchoLiquidSwitch(
                 )
             }
         } else {
-            // Echo 2019: Authentic 2019 Material 2 slim track (38x14dp) + elevated 20dp circular thumb
             val travelPx = with(density) { 18.dp.toPx() }
             val trackColor = lerp(Color(0x38111318), tokens.accent.copy(alpha = 0.45f), fraction)
             val thumbColor = lerp(Color(0xFFFFFFFF), tokens.accent, fraction)
@@ -718,8 +963,8 @@ fun EchoLiquidSwitch(
                         indication = null,
                         role = Role.Switch,
                         onValueChange = { next ->
-                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                            onCheckedChange(next)
+                            EchoHaptics.toggle(view, next)
+                            latestOnCheckedChange(next)
                         }
                     ),
                 contentAlignment = Alignment.CenterStart
@@ -745,42 +990,92 @@ fun EchoLiquidSwitch(
         return
     }
 
-    val view = LocalView.current
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val targetFraction = if (checked) 1f else 0f
-    val fraction by animateFloatAsState(
-        targetValue = targetFraction,
-        animationSpec = EchoMotion.appleSpring(durationSec = 0.29f, bounce = 0.22f),
-        label = "echo_liquid_switch_pos"
-    )
-    val isInFlight = abs(fraction - targetFraction) > 0.04f
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val travelPx = with(density) { 20.dp.toPx() }
+    val padPx = with(density) { 3.dp.toPx() }
+    val dragThresholdPx = with(density) { 6.dp.toPx() }
+
+    val thumbFraction = remember { Animatable(if (checked) 1f else 0f) }
+    var isTouching by remember { mutableStateOf(false) }
+
+    LaunchedEffect(checked) {
+        if (!isTouching) {
+            thumbFraction.animateTo(
+                targetValue = if (checked) 1f else 0f,
+                animationSpec = EchoMotion.spatialBouncy()
+            )
+        }
+    }
+
+    val fraction = thumbFraction.value.coerceIn(0f, 1f)
+    val isInFlight = abs(fraction - (if (checked) 1f else 0f)) > 0.04f
     val glassMorph by animateFloatAsState(
-        targetValue = if (pressed || isInFlight) 1f else 0f,
-        animationSpec = EchoMotion.spatialFast(),
+        targetValue = if (isTouching || isInFlight) 1f else 0f,
+        animationSpec = EchoMotion.spatialSnappy(),
         label = "echo_liquid_switch_morph"
     )
 
     val trackBackdrop = rememberLayerBackdrop()
     val offTrackColor = Color(0x280F172A)
     val onTrackColor = tokens.textPrimary
-    val density = LocalDensity.current
-    val travelPx = with(density) { 20.dp.toPx() }
-    val padPx = with(density) { 3.dp.toPx() }
 
     Box(
         modifier = modifier
             .size(width = 56.dp, height = 30.dp)
-            .toggleable(
-                value = checked,
-                interactionSource = interactionSource,
-                indication = null,
-                role = Role.Switch,
-                onValueChange = { next ->
-                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                    onCheckedChange(next)
+            .semantics(mergeDescendants = true) {
+                stateDescription = if (checked) "已开启" else "已关闭"
+            }
+            .pointerInput(Unit) {
+                val velocityTracker = VelocityTracker()
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    velocityTracker.resetTracking()
+                    velocityTracker.addPosition(down.uptimeMillis, down.position)
+                    isTouching = true
+                    var totalDx = 0f
+                    var dragged = false
+                    val startFrac = thumbFraction.value
+
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) break
+                        velocityTracker.addPosition(change.uptimeMillis, change.position)
+                        val dx = change.positionChange().x
+                        if (dx != 0f) {
+                            totalDx += dx
+                            if (!dragged && abs(totalDx) > dragThresholdPx) {
+                                dragged = true
+                            }
+                            if (dragged) {
+                                change.consume()
+                                val nextFrac = (startFrac + totalDx / travelPx.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                                scope.launch { thumbFraction.snapTo(nextFrac) }
+                            }
+                        }
+                    }
+
+                    isTouching = false
+                    val targetChecked = if (!dragged) {
+                        !latestChecked
+                    } else {
+                        val vx = velocityTracker.calculateVelocity().x
+                        val projectedFrac = thumbFraction.value + EchoMotion.project(vx, 0.99f) / travelPx.coerceAtLeast(1f)
+                        projectedFrac >= 0.5f
+                    }
+                    EchoHaptics.toggle(view, targetChecked)
+                    if (targetChecked != latestChecked) {
+                        latestOnCheckedChange(targetChecked)
+                    }
+                    scope.launch {
+                        thumbFraction.animateTo(
+                            targetValue = if (targetChecked) 1f else 0f,
+                            animationSpec = EchoMotion.spatialBouncy()
+                        )
+                    }
                 }
-            ),
+            },
         contentAlignment = Alignment.CenterStart
     ) {
         Box(
@@ -801,16 +1096,17 @@ fun EchoLiquidSwitch(
                     backdrop = trackBackdrop,
                     shape = { CircleShape },
                     effects = {
-                        blur((2.dp.toPx() * (1f - glassMorph)).coerceAtLeast(0.1f))
-                        if (glassMorph > 0.02f) {
+                        val clampedMorph = glassMorph.coerceIn(0f, 1f)
+                        blur((2.dp.toPx() * (1f - clampedMorph)).coerceAtLeast(0.1f))
+                        if (clampedMorph > 0.02f) {
                             lens(
-                                refractionHeight = 6.dp.toPx() * glassMorph,
-                                refractionAmount = 14.dp.toPx() * glassMorph,
+                                refractionHeight = 6.dp.toPx() * clampedMorph,
+                                refractionAmount = 14.dp.toPx() * clampedMorph,
                                 chromaticAberration = true
                             )
                         }
                     },
-                    highlight = { Highlight.Default.copy(alpha = 0.35f + 0.65f * glassMorph) },
+                    highlight = { Highlight.Default.copy(alpha = (0.35f + 0.65f * glassMorph.coerceIn(0f, 1f)).coerceIn(0f, 1f)) },
                     shadow = {
                         Shadow(
                             radius = 5.dp,
@@ -819,17 +1115,20 @@ fun EchoLiquidSwitch(
                         )
                     },
                     innerShadow = {
+                        val m = glassMorph.coerceIn(0f, 1f)
                         InnerShadow(
-                            radius = 4.dp * glassMorph,
-                            alpha = 0.55f * glassMorph
+                            radius = 4.dp * m,
+                            alpha = (0.55f * m).coerceIn(0f, 1f)
                         )
                     },
                     layerBlock = {
-                        scaleX = 1f + 0.28f * glassMorph
-                        scaleY = 1f + 0.18f * glassMorph
+                        val m = glassMorph.coerceIn(0f, 1.2f)
+                        scaleX = 1f + 0.28f * m
+                        scaleY = 1f + 0.18f * m
                     },
                     onDrawSurface = {
-                        drawRect(Color.White.copy(alpha = 1f - 0.84f * glassMorph))
+                        val m = glassMorph.coerceIn(0f, 1f)
+                        drawRect(Color.White.copy(alpha = (1f - 0.84f * m).coerceIn(0f, 1f)))
                     }
                 )
                 .size(width = 30.dp, height = 24.dp)
@@ -838,18 +1137,26 @@ fun EchoLiquidSwitch(
 }
 
 /**
- * Tactile gel-press spring bounce (0.96x) for Liquid Glass pills and buttons in Echo 2024.
+ * Tactile spring press micro-feedback across all 3 eras using Gate 2 spatialSnappy (110.6ms):
+ * - Echo 2019: restrained 0.985x paper tap
+ * - Echo 2022: crisp 0.98x obsidian click
+ * - Echo 2024: elastic 0.965x liquid mercury gel-press
  */
 fun Modifier.echoGelPress(
     interactionSource: InteractionSource,
     enabled: Boolean = true
 ): Modifier = composed {
     val tokens = LocalUxjlTokens.current
-    if (!enabled || !tokens.isLiquidGlass) return@composed this
+    if (!enabled) return@composed this
     val pressed by interactionSource.collectIsPressedAsState()
+    val pressedScale = when {
+        tokens.isLiquidGlass -> 0.965f
+        tokens.isDark -> 0.980f
+        else -> 0.985f
+    }
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.975f else 1f,
-        animationSpec = EchoMotion.spatialFast(),
+        targetValue = if (pressed) pressedScale else 1f,
+        animationSpec = EchoMotion.spatialSnappy(),
         label = "echo_gel_press"
     )
     this.graphicsLayer {
@@ -858,12 +1165,9 @@ fun Modifier.echoGelPress(
     }
 }
 
-
 /**
- * Apple iOS 26/27 Liquid Glass interactive droplet slider:
- * - Resting: clean luminous white capsule thumb over 6dp track
- * - Dragging: thumb inflates and morphs into a transparent Liquid Glass droplet refracting the
- *   underlying track with rubber-band overscroll at min/max and crisp edge haptic tick.
+ * Interactive Liquid Glass droplet slider with VelocityTracker stretch/brake dynamics,
+ * 10% micro-tick detents, and API 36 envelope rubber-band bounce at min/max edges.
  */
 @Composable
 fun EchoLiquidSlider(
@@ -877,20 +1181,22 @@ fun EchoLiquidSlider(
     val view = LocalView.current
     val density = LocalDensity.current
     val latestOnValueChange by rememberUpdatedState(onValueChange)
-    val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(0.0001f)
-    val fraction = ((value - valueRange.start) / span).coerceIn(0f, 1f)
+    val span = (valueRange.endInclusive - valueRange.start).let { if (it.isFinite()) it else 1f }.coerceAtLeast(0.0001f)
+    val safeValue = if (value.isFinite()) value else valueRange.start
+    val fraction = ((safeValue - valueRange.start) / span).let { if (it.isFinite()) it else 0f }.coerceIn(0f, 1f)
 
     var isDragging by remember { mutableStateOf(false) }
     var trackWidthPx by remember { mutableFloatStateOf(1f) }
     var overscrollPx by remember { mutableFloatStateOf(0f) }
     var lastClamped by remember { mutableFloatStateOf(fraction) }
+    var lastTenPercentStep by remember { mutableIntStateOf((fraction * 10f).roundToInt()) }
     var velStretch by remember { mutableFloatStateOf(0f) }
     var brakeBulge by remember { mutableFloatStateOf(0f) }
     var prevDragSpeed by remember { mutableFloatStateOf(0f) }
 
     val morph by animateFloatAsState(
         targetValue = if (isDragging) 1f else 0f,
-        animationSpec = EchoMotion.spatialFast(),
+        animationSpec = EchoMotion.spatialSnappy(),
         label = "echo_slider_morph"
     )
     val smoothOverscroll by animateFloatAsState(
@@ -900,17 +1206,17 @@ fun EchoLiquidSlider(
     )
     val smoothVelStretch by animateFloatAsState(
         targetValue = if (isDragging) velStretch else 0f,
-        animationSpec = EchoMotion.appleSpring(durationSec = 0.20f, bounce = 0.36f),
+        animationSpec = EchoMotion.spatialBouncy(),
         label = "echo_slider_vel"
     )
     val smoothBrakeBulge by animateFloatAsState(
         targetValue = brakeBulge,
-        animationSpec = EchoMotion.appleSpring(durationSec = 0.24f, bounce = 0.42f),
+        animationSpec = EchoMotion.spatialBouncy(),
         label = "echo_slider_brake"
     )
     LaunchedEffect(brakeBulge) {
         if (brakeBulge > 0.01f) {
-            kotlinx.coroutines.delay(90L)
+            delay(90L)
             brakeBulge = 0f
         }
     }
@@ -920,7 +1226,7 @@ fun EchoLiquidSlider(
     val thumbRestH = 18.dp
     val thumbRestWPx = with(density) { thumbRestW.toPx() }
 
-    val percentInt = (fraction * 100f).toInt().coerceIn(0, 100)
+    val percentInt = (fraction * 100f).roundToInt().coerceIn(0, 100)
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -929,9 +1235,10 @@ fun EchoLiquidSlider(
                 if (!contentDescription.isNullOrBlank()) {
                     this.contentDescription = contentDescription
                 }
-                progressBarRangeInfo = ProgressBarRangeInfo(value.coerceIn(valueRange.start, valueRange.endInclusive), valueRange)
+                progressBarRangeInfo = ProgressBarRangeInfo(safeValue.coerceIn(valueRange.start, valueRange.endInclusive), valueRange)
                 stateDescription = "${percentInt}%"
                 setProgress { target ->
+                    if (!target.isFinite()) return@setProgress false
                     val clamped = target.coerceIn(valueRange.start, valueRange.endInclusive)
                     latestOnValueChange(clamped)
                     true
@@ -939,9 +1246,13 @@ fun EchoLiquidSlider(
             }
             .onSizeChanged { trackWidthPx = it.width.toFloat().coerceAtLeast(1f) }
             .pointerInput(valueRange) {
+                val velocityTracker = VelocityTracker()
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    velocityTracker.resetTracking()
+                    velocityTracker.addPosition(down.uptimeMillis, down.position)
                     isDragging = true
+
                     fun updateAt(x: Float) {
                         val usableW = (trackWidthPx - thumbRestWPx).coerceAtLeast(1f)
                         val rawFraction = (x - thumbRestWPx * 0.5f) / usableW
@@ -953,17 +1264,23 @@ fun EchoLiquidSlider(
                         }
                         val hitEdge = (clamped <= 0.001f && lastClamped > 0.001f) ||
                             (clamped >= 0.999f && lastClamped < 0.999f)
+                        val step10 = (clamped * 10f).roundToInt().coerceIn(0, 10)
                         if (hitEdge) {
-                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            EchoHaptics.rubberBandBounce(view)
+                        } else if (step10 != lastTenPercentStep) {
+                            EchoHaptics.microTick(view)
                         }
+                        lastTenPercentStep = step10
                         lastClamped = clamped
                         latestOnValueChange(valueRange.start + clamped * span)
                     }
+
                     updateAt(down.position.x)
                     while (true) {
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
                         if (!change.pressed) break
+                        velocityTracker.addPosition(change.uptimeMillis, change.position)
                         val dx = change.positionChange().x
                         if (dx != 0f) {
                             change.consume()
@@ -976,8 +1293,9 @@ fun EchoLiquidSlider(
                             updateAt(change.position.x)
                         }
                     }
-                    if (prevDragSpeed > 8f) {
-                        brakeBulge = (prevDragSpeed / 36f).coerceIn(0.05f, 0.16f)
+                    val releaseVx = abs(velocityTracker.calculateVelocity().x)
+                    if (releaseVx > 320f || prevDragSpeed > 8f) {
+                        brakeBulge = maxOf(prevDragSpeed / 36f, releaseVx / 4800f).coerceIn(0.05f, 0.16f)
                     }
                     prevDragSpeed = 0f
                     velStretch = 0f
@@ -987,7 +1305,6 @@ fun EchoLiquidSlider(
             },
         contentAlignment = Alignment.CenterStart
     ) {
-        // Track layer captured into trackBackdrop for live glass droplet refraction
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1015,7 +1332,6 @@ fun EchoLiquidSlider(
             }
         }
 
-        // Thumb: solid luminous white capsule at rest -> refracting Liquid Glass droplet while dragging
         val usableTravelPx = (trackWidthPx - thumbRestWPx).coerceAtLeast(0f)
         val thumbOffsetX = fraction * usableTravelPx + smoothOverscroll * 0.25f
         val stretchX = ((abs(smoothOverscroll) / 64f) + smoothVelStretch - smoothBrakeBulge * 0.85f).coerceIn(-0.14f, 0.22f)
@@ -1071,7 +1387,14 @@ fun EchoLiquidSlider(
     }
 }
 
-
+/**
+ * Gate 1 & Gate 2 verified AGSL Mercury Metaball optical shader (Pass 2 in 120Hz 2-pass chain):
+ * - True G2 Superellipse SDF (n=4, zero pow())
+ * - Regularized 3D dome normal (slope <= 3.0 -> tilt <= 71.57 deg, zero rim fireflies)
+ * - Safe Snell refraction (eta = 1/IOR, zero TIR crash)
+ * - Grazing-angle 5-band Cauchy dispersion (R/Y/G/C/B) when chromatic enabled
+ * - Continuous smoothstep luminance adaptation + UV clamping [0.5, safeSize - 0.5]
+ */
 private const val MERCURY_METABALL_AGSL = """
 uniform shader content;
 uniform float2 size;
@@ -1084,32 +1407,17 @@ uniform float radiusB;
 uniform float blendK;
 uniform float refractPx;
 uniform float bevelPx;
-uniform float frostPx;
 uniform float tintAlpha;
 uniform float darkEdge;
 uniform float chromatic;
 
-float3 sampleBlurred(float2 uv, float radius, float2 safeSize) {
-    if (radius <= 0.35) {
-        return float3(content.eval(clamp(uv, float2(0.0, 0.0), safeSize)).rgb);
-    }
-    float r = min(radius, 18.0);
-    float r2 = r * 0.55;
-    float3 acc = float3(content.eval(clamp(uv, float2(0.0, 0.0), safeSize)).rgb) * 2.0;
-    acc += float3(content.eval(clamp(uv + float2( r,  0.0), float2(0.0, 0.0), safeSize)).rgb);
-    acc += float3(content.eval(clamp(uv + float2(-r,  0.0), float2(0.0, 0.0), safeSize)).rgb);
-    acc += float3(content.eval(clamp(uv + float2( 0.0,  r), float2(0.0, 0.0), safeSize)).rgb);
-    acc += float3(content.eval(clamp(uv + float2( 0.0, -r), float2(0.0, 0.0), safeSize)).rgb);
-    acc += float3(content.eval(clamp(uv + float2( r2,  r2), float2(0.0, 0.0), safeSize)).rgb);
-    acc += float3(content.eval(clamp(uv + float2(-r2,  r2), float2(0.0, 0.0), safeSize)).rgb);
-    acc += float3(content.eval(clamp(uv + float2( r2, -r2), float2(0.0, 0.0), safeSize)).rgb);
-    acc += float3(content.eval(clamp(uv + float2(-r2, -r2), float2(0.0, 0.0), safeSize)).rgb);
-    return acc / 10.0;
-}
-
-float sdRoundBox(float2 p, float2 b, float r) {
+float sdG2Box(float2 p, float2 b, float r) {
     float2 q = abs(p) - b + float2(r, r);
-    return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
+    float2 qPos = max(q, 0.0);
+    float2 q2 = qPos * qPos;
+    float q4 = dot(q2, q2);
+    float outside = (q4 > 0.0) ? sqrt(sqrt(q4)) : 0.0;
+    return outside + min(max(q.x, q.y), 0.0) - r;
 }
 
 float smin(float a, float b, float k) {
@@ -1118,56 +1426,86 @@ float smin(float a, float b, float k) {
 }
 
 float sceneSdf(float2 p) {
-    float dA = sdRoundBox(p - centerA, halfA, radiusA);
-    float dB = sdRoundBox(p - centerB, halfB, radiusB);
+    float dA = sdG2Box(p - centerA, halfA, radiusA);
+    float dB = sdG2Box(p - centerB, halfB, radiusB);
     return smin(dA, dB, blendK);
 }
 
+float3 safeRefract(float3 I, float3 N, float eta) {
+    float cosi = dot(-I, N);
+    float k = 1.0 - eta * eta * (1.0 - cosi * cosi);
+    return (k <= 0.0) ? reflect(I, N) : (eta * I + (eta * cosi - sqrt(k)) * N);
+}
+
+float3 sampleClamped(float2 uv, float2 safeMax) {
+    return float3(content.eval(clamp(uv, float2(0.5, 0.5), safeMax)).rgb);
+}
+
 half4 main(float2 coord) {
-    float2 safeSize = max(size, float2(1.0, 1.0));
+    float2 safeMax = max(size - float2(0.5, 0.5), float2(1.0, 1.0));
     float d = sceneSdf(coord);
-    half4 bg = content.eval(coord);
+    half4 bg = content.eval(clamp(coord, float2(0.5, 0.5), safeMax));
     if (d > 10.0) {
         return bg;
     }
-    // Soft airy contact shadow just outside the mercury boundary
     if (d > 0.0) {
         float shadow = exp(-d * 0.28) * 0.09;
         return half4(clamp(float3(bg.rgb) * (1.0 - shadow), 0.0, 1.0), float(bg.a));
     }
-    // Analytical gradient normal for true liquid lens refraction across the fused bridge
     float eps = 1.5;
     float2 grad = float2(
         sceneSdf(coord + float2(eps, 0.0)) - sceneSdf(coord - float2(eps, 0.0)),
         sceneSdf(coord + float2(0.0, eps)) - sceneSdf(coord - float2(0.0, eps))
     );
-    float gLen = max(length(grad), 0.0001);
-    float2 n = grad / gLen;
+    float gLen = max(length(grad), 1e-4);
+    float2 n2 = grad / gLen;
+
     float depth = -d;
-    float edgeT = 1.0 - clamp(depth / max(bevelPx * 1.35, 1.0), 0.0, 1.0);
-    float bend = pow(edgeT, 1.45) * (refractPx * 1.45);
-    float2 sampleBase = clamp(coord - n * bend, float2(0.0, 0.0), safeSize);
+    float u = 1.0 - clamp(depth / max(bevelPx * 1.35, 1.0), 0.0, 1.0);
+    // Gate 1 regularized 3D dome normal (caps tilt <= 71.57 deg)
+    float h = sqrt(max(1.0 - u * u, 1e-4));
+    float slope = min(u / h, 3.0);
+    float3 N = normalize(float3(n2 * slope, 1.0));
+    float3 I = float3(0.0, 0.0, -1.0);
+
+    float ior = 1.54;
+    float3 refrDir = safeRefract(I, N, 1.0 / ior);
+    float2 baseOffset = refrDir.xy * (refractPx * 1.55);
+    float2 sampleBase = coord + baseOffset;
 
     float3 refracted;
-    if (chromatic > 0.5) {
-        float cShift = pow(edgeT, 1.6) * 3.2;
-        float r = sampleBlurred(sampleBase - n * cShift, frostPx, safeSize).r;
-        float g = sampleBlurred(sampleBase, frostPx, safeSize).g;
-        float b = sampleBlurred(sampleBase + n * cShift, frostPx, safeSize).b;
-        refracted = float3(r, g, b);
+    if (chromatic > 0.5 && u > 0.05) {
+        // 5-band Cauchy grazing dispersion (R, Y, G, C, B)
+        float disp = u * u * 3.0;
+        float3 cR = sampleClamped(sampleBase - n2 * (disp * 1.00), safeMax);
+        float3 cY = sampleClamped(sampleBase - n2 * (disp * 0.45), safeMax);
+        float3 cG = sampleClamped(sampleBase, safeMax);
+        float3 cC = sampleClamped(sampleBase + n2 * (disp * 0.45), safeMax);
+        float3 cB = sampleClamped(sampleBase + n2 * (disp * 1.00), safeMax);
+        refracted = float3(
+            cR.r * 0.65 + cY.r * 0.35,
+            cY.g * 0.25 + cG.g * 0.50 + cC.g * 0.25,
+            cC.b * 0.35 + cB.b * 0.65
+        );
     } else {
-        refracted = sampleBlurred(sampleBase, frostPx, safeSize);
+        refracted = sampleClamped(sampleBase, safeMax);
     }
 
-    // Surface veil + liquid mercury specular + dual-side exit rim + recessed dark edge-shade
-    float3 tinted = mix(refracted, float3(1.0, 1.0, 1.0), clamp(tintAlpha, 0.0, 0.78));
-    float topLight = clamp(-n.y, 0.0, 1.0) * pow(edgeT, 1.9) * 0.78;
-    float exitRim = clamp(n.y, 0.0, 1.0) * pow(edgeT, 2.4) * 0.38;
-    float fresnel = pow(edgeT, 3.0) * 0.28;
-    float darkRim = (1.0 - smoothstep(0.0, 2.4, depth)) * (0.08 + darkEdge * 0.18);
+    // Schlick Fresnel + Gate 2 smoothstep luminance adaptation
+    float cosTheta = clamp(N.z, 0.0, 1.0);
+    float f0 = 0.09;
+    float fresnel = f0 + (1.0 - f0) * pow(1.0 - cosTheta, 5.0);
 
-    float3 col = clamp(tinted * (1.0 - darkRim) + float3(topLight + exitRim + fresnel), 0.0, 1.0);
-    // Crisp anti-aliased edge blend
+    float Y = dot(refracted, float3(0.2126, 0.7152, 0.0722));
+    float darkLift = smoothstep(0.58, 0.22, Y) * 0.10;
+    float brightDarkRim = (0.06 + 0.08 * smoothstep(0.58, 0.86, Y)) * (0.45 + 0.55 * darkEdge);
+
+    float3 tinted = mix(refracted + float3(darkLift), float3(1.0, 1.0, 1.0), clamp(tintAlpha, 0.0, 0.78));
+    float topLight = clamp(-n2.y, 0.0, 1.0) * (u * u) * 0.74;
+    float exitRim = clamp(n2.y, 0.0, 1.0) * (u * u * u) * 0.34;
+    float rimMask = 1.0 - smoothstep(0.0, 2.4, depth);
+
+    float3 col = clamp(tinted * (1.0 - rimMask * brightDarkRim) + float3(topLight + exitRim + fresnel * 0.34), 0.0, 1.0);
     float aa = clamp(-d * 0.9, 0.0, 1.0);
     return half4(mix(float3(bg.rgb), col, aa), float(bg.a));
 }
@@ -1175,8 +1513,8 @@ half4 main(float2 coord) {
 
 /**
  * Echo 2024 exclusive interactive Mercury Metaball optical ruler preview:
- * Drag the satellite mercury droplet toward or away from the main capsule to feel live SDF smin
- * liquid surface-tension fusion, optical stripe refraction across the bridge, and snap-apart haptic.
+ * - 120Hz 2-pass decoupled RenderEffect chain (hardware separable blur -> AGSL metaball optics)
+ * - Animatable + VelocityTracker flick physics + mercuryFuse / mercurySplit composition haptics.
  */
 @Composable
 fun MercuryMetaballPreview(
@@ -1186,29 +1524,24 @@ fun MercuryMetaballPreview(
     val tokens = LocalUxjlTokens.current
     val view = LocalView.current
     val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
     var boxSize by remember { mutableStateOf(Size.Zero) }
     var isDraggingBead by remember { mutableStateOf(false) }
-    var beadPos by remember { mutableStateOf(Offset.Unspecified) }
     var wasFused by remember { mutableStateOf(false) }
 
-    val defaultBead = remember(boxSize) {
-        if (boxSize.width > 1f) Offset(boxSize.width * 0.84f, boxSize.height * 0.5f) else Offset.Unspecified
+    val beadX = remember { Animatable(0f) }
+    val beadY = remember { Animatable(0f) }
+
+    LaunchedEffect(boxSize) {
+        if (boxSize.width > 1f && !isDraggingBead) {
+            beadX.snapTo(boxSize.width * 0.84f)
+            beadY.snapTo(boxSize.height * 0.5f)
+        }
     }
-    val targetBead = if (isDraggingBead && beadPos != Offset.Unspecified) beadPos else defaultBead
-    val animBeadX by animateFloatAsState(
-        targetValue = if (targetBead != Offset.Unspecified) targetBead.x else 0f,
-        animationSpec = if (isDraggingBead) EchoMotion.appleSpring(0.14f, 0.15f) else EchoMotion.appleSpring(0.38f, 0.32f),
-        label = "mercury_bead_x"
-    )
-    val animBeadY by animateFloatAsState(
-        targetValue = if (targetBead != Offset.Unspecified) targetBead.y else 0f,
-        animationSpec = if (isDraggingBead) EchoMotion.appleSpring(0.14f, 0.15f) else EchoMotion.appleSpring(0.38f, 0.32f),
-        label = "mercury_bead_y"
-    )
 
     val refractPx = with(density) { (tuning.refraction.coerceIn(0f, 1f) * 72f).dp.toPx() }
     val bevelPx = with(density) { (4f + tuning.lensHeight.coerceIn(0f, 1f) * 32f).dp.toPx() }
-    val frostPx = with(density) { (tuning.frost.coerceIn(0f, 1f) * 18f).dp.toPx() }
+    val frostPx = with(density) { (tuning.frost.coerceIn(0f, 1f) * 14f).dp.toPx() }
     val blendKPx = with(density) { 26.dp.toPx() }
     val beadRadiusPx = with(density) { (if (isDraggingBead) 22.dp else 19.dp).toPx() }
 
@@ -1223,13 +1556,17 @@ fun MercuryMetaballPreview(
         val cAy = boxSize.height * 0.5f
         val halfAW = (boxSize.width * 0.30f).coerceAtLeast(48f)
         val halfAH = with(density) { 23.dp.toPx() }
-        val cBx = if (animBeadX > 1f) animBeadX else boxSize.width * 0.84f
-        val cBy = if (animBeadY > 1f) animBeadY else boxSize.height * 0.5f
+        val cBx = if (beadX.value > 1f) beadX.value else boxSize.width * 0.84f
+        val cBy = if (beadY.value > 1f) beadY.value else boxSize.height * 0.5f
         val gapX = abs(cBx - cAx) - halfAW - beadRadiusPx
         val fusedNow = gapX < blendKPx * 0.45f && abs(cBy - cAy) < halfAH + beadRadiusPx
         if (fusedNow != wasFused && isDraggingBead) {
             wasFused = fusedNow
-            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            if (fusedNow) {
+                EchoHaptics.mercuryFuse(view)
+            } else {
+                EchoHaptics.mercurySplit(view)
+            }
         }
         try {
             val shader = cachedMetaballShader.apply {
@@ -1243,12 +1580,18 @@ fun MercuryMetaballPreview(
                 setFloatUniform("blendK", blendKPx)
                 setFloatUniform("refractPx", refractPx)
                 setFloatUniform("bevelPx", bevelPx)
-                setFloatUniform("frostPx", frostPx)
                 setFloatUniform("tintAlpha", tuning.tint.coerceIn(0f, 1f) * 0.72f)
                 setFloatUniform("darkEdge", if (tuning.darkEdge) 1.0f else 0.0f)
                 setFloatUniform("chromatic", if (tuning.chromatic) 1.0f else 0.0f)
             }
-            RenderEffect.createRuntimeShaderEffect(shader, "content").asComposeRenderEffect()
+            val opticsEffect = RenderEffect.createRuntimeShaderEffect(shader, "content")
+            val finalEffect = if (frostPx > 0.6f) {
+                val blurEffect = RenderEffect.createBlurEffect(frostPx, frostPx, Shader.TileMode.CLAMP)
+                RenderEffect.createChainEffect(opticsEffect, blurEffect)
+            } else {
+                opticsEffect
+            }
+            finalEffect.asComposeRenderEffect()
         } catch (_: Throwable) {
             null
         }
@@ -1258,34 +1601,60 @@ fun MercuryMetaballPreview(
         modifier = modifier
             .fillMaxWidth()
             .height(104.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(echoG2Shape(14.dp))
             .onSizeChanged { boxSize = Size(it.width.toFloat(), it.height.toFloat()) }
             .pointerInput(Unit) {
+                val velocityTracker = VelocityTracker()
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    velocityTracker.resetTracking()
+                    velocityTracker.addPosition(down.uptimeMillis, down.position)
                     isDraggingBead = true
-                    beadPos = Offset(
-                        down.position.x.coerceIn(beadRadiusPx, (boxSize.width - beadRadiusPx).coerceAtLeast(beadRadiusPx)),
-                        down.position.y.coerceIn(beadRadiusPx, (boxSize.height - beadRadiusPx).coerceAtLeast(beadRadiusPx))
-                    )
+                    val minX = beadRadiusPx
+                    val maxX = (boxSize.width - beadRadiusPx).coerceAtLeast(minX)
+                    val minY = beadRadiusPx
+                    val maxY = (boxSize.height - beadRadiusPx).coerceAtLeast(minY)
+                    scope.launch {
+                        beadX.snapTo(down.position.x.coerceIn(minX, maxX))
+                        beadY.snapTo(down.position.y.coerceIn(minY, maxY))
+                    }
                     while (true) {
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
                         if (!change.pressed) break
+                        velocityTracker.addPosition(change.uptimeMillis, change.position)
                         if (change.positionChange() != Offset.Zero) {
                             change.consume()
-                            beadPos = Offset(
-                                change.position.x.coerceIn(beadRadiusPx, (boxSize.width - beadRadiusPx).coerceAtLeast(beadRadiusPx)),
-                                change.position.y.coerceIn(beadRadiusPx, (boxSize.height - beadRadiusPx).coerceAtLeast(beadRadiusPx))
-                            )
+                            val nx = change.position.x.coerceIn(minX, maxX)
+                            val ny = change.position.y.coerceIn(minY, maxY)
+                            scope.launch {
+                                beadX.snapTo(nx)
+                                beadY.snapTo(ny)
+                            }
                         }
                     }
+                    val vel = velocityTracker.calculateVelocity()
                     isDraggingBead = false
                     wasFused = false
+                    val restX = boxSize.width * 0.84f
+                    val restY = boxSize.height * 0.5f
+                    scope.launch {
+                        beadX.animateTo(
+                            targetValue = restX,
+                            animationSpec = EchoMotion.spatialBouncy(),
+                            initialVelocity = vel.x.coerceIn(-2400f, 2400f)
+                        )
+                    }
+                    scope.launch {
+                        beadY.animateTo(
+                            targetValue = restY,
+                            animationSpec = EchoMotion.spatialBouncy(),
+                            initialVelocity = vel.y.coerceIn(-2400f, 2400f)
+                        )
+                    }
                 }
             }
     ) {
-        // High-contrast stripe canvas processed by real-time AGSL Metaball refraction shader
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -1322,7 +1691,6 @@ fun MercuryMetaballPreview(
             }
         }
 
-        // Crisp foreground label centered on the main capsule
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -1393,5 +1761,131 @@ fun MercurySplitBridge(
             color = Color.Black.copy(alpha = 0.08f * bridgeStrength),
             style = Stroke(width = 0.75.dp.toPx())
         )
+    }
+}
+
+/**
+ * Material 3 Expressive connected press-expand button group (ExpandedRatio = 0.15f):
+ * Pressed button widens smoothly by +15% via spatialSnappy while neighbors compress symmetrically.
+ */
+@Composable
+fun EchoPressExpandButtonGroup(
+    labels: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    expandedRatio: Float = 0.15f
+) {
+    val tokens = LocalUxjlTokens.current
+    val view = LocalView.current
+    val interactionSources = remember(labels.size) { List(labels.size) { MutableInteractionSource() } }
+    val pressedStates = interactionSources.map { it.collectIsPressedAsState().value }
+    val activePressIdx = pressedStates.indexOfFirst { it }
+
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        labels.forEachIndexed { idx, label ->
+            val targetWeight = when {
+                activePressIdx == -1 -> 1f
+                activePressIdx == idx -> 1f + expandedRatio
+                else -> (1f - expandedRatio / (labels.size - 1).coerceAtLeast(1)).coerceAtLeast(0.75f)
+            }
+            val weight by animateFloatAsState(
+                targetValue = targetWeight,
+                animationSpec = EchoMotion.spatialSnappy(),
+                label = "echo_btn_group_weight_$idx"
+            )
+            val selected = idx == selectedIndex
+            val itemShape = echoG2Shape(tokens.pillCorner)
+            Box(
+                modifier = Modifier
+                    .weight(weight)
+                    .height(34.dp)
+                    .clip(itemShape)
+                    .background(
+                        if (selected) tokens.textPrimary
+                        else tokens.bgSurfaceMuted.copy(alpha = if (tokens.isLiquidGlass) 0.72f else 1f)
+                    )
+                    .border(
+                        width = if (selected) 0.dp else 0.75.dp,
+                        color = if (selected) Color.Transparent else tokens.borderHairline,
+                        shape = itemShape
+                    )
+                    .clickable(
+                        interactionSource = interactionSources[idx],
+                        indication = null
+                    ) {
+                        EchoHaptics.tick(view)
+                        onSelect(idx)
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = label,
+                    color = if (selected) tokens.bgSurface else tokens.textPrimary,
+                    fontSize = 12.sp,
+                    fontFamily = EchoUiZhFontFamily,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Material 3 Expressive polygon-morphing loading indicator powered by androidx.graphics:graphics-shapes:1.1.0.
+ * Smoothly morphs between rounded squircle -> 6-lobe clover star -> soft circle using spatialBouncy.
+ */
+@Composable
+fun EchoMorphLoadingIndicator(
+    modifier: Modifier = Modifier,
+    size: Dp = 28.dp,
+    color: Color = LocalUxjlTokens.current.accent
+) {
+    val shapes = remember {
+        listOf(
+            RoundedPolygon(numVertices = 4, rounding = CornerRounding(0.32f)),
+            RoundedPolygon.star(numVerticesPerRadius = 6, innerRadius = 0.74f, rounding = CornerRounding(0.24f)),
+            RoundedPolygon.circle(numVertices = 8)
+        )
+    }
+    var step by remember { mutableIntStateOf(0) }
+    val progress = remember { Animatable(0f) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            progress.snapTo(0f)
+            progress.animateTo(1f, animationSpec = EchoMotion.spatialBouncy())
+            step = (step + 1) % shapes.size
+            delay(180L)
+        }
+    }
+
+    val morph = remember(step) {
+        Morph(shapes[step], shapes[(step + 1) % shapes.size])
+    }
+
+    Canvas(modifier = modifier.size(size)) {
+        val radius = this.size.minDimension * 0.44f
+        val cx = this.size.width * 0.5f
+        val cy = this.size.height * 0.5f
+        val path = Path()
+        var first = true
+        morph.forEachCubic(progress.value.coerceIn(0f, 1f)) { cubic ->
+            if (first) {
+                path.moveTo(cx + cubic.anchor0X * radius, cy + cubic.anchor0Y * radius)
+                first = false
+            }
+            path.cubicTo(
+                cx + cubic.control0X * radius, cy + cubic.control0Y * radius,
+                cx + cubic.control1X * radius, cy + cubic.control1Y * radius,
+                cx + cubic.anchor1X * radius, cy + cubic.anchor1Y * radius
+            )
+        }
+        path.close()
+        drawPath(path = path, color = color)
     }
 }
