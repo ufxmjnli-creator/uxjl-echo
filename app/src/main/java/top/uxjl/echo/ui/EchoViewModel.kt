@@ -1,4 +1,5 @@
 package top.uxjl.echo.ui
+import top.uxjl.echo.data.NotiDatabase
 
 import android.app.Application
 import android.net.Uri

@@ -186,7 +186,7 @@ object EchoFeatureConfig {
         return _flags.value
     }
 
-    fun update(context: Context, transform: (EchoFeatureFlags) -> EchoFeatureFlags) {
+    fun update(context: Context, transform: (EchoFeatureFlags) -> EchoFeatureFlags): EchoFeatureFlags {
         init(context)
         val next = _flags.updateAndGet(transform)
         context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
@@ -230,5 +230,6 @@ object EchoFeatureConfig {
             .putBoolean(KEY_GLASS_DARK_EDGE, next.glassDarkEdge)
             .putBoolean(KEY_GLASS_EXP_ADAPTIVE, next.glassExperimentalAdaptive)
             .apply()
+        return next
     }
 }
