@@ -187,7 +187,7 @@ fun EchoToastHost(
                                     } else {
                                         nextRaw
                                     }
-                                    scope.launch(kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                                    scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
                                         swipeOffsetY.snapTo(damped)
                                     }
                                 },
@@ -338,7 +338,7 @@ fun EchoToastHost(
                                 } else {
                                     nextRaw
                                 }
-                                scope.launch(kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                                scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
                                     swipeOffsetY.snapTo(damped)
                                 }
                             },

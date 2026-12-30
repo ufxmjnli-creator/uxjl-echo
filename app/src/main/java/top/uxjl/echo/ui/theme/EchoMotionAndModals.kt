@@ -331,7 +331,7 @@ fun EchoGlassModalHost(
                             rawAccumY
                         }
                         dragOffsetY.updateBounds(lowerBound = null, upperBound = null)
-                        scope.launch(kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                        scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
                             dragOffsetY.snapTo(damped)
                         }
                     },

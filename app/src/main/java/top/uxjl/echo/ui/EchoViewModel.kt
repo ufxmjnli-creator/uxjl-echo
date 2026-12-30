@@ -258,7 +258,7 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
         val tokens = raw
             .replace(Regex("[\"'*()^:+-]"), " ")
             .trim()
-            .split(Regex("\s+"))
+            .split(Regex("\\s+"))
             .filter { it.length >= 2 }
         if (tokens.isEmpty()) return null
         return tokens.joinToString(" ") { "${it}*" }

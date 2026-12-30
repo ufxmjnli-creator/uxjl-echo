@@ -325,7 +325,7 @@ internal fun FullscreenImageDialog(
                                 val panDelta = event.calculatePan()
                                 if (zoomFactor != 1f || panDelta != Offset.Zero) {
                                     val nextScale = (zoomAnim.value * zoomFactor).coerceIn(1f, 4f)
-                                    scope.launch(kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                                    scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
                                         zoomAnim.snapTo(nextScale)
                                     }
                                     offset = if (nextScale > 1.01f) offset + panDelta else Offset.Zero
@@ -363,7 +363,7 @@ internal fun FullscreenImageDialog(
                                     velocityTracker.addPosition(change.uptimeMillis, change.position)
                                     if (delta.y != 0f) {
                                         accumY += delta.y
-                                        scope.launch(kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                                        scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
                                             dragDismissY.snapTo(accumY)
                                         }
                                         change.consume()

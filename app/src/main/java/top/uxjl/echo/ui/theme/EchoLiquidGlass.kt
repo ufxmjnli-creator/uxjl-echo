@@ -694,7 +694,7 @@ fun EchoLiquidSwitch(
                             if (dragged) {
                                 change.consume()
                                 val nextFrac = (startFrac + totalDx / travelPx.coerceAtLeast(1f)).coerceIn(0f, 1f)
-                                scope.launch(kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                                scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
                                     thumbFraction.snapTo(nextFrac)
                                 }
                             }
