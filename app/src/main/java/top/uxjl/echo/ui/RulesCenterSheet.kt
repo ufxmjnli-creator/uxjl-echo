@@ -56,7 +56,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -110,7 +109,16 @@ import top.uxjl.echo.ui.theme.LightUxjlTokens
 import top.uxjl.echo.ui.theme.DarkUxjlTokens
 import top.uxjl.echo.ui.theme.LiquidGlassUxjlTokens
 import top.uxjl.echo.ui.theme.LocalUxjlTokens
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.layout.layout
+import top.uxjl.echo.ui.theme.EchoProgressiveTopScrim
+import top.uxjl.echo.ui.theme.LocalSpatialGlassMotionDriver
+import top.uxjl.echo.ui.theme.LocalSpatialGlassTuning
 import top.uxjl.echo.ui.theme.verticalFadingEdge
+import kotlin.math.roundToInt
 import top.uxjl.echo.ui.theme.EchoLiquidSlider
 import top.uxjl.echo.ui.theme.MercuryMetaballPreview
 import top.uxjl.echo.ui.theme.echoGelPress
@@ -322,11 +330,11 @@ fun RulesCenterSheet(
         modifier = (if (embedded) {
             Modifier
                 .fillMaxSize()
-                .padding(start = 4.dp, end = 14.dp, top = 12.dp)
+                .padding(start = 0.dp, end = 16.dp, top = 12.dp)
         } else {
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 6.dp)
+                .padding(horizontal = 16.dp, vertical = 6.dp)
         }).graphicsLayer {
             val p = sheetBackProgress.value
             if (p > 0.001f) {
@@ -346,7 +354,10 @@ fun RulesCenterSheet(
     ) {
         if (!tokens.isLiquidGlass) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp)
+                    .height(52.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -409,15 +420,11 @@ fun RulesCenterSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalFadingEdge(
-                        topFade = when {
-                            tokens.isLiquidGlass -> maxOf(64.dp, with(settingsDensity) { settingsHeaderHeightPx.toDp() } + 10.dp)
-                            sectionScroll.canScrollBackward -> 20.dp
-                            else -> 0.dp
-                        }
+                        topFade = if (!tokens.isLiquidGlass && sectionScroll.canScrollBackward) 20.dp else 0.dp
                     )
                     .verticalScroll(sectionScroll)
                     .padding(
-                        top = if (tokens.isLiquidGlass) maxOf(74.dp, with(settingsDensity) { settingsHeaderHeightPx.toDp() } + 14.dp) else 2.dp,
+                        top = if (tokens.isLiquidGlass) 68.dp else 0.dp,
                         bottom = navBarBottom + 24.dp
                     ),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -535,41 +542,71 @@ fun RulesCenterSheet(
                             }
                         }
 
-                        AnimatedVisibility(
-                            visible = effectiveTheme == EchoUiTheme.ECHO_2024 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
-                            enter = expandVertically(EchoMotion.spatialDefault()) + fadeIn(EchoMotion.effectsFast()),
-                            exit = shrinkVertically(EchoMotion.spatialExit()) + fadeOut(EchoMotion.effectsFast())
-                        ) {
-                            SpatialGlassTuningCard(
-                                tuning = SpatialGlassTuning(
-                                    frost = f.glassFrost,
-                                    tint = f.glassTint,
-                                    refraction = f.glassRefraction,
-                                    lensHeight = f.glassLensHeight,
-                                    cardAlpha = f.glassCardAlpha,
-                                    depthEffect = f.glassDepthEffect,
-                                    chromatic = f.glassChromatic,
-                                    vibrancy = f.glassVibrancy,
-                                    darkEdge = f.glassDarkEdge,
-                                    experimentalAdaptive = f.glassExperimentalAdaptive
-                                ),
-                                onUpdate = { next ->
-                                    onUpdateFlags {
-                                        it.copy(
-                                            glassFrost = next.frost.coerceIn(0f, 1f),
-                                            glassTint = next.tint.coerceIn(0f, 1f),
-                                            glassRefraction = next.refraction.coerceIn(0f, 1f),
-                                            glassLensHeight = next.lensHeight.coerceIn(0f, 1f),
-                                            glassCardAlpha = next.cardAlpha.coerceIn(0.45f, 0.98f),
-                                            glassDepthEffect = next.depthEffect,
-                                            glassChromatic = next.chromatic,
-                                            glassVibrancy = next.vibrancy,
-                                            glassDarkEdge = next.darkEdge,
-                                            glassExperimentalAdaptive = next.experimentalAdaptive
-                                        )
+                        val showGlassTuning = effectiveTheme == EchoUiTheme.ECHO_2024 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                        val echo2024Reveal by animateFloatAsState(
+                            targetValue = if (showGlassTuning) 1f else 0f,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                stiffness = 420f,
+                                visibilityThreshold = 0.001f
+                            ),
+                            label = "echo2024Reveal"
+                        )
+                        if (echo2024Reveal > 0.001f || showGlassTuning) {
+                            val revealAlpha = if (showGlassTuning) {
+                                ((echo2024Reveal - 0.18f) / 0.62f).coerceIn(0f, 1f)
+                            } else {
+                                ((echo2024Reveal - 0.35f) / 0.45f).coerceIn(0f, 1f)
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .layout { measurable, constraints ->
+                                        val placeable = measurable.measure(constraints.copy(minHeight = 0))
+                                        val animatedH = (placeable.height * echo2024Reveal).roundToInt()
+                                            .coerceIn(0, placeable.height)
+                                        layout(placeable.width, animatedH) {
+                                            placeable.placeRelative(0, 0)
+                                        }
                                     }
-                                }
-                            )
+                                    .graphicsLayer {
+                                        clip = true
+                                        compositingStrategy = CompositingStrategy.Offscreen
+                                        alpha = revealAlpha
+                                        translationY = -(1f - echo2024Reveal) * 8.dp.toPx()
+                                    }
+                            ) {
+                                SpatialGlassTuningCard(
+                                    tuning = SpatialGlassTuning(
+                                        frost = f.glassFrost,
+                                        tint = f.glassTint,
+                                        refraction = f.glassRefraction,
+                                        lensHeight = f.glassLensHeight,
+                                        cardAlpha = f.glassCardAlpha,
+                                        depthEffect = f.glassDepthEffect,
+                                        chromatic = f.glassChromatic,
+                                        vibrancy = f.glassVibrancy,
+                                        darkEdge = f.glassDarkEdge,
+                                        experimentalAdaptive = f.glassExperimentalAdaptive
+                                    ),
+                                    onUpdate = { next ->
+                                        onUpdateFlags {
+                                            it.copy(
+                                                glassFrost = next.frost.coerceIn(0f, 1f),
+                                                glassTint = next.tint.coerceIn(0f, 1f),
+                                                glassRefraction = next.refraction.coerceIn(0f, 1f),
+                                                glassLensHeight = next.lensHeight.coerceIn(0f, 1f),
+                                                glassCardAlpha = next.cardAlpha.coerceIn(0.45f, 0.98f),
+                                                glassDepthEffect = next.depthEffect,
+                                                glassChromatic = next.chromatic,
+                                                glassVibrancy = next.vibrancy,
+                                                glassDarkEdge = next.darkEdge,
+                                                glassExperimentalAdaptive = next.experimentalAdaptive
+                                            )
+                                        }
+                                    }
+                                )
+                            }
                         }
 
                         FeatureToggleRow(
@@ -656,8 +693,8 @@ fun RulesCenterSheet(
                     SettingsSection.ABOUT -> {
                         val versionName = remember {
                             runCatching {
-                                context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "26.12.59"
-                            }.getOrDefault("26.12.59")
+                                context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "26.12.60"
+                            }.getOrDefault("26.12.60")
                         }
                         val heroIcon = remember(state.flags.selectedIconKey, state.flags.enableHolidayAutoIcon) {
                             EchoIconManager.resolveTargetIcon(state.flags)
@@ -1727,18 +1764,18 @@ fun RulesCenterSheet(
                         .echoLiquidGlass(
                             cornerRadius = 26.dp,
                             enabled = true,
-                            tintAlpha = 0.84f,
-                            blurRadius = 28.dp,
-                            lensHeight = 10.dp,
-                            lensAmount = 14.dp,
+                            tintAlpha = 0.72f,
+                            blurRadius = 22.dp,
+                            lensHeight = 12.dp,
+                            lensAmount = 18.dp,
                             chromaticAberration = false,
                             shadowRadius = 26.dp,
                             shadowAlpha = 0.14f,
                             shadowOffsetY = 10.dp,
                             innerSheenAlpha = 0.14f,
-                            minTintAlpha = 0.86f,
-                            minBlurRadius = 28.dp,
-                            maxLensAmount = 14.dp,
+                            minTintAlpha = 0.62f,
+                            minBlurRadius = 18.dp,
+                            maxLensAmount = 18.dp,
                             allowChromatic = false,
                             backdropOverride = settingsHeaderBackdrop
                         )
@@ -1766,53 +1803,61 @@ fun RulesCenterSheet(
         }
     }
     if (tokens.isLiquidGlass) {
+        EchoProgressiveTopScrim(
+            height = 72.dp,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .graphicsLayer { alpha = tokens.glassIntensity }
+        )
         Row(
             modifier = Modifier
                 .align(Alignment.TopCenter)
+                .padding(top = 4.dp)
                 .fillMaxWidth()
+                .height(52.dp)
                 .onSizeChanged { settingsHeaderHeightPx = it.height }
                 .echoLiquidGlass(
-                    cornerRadius = 22.dp,
+                    cornerRadius = 26.dp,
                     enabled = true,
-                    tintAlpha = 0.44f,
-                    blurRadius = 16.dp,
+                    tintAlpha = 0.16f,
+                    blurRadius = 4.dp,
                     lensHeight = 14.dp,
-                    lensAmount = 22.dp,
-                    minTintAlpha = 0.42f,
-                    minBlurRadius = 14.dp,
-                    maxLensAmount = 20.dp,
-                    shadowRadius = 14.dp,
-                    shadowAlpha = 0.08f,
-                    shadowOffsetY = 4.dp,
+                    lensAmount = 26.dp,
+                    minTintAlpha = 0f,
+                    minBlurRadius = 0.dp,
+                    maxLensAmount = androidx.compose.ui.unit.Dp.Unspecified,
+                    shadowRadius = 12.dp,
+                    shadowAlpha = 0.07f,
+                    shadowOffsetY = 3.dp,
                     backdropOverride = settingsHeaderBackdrop
                 )
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Surface(
                 onClick = navigateBack,
                 interactionSource = backInteraction,
-                color = Color.White.copy(alpha = 0.72f),
+                color = tokens.textPrimary.copy(alpha = 0.06f),
                 shape = CircleShape,
                 modifier = Modifier.echoGelPress(backInteraction)
             ) {
                 Box(
-                    modifier = Modifier.size(32.dp),
+                    modifier = Modifier.size(34.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = EchoIcons.ArrowLeft,
                         contentDescription = "返回",
-                        tint = tokens.textPrimary,
-                        modifier = Modifier.size(17.dp)
+                        tint = tokens.textPrimary.copy(alpha = 0.92f),
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
             Text(
                 text = headerTitle,
                 color = tokens.textPrimary,
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleMedium,
                 fontFamily = EchoUiZhFontFamily,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -2676,18 +2721,18 @@ internal fun WhatsNewDialog(
                     .echoLiquidGlass(
                         cornerRadius = 28.dp,
                         enabled = true,
-                        tintAlpha = 0.84f,
-                        blurRadius = 28.dp,
-                        lensHeight = 10.dp,
-                        lensAmount = 14.dp,
+                        tintAlpha = 0.72f,
+                        blurRadius = 22.dp,
+                        lensHeight = 12.dp,
+                        lensAmount = 18.dp,
                         chromaticAberration = false,
                         shadowRadius = 28.dp,
                         shadowAlpha = 0.14f,
                         shadowOffsetY = 10.dp,
                         innerSheenAlpha = 0.14f,
-                        minTintAlpha = 0.86f,
-                        minBlurRadius = 28.dp,
-                        maxLensAmount = 14.dp,
+                        minTintAlpha = 0.62f,
+                        minBlurRadius = 18.dp,
+                        maxLensAmount = 18.dp,
                         allowChromatic = false,
                         backdropOverride = modalBackdrop
                     )
@@ -2772,12 +2817,12 @@ private fun EchoThemeGalleryCard(
                 .clip(frameShape)
                 .background(canvasBrush)
                 .border(
-                    width = if (selected) 2.dp else 0.75.dp,
+                    width = if (selected) 1.5.dp else 0.5.dp,
                     color = when {
-                        selected -> tokens.textPrimary
-                        theme == EchoUiTheme.ECHO_2022 -> Color.White.copy(alpha = 0.16f)
-                        theme == EchoUiTheme.ECHO_2024 -> Color.White.copy(alpha = 0.80f)
-                        else -> Color.Black.copy(alpha = 0.09f)
+                        selected -> tokens.accent.copy(alpha = 0.85f)
+                        theme == EchoUiTheme.ECHO_2022 -> Color.White.copy(alpha = 0.14f)
+                        theme == EchoUiTheme.ECHO_2024 -> Color.Black.copy(alpha = 0.08f)
+                        else -> Color.Black.copy(alpha = 0.08f)
                     },
                     shape = frameShape
                 )
@@ -2910,25 +2955,44 @@ private fun EchoThemeGalleryCard(
             maxLines = 1
         )
 
+        val radioProgress by animateFloatAsState(
+            targetValue = if (selected) 1f else 0f,
+            animationSpec = spring(
+                dampingRatio = 0.82f,
+                stiffness = 580f,
+                visibilityThreshold = 0.001f
+            ),
+            label = "echo_theme_radio_${theme.key}"
+        )
         Box(
             modifier = Modifier
                 .size(19.dp)
                 .clip(CircleShape)
-                .then(
-                    if (selected) {
-                        Modifier.background(tokens.textPrimary)
-                    } else {
-                        Modifier.border(1.5.dp, tokens.textMuted.copy(alpha = 0.38f), CircleShape)
-                    }
-                ),
+                .border(
+                    width = 1.5.dp,
+                    color = androidx.compose.ui.graphics.lerp(
+                        tokens.textMuted.copy(alpha = 0.38f),
+                        tokens.accent,
+                        radioProgress
+                    ),
+                    shape = CircleShape
+                )
+                .background(tokens.accent.copy(alpha = radioProgress)),
             contentAlignment = Alignment.Center
         ) {
-            if (selected) {
+            if (radioProgress > 0.05f) {
                 Icon(
                     imageVector = EchoIcons.Check,
                     contentDescription = "已选中",
-                    tint = tokens.bgSurfaceSolid,
-                    modifier = Modifier.size(11.dp)
+                    tint = Color.White,
+                    modifier = Modifier
+                        .size(11.dp)
+                        .graphicsLayer {
+                            val s = 0.35f + 0.65f * radioProgress
+                            scaleX = s
+                            scaleY = s
+                            alpha = radioProgress
+                        }
                 )
             }
         }
@@ -3023,16 +3087,18 @@ private fun SpatialGlassTuningCard(
 ) {
     val tokens = LocalUxjlTokens.current
     val tuningView = LocalView.current
+    val motionDriver = LocalSpatialGlassMotionDriver.current
+    val displayTuning = LocalSpatialGlassTuning.current
     // Gate 2 calibrated optical presets: 透亮 (Clear), 默认 (Default), 柔雾 (Frost)
     val presets = remember {
         listOf(
             SpatialGlassPreset(
                 "透亮",
                 SpatialGlassTuning(
-                    frost = 0.19f,
-                    tint = 0.21f,
-                    refraction = 0.26f,
-                    lensHeight = 0.20f,
+                    frost = 0.10f,
+                    tint = 0.12f,
+                    refraction = 0.36f,
+                    lensHeight = 0.26f,
                     cardAlpha = 0.84f,
                     depthEffect = true,
                     chromatic = true,
@@ -3043,13 +3109,13 @@ private fun SpatialGlassTuningCard(
             SpatialGlassPreset(
                 "默认",
                 SpatialGlassTuning(
-                    frost = 0.44f,
-                    tint = 0.40f,
-                    refraction = 0.22f,
-                    lensHeight = 0.18f,
+                    frost = 0.28f,
+                    tint = 0.24f,
+                    refraction = 0.28f,
+                    lensHeight = 0.22f,
                     cardAlpha = 0.88f,
                     depthEffect = true,
-                    chromatic = false,
+                    chromatic = true,
                     vibrancy = true,
                     darkEdge = true
                 )
@@ -3057,12 +3123,12 @@ private fun SpatialGlassTuningCard(
             SpatialGlassPreset(
                 "柔雾",
                 SpatialGlassTuning(
-                    frost = 0.75f,
-                    tint = 0.64f,
-                    refraction = 0.10f,
-                    lensHeight = 0.08f,
+                    frost = 0.68f,
+                    tint = 0.50f,
+                    refraction = 0.14f,
+                    lensHeight = 0.12f,
                     cardAlpha = 0.94f,
-                    depthEffect = false,
+                    depthEffect = true,
                     chromatic = false,
                     vibrancy = true,
                     darkEdge = false
@@ -3093,15 +3159,16 @@ private fun SpatialGlassTuningCard(
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                // Echo 2024 exclusive interactive Mercury Metaball optical ruler preview
-                MercuryMetaballPreview(tuning = tuning)
+                // Echo 2024 exclusive interactive Mercury Metaball optical ruler preview (reads live animated tuning)
+                MercuryMetaballPreview(tuning = displayTuning)
 
-                // Material 3 Expressive +15% press-expand connected preset group
+                // Liquid Glass shared sliding capsule preset group (triggers synchronized 120Hz spring transition)
                 EchoPressExpandButtonGroup(
                     labels = presets.map { it.label },
                     selectedIndex = selectedPresetIndex,
                     onSelect = { idx ->
                         EchoHaptics.mercuryFuse(tuningView)
+                        motionDriver?.triggerPresetAnimation()
                         val p = presets[idx].tuning
                         onUpdate(p.copy(experimentalAdaptive = tuning.experimentalAdaptive))
                     }
@@ -3109,100 +3176,134 @@ private fun SpatialGlassTuningCard(
 
                 var showAdvancedTuning by remember { mutableStateOf(false) }
                 val isCustomized = selectedPresetIndex < 0
-                val presetStatusLabel = if (selectedPresetIndex >= 0) presets[selectedPresetIndex].label else "已自定义"
 
                 HorizontalDivider(thickness = 0.5.dp, color = tokens.borderHairline)
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(echoG2Shape(tokens.navPillCorner))
-                        .clickable { EchoHaptics.tick(tuningView); showAdvancedTuning = !showAdvancedTuning }
-                        .padding(vertical = 8.dp, horizontal = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "高级光学微调",
-                        color = tokens.textPrimary,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Bold
-                    )
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(echoG2Shape(tokens.navPillCorner))
+                            .clickable { EchoHaptics.tick(tuningView); showAdvancedTuning = !showAdvancedTuning }
+                            .padding(vertical = 2.dp, horizontal = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        if (isCustomized) {
+                        Text(
+                            text = "高级光学微调",
+                            color = tokens.textPrimary,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .sizeIn(minWidth = 48.dp, minHeight = 44.dp),
+                            contentAlignment = Alignment.CenterEnd
+                        ) {
+                            Text(
+                                text = if (showAdvancedTuning) "收起" else "展开",
+                                color = tokens.textMuted,
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    AnimatedVisibility(visible = isCustomized) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Surface(
+                                color = tokens.bgSubtle,
+                                shape = echoG2Shape(tokens.tagCorner)
+                            ) {
+                                Text(
+                                    text = "● 已自定义",
+                                    color = tokens.textSecondary,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
                             Box(
                                 modifier = Modifier
                                     .sizeIn(minWidth = 48.dp, minHeight = 44.dp)
                                     .clip(echoG2Shape(tokens.tagCorner))
                                     .clickable {
                                         EchoHaptics.confirm(tuningView)
-                                        onUpdate(presets[1].tuning)
+                                        motionDriver?.triggerPresetAnimation()
+                                        onUpdate(presets[1].tuning.copy(experimentalAdaptive = tuning.experimentalAdaptive))
                                     }
                                     .padding(horizontal = 8.dp, vertical = 6.dp),
-                                contentAlignment = Alignment.Center
+                                contentAlignment = Alignment.CenterEnd
                             ) {
                                 Text(
-                                    text = "重置",
+                                    text = "重置默认",
                                     color = tokens.accent,
                                     style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
                                 )
                             }
                         }
-                        Surface(
-                            color = tokens.bgSubtle,
-                            shape = echoG2Shape(tokens.tagCorner)
-                        ) {
-                            Text(
-                                text = presetStatusLabel,
-                                color = tokens.textSecondary,
-                                style = MaterialTheme.typography.labelSmall,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                            )
-                        }
-                        Text(
-                            text = if (showAdvancedTuning) "收起" else "展开",
-                            color = tokens.textMuted,
-                            style = MaterialTheme.typography.labelMedium
-                        )
                     }
                 }
 
                 AnimatedVisibility(visible = showAdvancedTuning) {
+                    val cardAlphaProgress = ((displayTuning.cardAlpha - 0.45f) / 0.53f).coerceIn(0f, 1f)
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         SpatialGlassSliderRow(
                             label = "背景模糊",
-                            valueText = "${(tuning.frost * 100f).toInt()}%",
-                            value = tuning.frost,
-                            onValueChange = { onUpdate(tuning.copy(frost = it)) }
+                            valueText = "${(displayTuning.frost * 100f).roundToInt()}%",
+                            value = displayTuning.frost,
+                            onValueChange = {
+                                motionDriver?.cancelPresetAnimation()
+                                onUpdate(tuning.copy(frost = it))
+                            }
                         )
                         SpatialGlassSliderRow(
                             label = "白雾程度",
-                            valueText = "${(tuning.tint * 75f).toInt()}%",
-                            value = tuning.tint,
-                            onValueChange = { onUpdate(tuning.copy(tint = it)) }
+                            valueText = "${(displayTuning.tint * 100f).roundToInt()}%",
+                            value = displayTuning.tint,
+                            onValueChange = {
+                                motionDriver?.cancelPresetAnimation()
+                                onUpdate(tuning.copy(tint = it))
+                            }
                         )
                         SpatialGlassSliderRow(
                             label = "边缘弯曲程度",
-                            valueText = if (tuning.refraction <= 0.01f) "关闭" else "${(tuning.refraction * 100f).toInt()}%",
-                            value = tuning.refraction,
-                            onValueChange = { onUpdate(tuning.copy(refraction = it)) }
+                            valueText = if (displayTuning.refraction <= 0.01f) "关闭" else "${(displayTuning.refraction * 100f).roundToInt()}%",
+                            value = displayTuning.refraction,
+                            onValueChange = {
+                                motionDriver?.cancelPresetAnimation()
+                                onUpdate(tuning.copy(refraction = it))
+                            }
                         )
                         SpatialGlassSliderRow(
                             label = "边缘厚度",
-                            valueText = "${(tuning.lensHeight * 100f).toInt()}%",
-                            value = tuning.lensHeight,
-                            onValueChange = { onUpdate(tuning.copy(lensHeight = it)) }
+                            valueText = "${(displayTuning.lensHeight * 100f).roundToInt()}%",
+                            value = displayTuning.lensHeight,
+                            onValueChange = {
+                                motionDriver?.cancelPresetAnimation()
+                                onUpdate(tuning.copy(lensHeight = it))
+                            }
                         )
                         SpatialGlassSliderRow(
                             label = "卡片不透明度",
-                            valueText = "${(tuning.cardAlpha * 100f).toInt()}%",
-                            value = tuning.cardAlpha,
-                            valueRange = 0.45f..0.98f,
-                            onValueChange = { onUpdate(tuning.copy(cardAlpha = it)) }
+                            valueText = "${(cardAlphaProgress * 100f).roundToInt()}%",
+                            value = cardAlphaProgress,
+                            valueRange = 0f..1f,
+                            onValueChange = { pVal ->
+                                motionDriver?.cancelPresetAnimation()
+                                onUpdate(tuning.copy(cardAlpha = (0.45f + pVal.coerceIn(0f, 1f) * 0.53f).coerceIn(0.45f, 0.98f)))
+                            }
                         )
 
                         HorizontalDivider(thickness = 0.5.dp, color = tokens.borderHairline)

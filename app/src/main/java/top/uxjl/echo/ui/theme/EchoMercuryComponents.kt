@@ -9,6 +9,16 @@ import android.graphics.Shader
 import android.os.Build
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import kotlin.math.roundToInt
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -76,7 +86,6 @@ uniform float2 centerA;
 uniform float2 halfA;
 uniform float radiusA;
 uniform float2 centerB;
-uniform float2 halfB;
 uniform float radiusB;
 uniform float blendK;
 uniform float refractPx;
@@ -101,7 +110,8 @@ float smin(float a, float b, float k) {
 
 float sceneSdf(float2 p) {
     float dA = sdG2Box(p - centerA, halfA, radiusA);
-    float dB = sdG2Box(p - centerB, halfB, radiusB);
+    // True circular SDF for the draggable mercury bead (eliminates rounded-square tofu look)
+    float dB = length(p - centerB) - radiusB;
     return smin(dA, dB, blendK);
 }
 
@@ -136,10 +146,21 @@ half4 main(float2 coord) {
 
     float depth = -d;
     float u = 1.0 - clamp(depth / max(bevelPx * 1.35, 1.0), 0.0, 1.0);
-    // Gate 1 regularized 3D dome normal (caps tilt <= 71.57 deg)
+    // Gate 1 regularized 3D dome normal for the capsule (caps tilt <= 71.57 deg)
     float h = sqrt(max(1.0 - u * u, 1e-4));
     float slope = min(u / h, 3.0);
-    float3 N = normalize(float3(n2 * slope, 1.0));
+    float3 Ncap = normalize(float3(n2 * slope, 1.0));
+
+    // True 3D spherical hemisphere dome normal inside the mercury bead
+    float dAOnly = sdG2Box(coord - centerA, halfA, radiusA);
+    float dBOnly = length(coord - centerB) - radiusB;
+    float beadWeight = (1.0 - smoothstep(-radiusB * 0.15, radiusB * 0.35, dBOnly - dAOnly));
+    float2 uSphere = (coord - centerB) / max(radiusB, 1.0);
+    float rrSphere = clamp(dot(uSphere, uSphere), 0.0, 0.992);
+    float zSphere = sqrt(max(1.0 - rrSphere, 0.008));
+    float3 Nsphere = normalize(float3(uSphere.x, uSphere.y, zSphere));
+
+    float3 N = normalize(mix(Ncap, Nsphere, beadWeight));
     float3 I = float3(0.0, 0.0, -1.0);
 
     float ior = 1.54;
@@ -171,15 +192,31 @@ half4 main(float2 coord) {
     float fresnel = f0 + (1.0 - f0) * pow(1.0 - cosTheta, 5.0);
 
     float Y = dot(refracted, float3(0.2126, 0.7152, 0.0722));
-    float darkLift = smoothstep(0.58, 0.22, Y) * 0.10;
+    float darkLift = (1.0 - smoothstep(0.22, 0.58, Y)) * 0.10;
     float brightDarkRim = (0.06 + 0.08 * smoothstep(0.58, 0.86, Y)) * (0.45 + 0.55 * darkEdge);
 
-    float3 tinted = mix(refracted + float3(darkLift), float3(1.0, 1.0, 1.0), clamp(tintAlpha, 0.0, 0.78));
-    float topLight = clamp(-n2.y, 0.0, 1.0) * (u * u) * 0.74;
-    float exitRim = clamp(n2.y, 0.0, 1.0) * (u * u * u) * 0.34;
+    // Mercury bead keeps crystal-clear lens core while capsule follows tintAlpha
+    float effectiveTint = clamp(tintAlpha * mix(1.0, 0.42, beadWeight), 0.0, 0.78);
+    float3 tinted = mix(refracted + float3(darkLift), float3(1.0, 1.0, 1.0), effectiveTint);
+    float topLight = clamp(-n2.y, 0.0, 1.0) * (u * u) * 0.70;
+    float exitRim = clamp(n2.y, 0.0, 1.0) * (u * u * u) * 0.32;
     float rimMask = 1.0 - smoothstep(0.0, 2.4, depth);
 
-    float3 col = clamp(tinted * (1.0 - rimMask * brightDarkRim) + float3(topLight + exitRim + fresnel * 0.34), 0.0, 1.0);
+    // Dual spherical speculars + liquid dark rim for 3D mercury volume
+    float3 V = float3(0.0, 0.0, 1.0);
+    float3 L1 = normalize(float3(-0.45, -0.60, 0.66));
+    float3 L2 = normalize(float3(0.55, 0.65, 0.52));
+    float spec1 = pow(max(dot(reflect(-L1, N), V), 0.0), 38.0) * 0.85 * beadWeight;
+    float spec2 = pow(max(dot(reflect(-L2, N), V), 0.0), 14.0) * 0.32 * beadWeight;
+    float rNorm = sqrt(rrSphere);
+    float sphereDarkRim = smoothstep(0.74, 0.95, rNorm) * (1.0 - smoothstep(0.95, 1.0, rNorm)) * beadWeight * 0.24;
+
+    float3 col = clamp(
+        tinted * (1.0 - rimMask * brightDarkRim - sphereDarkRim) +
+            float3(topLight + exitRim + fresnel * 0.34 + spec1 + spec2),
+        0.0,
+        1.0
+    );
     float aa = clamp(-d * 0.9, 0.0, 1.0);
     return half4(mix(float3(bg.rgb), col, aa), float(bg.a));
 }
@@ -211,18 +248,24 @@ fun MercuryMetaballPreview(
     val beadX = remember { Animatable(0f) }
     val beadY = remember { Animatable(0f) }
 
-    LaunchedEffect(boxSize) {
-        if (boxSize.width > 1f && !isDraggingBead) {
-            beadX.snapTo(boxSize.width * 0.84f)
-            beadY.snapTo(boxSize.height * 0.5f)
-        }
-    }
-
     val refractPx = with(density) { (tuning.refraction.coerceIn(0f, 1f) * 72f).dp.toPx() }
     val bevelPx = with(density) { (4f + tuning.lensHeight.coerceIn(0f, 1f) * 32f).dp.toPx() }
     val frostPx = with(density) { (tuning.frost.coerceIn(0f, 1f) * 14f).dp.toPx() }
     val blendKPx = with(density) { 26.dp.toPx() }
-    val beadRadiusPx = with(density) { (if (isDraggingBead) 22.dp else 19.dp).toPx() }
+    val restRadiusPx = with(density) { 20.dp.toPx() }
+    val beadRightPadPx = with(density) { 14.dp.toPx() }
+    val beadRadiusPx by animateFloatAsState(
+        targetValue = with(density) { (if (isDraggingBead) 23.dp else 20.dp).toPx() },
+        animationSpec = EchoMotion.spatialSnappy(),
+        label = "mercury_bead_radius"
+    )
+
+    LaunchedEffect(boxSize) {
+        if (boxSize.width > 1f && !isDraggingBead) {
+            beadX.snapTo((boxSize.width - restRadiusPx - beadRightPadPx).coerceAtLeast(boxSize.width * 0.78f))
+            beadY.snapTo(boxSize.height * 0.5f)
+        }
+    }
 
     val halfAH = with(density) { 23.dp.toPx() }
     val cachedMetaballShader = remember {
@@ -243,11 +286,12 @@ fun MercuryMetaballPreview(
             wasFused = false
             return@LaunchedEffect
         }
-        val cAx = boxSize.width * 0.42f
+        val cAx = boxSize.width * 0.5f
         val cAy = boxSize.height * 0.5f
-        val halfAW = (boxSize.width * 0.30f).coerceAtLeast(48f)
+        val halfAW = (boxSize.width * 0.28f).coerceAtLeast(48f)
+        val defaultRestX = (boxSize.width - restRadiusPx - beadRightPadPx).coerceAtLeast(boxSize.width * 0.78f)
         snapshotFlow { beadX.value to beadY.value }.collect { (bx, by) ->
-            val cBx = if (bx > 1f) bx else boxSize.width * 0.84f
+            val cBx = if (bx > 1f) bx else defaultRestX
             val cBy = if (by > 1f) by else boxSize.height * 0.5f
             val gapX = abs(cBx - cAx) - halfAW - beadRadiusPx
             val fusedNow = gapX < blendKPx * 0.45f && abs(cBy - cAy) < halfAH + beadRadiusPx
@@ -301,7 +345,7 @@ fun MercuryMetaballPreview(
                     val vel = velocityTracker.calculateVelocity()
                     isDraggingBead = false
                     wasFused = false
-                    val restX = boxSize.width * 0.84f
+                    val restX = (boxSize.width - restRadiusPx - beadRightPadPx).coerceAtLeast(boxSize.width * 0.78f)
                     val restY = boxSize.height * 0.5f
                     scope.launch {
                         beadX.animateTo(
@@ -325,10 +369,11 @@ fun MercuryMetaballPreview(
                 .fillMaxSize()
                 .graphicsLayer {
                     if (cachedMetaballShader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && size.width > 10f && size.height > 10f) {
-                        val cAx = size.width * 0.42f
+                        val cAx = size.width * 0.5f
                         val cAy = size.height * 0.5f
-                        val halfAW = (size.width * 0.30f).coerceAtLeast(48f)
-                        val cBx = if (beadX.value > 1f) beadX.value else size.width * 0.84f
+                        val halfAW = (size.width * 0.28f).coerceAtLeast(48f)
+                        val defaultRestX = (size.width - restRadiusPx - beadRightPadPx).coerceAtLeast(size.width * 0.78f)
+                        val cBx = if (beadX.value > 1f) beadX.value else defaultRestX
                         val cBy = if (beadY.value > 1f) beadY.value else size.height * 0.5f
                         val frameKey = (((((size.width.toRawBits() * 31 + size.height.toRawBits()) * 31 +
                             (cBx * 2f).toInt()) * 31 + (cBy * 2f).toInt()) * 31 +
@@ -342,7 +387,6 @@ fun MercuryMetaballPreview(
                                     setFloatUniform("halfA", halfAW, halfAH)
                                     setFloatUniform("radiusA", halfAH)
                                     setFloatUniform("centerB", cBx, cBy)
-                                    setFloatUniform("halfB", beadRadiusPx, beadRadiusPx)
                                     setFloatUniform("radiusB", beadRadiusPx)
                                     setFloatUniform("blendK", blendKPx)
                                     setFloatUniform("refractPx", refractPx)
@@ -396,9 +440,7 @@ fun MercuryMetaballPreview(
         }
 
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(end = 68.dp),
+            modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center
         ) {
             Text(
@@ -434,11 +476,11 @@ half4 main(float2 coord) {
     float2 res = max(resolution, float2(1.0));
     float2 uv = (coord - 0.5 * res) / res.y;
     float aspect = res.x / res.y;
-    float halfW = min(aspect * (0.28 * strength + 0.07), aspect * 0.46);
-    float sep = mix(0.68, 0.42, strength);
+    float halfW = min(aspect * (0.30 * strength + 0.08), aspect * 0.48);
+    float sep = mix(0.28, 0.62, 1.0 - strength);
     float dTop = sdBox(uv - float2(0.0, -sep), float2(halfW, 0.24), 0.14);
     float dBot = sdBox(uv - float2(0.0,  sep), float2(halfW, 0.24), 0.14);
-    float k = 0.36 * strength + 0.12;
+    float k = 0.42 * strength + 0.06;
     float d = smin(dTop, dBot, k);
 
     float aa = 1.6 / res.y;
@@ -446,13 +488,13 @@ half4 main(float2 coord) {
     if (mask <= 0.001) {
         return half4(0.0);
     }
-    // Fresnel specular meniscus rim + subtle optical dark edge
-    float edgeBand = exp(-abs(d) * 26.0);
-    float centerGlow = exp(-uv.x * uv.x * 3.2) * (1.0 - abs(uv.y) * 0.45);
-    float3 baseCol = mix(float3(0.88, 0.91, 0.96), float3(1.0, 1.0, 1.0), clamp(centerGlow * 0.72 + edgeBand * 0.45, 0.0, 1.0));
-    float darkRim = smoothstep(-0.07, -0.008, d) * (1.0 - smoothstep(-0.008, 0.01, d));
-    baseCol *= (1.0 - darkRim * 0.16);
-    float alpha = clamp((0.46 + 0.32 * edgeBand + 0.16 * centerGlow) * strength * mask, 0.0, 0.88);
+    // High-contrast silver-mercury Fresnel meniscus rim + crisp dark optical edge
+    float edgeBand = exp(-abs(d) * 24.0);
+    float centerGlow = exp(-uv.x * uv.x * 2.8) * (1.0 - abs(uv.y) * 0.40);
+    float3 baseCol = mix(float3(0.76, 0.82, 0.92), float3(1.0, 1.0, 1.0), clamp(centerGlow * 0.65 + edgeBand * 0.55, 0.0, 1.0));
+    float darkRim = smoothstep(-0.08, -0.008, d) * (1.0 - smoothstep(-0.008, 0.012, d));
+    baseCol *= (1.0 - darkRim * 0.28);
+    float alpha = clamp((0.58 + 0.34 * edgeBand + 0.14 * centerGlow) * strength * mask, 0.0, 0.92);
     return half4(baseCol * alpha, alpha);
 }
 """
@@ -460,13 +502,15 @@ half4 main(float2 coord) {
 @Composable
 fun MercurySplitBridge(
     splitProgress: Float,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    bridgeWidth: Dp = 156.dp,
+    bridgeHeight: Dp = 26.dp
 ) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
     val bridgeStrength = when {
-        splitProgress <= 0.04f || splitProgress >= 0.86f -> 0f
-        splitProgress < 0.35f -> ((splitProgress - 0.04f) / 0.31f).coerceIn(0f, 1f)
-        else -> (1f - (splitProgress - 0.35f) / 0.51f).coerceIn(0f, 1f)
+        splitProgress <= 0.02f || splitProgress >= 0.92f -> 0f
+        splitProgress < 0.28f -> ((splitProgress - 0.02f) / 0.26f).coerceIn(0f, 1f)
+        else -> (1f - (splitProgress - 0.28f) / 0.64f).coerceIn(0f, 1f)
     }
     if (bridgeStrength <= 0.01f) return
 
@@ -477,8 +521,8 @@ fun MercurySplitBridge(
 
     Canvas(
         modifier = modifier
-            .width(120.dp)
-            .height(22.dp)
+            .width(bridgeWidth)
+            .height(bridgeHeight)
     ) {
         bridgeShader.setFloatUniform("resolution", size.width, size.height)
         bridgeShader.setFloatUniform("strength", bridgeStrength)
@@ -498,61 +542,222 @@ fun EchoPressExpandButtonGroup(
     modifier: Modifier = Modifier,
     expandedRatio: Float = 0.15f
 ) {
+    if (labels.isEmpty()) return
     val tokens = LocalUxjlTokens.current
     val view = LocalView.current
-    val interactionSources = remember(labels.size) { List(labels.size) { MutableInteractionSource() } }
-    val pressedStates = interactionSources.map { it.collectIsPressedAsState().value }
-    val activePressIdx = pressedStates.indexOfFirst { it }
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val hasSelection = selectedIndex in labels.indices
+    val slidePos = remember { Animatable(if (hasSelection) selectedIndex.toFloat() else 1f) }
+    val pressStretch = remember { Animatable(0f) }
+    var isDragging by remember { mutableStateOf(false) }
+    var isPressed by remember { mutableStateOf(false) }
 
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        labels.forEachIndexed { idx, label ->
-            val targetWeight = when {
-                activePressIdx == -1 -> 1f
-                activePressIdx == idx -> 1f + expandedRatio
-                else -> (1f - expandedRatio / (labels.size - 1).coerceAtLeast(1)).coerceAtLeast(0.75f)
-            }
-            val weight by animateFloatAsState(
-                targetValue = targetWeight,
-                animationSpec = EchoMotion.spatialSnappy(),
-                label = "echo_btn_group_weight_$idx"
+    LaunchedEffect(selectedIndex, isDragging) {
+        if (!isDragging && selectedIndex in labels.indices) {
+            slidePos.animateTo(
+                targetValue = selectedIndex.toFloat(),
+                animationSpec = spring(
+                    dampingRatio = 0.66f,
+                    stiffness = 460f,
+                    visibilityThreshold = 0.001f
+                )
             )
-            val selected = idx == selectedIndex
-            val itemShape = echoG2Shape(tokens.navPillCorner)
+        }
+    }
+
+    val lensMorph by animateFloatAsState(
+        targetValue = if (tokens.isLiquidGlass && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && (isDragging || isPressed)) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 680f),
+        label = "echo_seg_lens_morph"
+    )
+    val thumbAlpha by animateFloatAsState(
+        targetValue = if (hasSelection || isDragging) 1f else 0f,
+        animationSpec = EchoMotion.effectsFast(),
+        label = "echo_seg_thumb_alpha"
+    )
+
+    val trackShape = if (tokens.isLiquidGlass) CircleShape else echoG2Shape(tokens.navPillCorner)
+    val trackColor = if (tokens.isDark) {
+        Color.White.copy(alpha = 0.10f)
+    } else {
+        Color.Black.copy(alpha = 0.06f)
+    }
+    val thumbColor = if (tokens.isDark) {
+        tokens.bgSurfaceSolid
+    } else {
+        Color.White.copy(alpha = 0.96f)
+    }
+    val segTrackBackdrop = if (tokens.isLiquidGlass && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        rememberLayerBackdrop()
+    } else null
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(40.dp)
+            .background(trackColor, trackShape)
+            .border(0.5.dp, tokens.borderHairline, trackShape)
+            .padding(3.dp)
+    ) {
+        val count = labels.size.coerceAtLeast(1)
+        val slotWidthDp = maxWidth / count
+        val slotWidthPx = with(density) { slotWidthDp.toPx() }.coerceAtLeast(1f)
+        val restingThumbAlpha = (thumbAlpha * (1f - lensMorph * 0.92f)).coerceIn(0f, 1f)
+
+        // Layer 1: Calm resting milky pill (fades out into crystal droplet on press/drag)
+        if (restingThumbAlpha > 0.01f) {
             Box(
                 modifier = Modifier
-                    .weight(weight)
-                    .height(34.dp)
-                    .clip(itemShape)
-                    .background(
-                        if (selected) tokens.textPrimary
-                        else tokens.bgSubtle.copy(alpha = if (tokens.isLiquidGlass) 0.72f else 1f)
+                    .fillMaxHeight()
+                    .width(slotWidthDp)
+                    .graphicsLayer {
+                        val stretch = pressStretch.value
+                        translationX = slidePos.value * slotWidthPx
+                        scaleX = 1f + 0.06f * stretch
+                        scaleY = 1f - 0.03f * stretch
+                        alpha = restingThumbAlpha
+                        transformOrigin = TransformOrigin.Center
+                    }
+                    .shadow(
+                        elevation = 4.dp,
+                        shape = trackShape,
+                        clip = false,
+                        ambientColor = Color.Black.copy(alpha = 0.06f),
+                        spotColor = Color.Black.copy(alpha = 0.10f)
                     )
-                    .border(
-                        width = if (selected) 0.dp else 0.75.dp,
-                        color = if (selected) Color.Transparent else tokens.borderHairline,
-                        shape = itemShape
+                    .clip(trackShape)
+                    .background(thumbColor)
+                    .border(0.5.dp, Color.Black.copy(alpha = 0.06f), trackShape)
+            )
+        }
+
+        // Layer 2: Segment labels captured into trackBackdrop for live refractive lens magnification
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (segTrackBackdrop != null) Modifier.layerBackdrop(segTrackBackdrop) else Modifier)
+                .pointerInput(labels.size, slotWidthPx) {
+                    val velocityTracker = VelocityTracker()
+                    detectHorizontalDragGestures(
+                        onDragStart = { offset ->
+                            isDragging = true
+                            velocityTracker.resetTracking()
+                            val idxPos = (offset.x / slotWidthPx - 0.5f).coerceIn(0f, (count - 1).toFloat())
+                            scope.launch {
+                                slidePos.snapTo(idxPos)
+                                pressStretch.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 760f))
+                            }
+                        },
+                        onHorizontalDrag = { change, dragAmount ->
+                            change.consume()
+                            velocityTracker.addPosition(change.uptimeMillis, change.position)
+                            val next = (slidePos.value + dragAmount / slotWidthPx).coerceIn(-0.12f, (count - 1) + 0.12f)
+                            scope.launch { slidePos.snapTo(next) }
+                        },
+                        onDragEnd = {
+                            val vx = velocityTracker.calculateVelocity().x / slotWidthPx
+                            val projected = (slidePos.value + vx * 0.08f).coerceIn(0f, (count - 1).toFloat())
+                            val targetIdx = projected.roundToInt().coerceIn(0, count - 1)
+                            isDragging = false
+                            EchoHaptics.tick(view)
+                            onSelect(targetIdx)
+                            scope.launch {
+                                pressStretch.animateTo(0f, spring(dampingRatio = 0.62f, stiffness = 520f))
+                            }
+                            scope.launch {
+                                slidePos.animateTo(
+                                    targetValue = targetIdx.toFloat(),
+                                    initialVelocity = vx.coerceIn(-8f, 8f),
+                                    animationSpec = spring(dampingRatio = 0.66f, stiffness = 460f, visibilityThreshold = 0.001f)
+                                )
+                            }
+                        },
+                        onDragCancel = {
+                            isDragging = false
+                            val fallbackIdx = selectedIndex.coerceIn(0, count - 1)
+                            scope.launch {
+                                pressStretch.animateTo(0f, spring(dampingRatio = 0.62f, stiffness = 520f))
+                                slidePos.animateTo(fallbackIdx.toFloat(), spring(dampingRatio = 0.66f, stiffness = 460f))
+                            }
+                        }
                     )
-                    .clickable(
-                        interactionSource = interactionSources[idx],
-                        indication = null
-                    ) {
-                        EchoHaptics.tick(view)
-                        onSelect(idx)
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = label,
-                    color = if (selected) tokens.bgSurface else tokens.textPrimary,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontFamily = EchoUiZhFontFamily,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                    maxLines = 1
-                )
+                }
+        ) {
+            labels.forEachIndexed { idx, label ->
+                val selected = idx == selectedIndex
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(trackShape)
+                        .pointerInput(idx) {
+                            detectTapGestures(
+                                onPress = {
+                                    isPressed = true
+                                    val pressJob = scope.launch {
+                                        pressStretch.animateTo(
+                                            1f,
+                                            spring(dampingRatio = 0.70f, stiffness = 900f)
+                                        )
+                                    }
+                                    val startNs = withFrameNanos { it }
+                                    tryAwaitRelease()
+                                    val elapsedMs = (withFrameNanos { it } - startNs) / 1_000_000L
+                                    if (elapsedMs < 65L) {
+                                        delay(65L - elapsedMs)
+                                    }
+                                    pressJob.cancel()
+                                    isPressed = false
+                                    scope.launch {
+                                        pressStretch.animateTo(
+                                            0f,
+                                            spring(dampingRatio = 0.65f, stiffness = 520f)
+                                        )
+                                    }
+                                },
+                                onTap = {
+                                    EchoHaptics.tick(view)
+                                    onSelect(idx)
+                                }
+                            )
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        color = if (selected) tokens.textPrimary else tokens.textSecondary,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontFamily = EchoUiZhFontFamily,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        maxLines = 1
+                    )
+                }
             }
+        }
+
+        // Layer 3: Active 2-state iOS 26 crystal-clear refracting glass droplet overflowing track lip
+        if (segTrackBackdrop != null && lensMorph > 0.01f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .width(slotWidthDp)
+                    .graphicsLayer {
+                        translationX = slidePos.value * slotWidthPx
+                    }
+                    .echoLiquidGlassLens(
+                        backdrop = segTrackBackdrop,
+                        cornerRadius = tokens.navPillCorner,
+                        morph = lensMorph,
+                        scaleXBoost = 0.08f,
+                        scaleYBoost = 0.18f,
+                        extraScaleX = 0.06f * pressStretch.value,
+                        extraScaleY = -0.02f * pressStretch.value,
+                        lensHeight = 11.dp,
+                        lensAmount = 20.dp,
+                        kineticChromatic = isDragging
+                    )
+            )
         }
     }
 }

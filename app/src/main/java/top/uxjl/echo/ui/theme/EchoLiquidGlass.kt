@@ -1,6 +1,8 @@
 package top.uxjl.echo.ui.theme
 
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
+import kotlinx.coroutines.coroutineScope
 
 
 import android.graphics.RenderEffect
@@ -119,9 +121,9 @@ fun EchoProgressiveTopScrim(
             .drawBehind {
                 drawRect(
                     brush = Brush.verticalGradient(
-                        0.00f to baseColor.copy(alpha = 0.88f),
-                        0.42f to baseColor.copy(alpha = 0.52f),
-                        0.76f to baseColor.copy(alpha = 0.16f),
+                        0.00f to baseColor.copy(alpha = 0.52f),
+                        0.38f to baseColor.copy(alpha = 0.24f),
+                        0.74f to baseColor.copy(alpha = 0.06f),
                         1.00f to Color.Transparent
                     )
                 )
@@ -132,7 +134,7 @@ fun EchoProgressiveTopScrim(
 /**
  * Gate 2 verified AGSL adaptive luminance & optical micro-contrast shader.
  * Replaces hard luminance thresholds with continuous smoothstep ramps:
- * - Dark lift: smoothstep(0.58, 0.22, Y) * 0.10 (zero contour seam)
+ * - Dark lift: (1.0 - smoothstep(0.22, 0.58, Y)) * 0.10 (zero contour seam)
  * - Bright edge control: 0.06 + 0.08 * smoothstep(0.58, 0.86, Y)
  */
 private val sharedMercuryOpticsEffectCache = java.util.concurrent.ConcurrentHashMap<Int, RenderEffect?>()
@@ -190,14 +192,14 @@ half4 main(float2 coord) {
         abs(dot(c7, lumaW) - Y) + abs(dot(c8, lumaW) - Y)
     ) * 0.125;
 
-    // Gate 2 continuous smoothstep ramps (zero hard contour band)
-    float darkLift = smoothstep(0.58, 0.22, Y) * 0.10 * adaptiveStrength;
-    float brightTame = smoothstep(0.58, 0.86, Y) * 0.08 * adaptiveStrength;
-    float legibilityVeil = smoothstep(0.08, 0.28, spread) * 0.14 * adaptiveStrength;
+    // Crystal-calibrated smoothstep ramps: preserve bright clarity and refracted edge contrast
+    float darkLift = (1.0 - smoothstep(0.22, 0.58, Y)) * 0.09 * adaptiveStrength;
+    float brightTame = smoothstep(0.68, 0.92, Y) * 0.01 * adaptiveStrength;
+    float legibilityVeil = smoothstep(0.18, 0.42, spread) * 0.04 * adaptiveStrength;
 
     float3 lifted = clamp(baseRgb + float3(darkLift, darkLift * 1.03, darkLift * 1.08), 0.0, 1.0);
-    float3 balanced = clamp(lifted * (1.0 - brightTame * 0.65), 0.0, 1.0);
-    float3 protectedRgb = mix(balanced, float3(0.95, 0.96, 0.985), legibilityVeil);
+    float3 balanced = clamp(lifted * (1.0 - brightTame * 0.50), 0.0, 1.0);
+    float3 protectedRgb = mix(balanced, float3(0.98, 0.985, 0.995), legibilityVeil);
 
     return half4(protectedRgb * a, a);
 }
@@ -205,19 +207,107 @@ half4 main(float2 coord) {
 
 @Immutable
 data class SpatialGlassTuning(
-    val frost: Float = 0.44f,
-    val tint: Float = 0.40f,
-    val refraction: Float = 0.22f,
-    val lensHeight: Float = 0.18f,
+    val frost: Float = 0.28f,
+    val tint: Float = 0.24f,
+    val refraction: Float = 0.28f,
+    val lensHeight: Float = 0.22f,
     val cardAlpha: Float = 0.88f,
     val depthEffect: Boolean = true,
-    val chromatic: Boolean = false,
+    val chromatic: Boolean = true,
     val vibrancy: Boolean = true,
     val darkEdge: Boolean = true,
     val experimentalAdaptive: Boolean = true
 )
 
 val LocalSpatialGlassTuning = compositionLocalOf { SpatialGlassTuning() }
+
+/**
+ * Coordinates synchronized 120Hz spring transitions when tapping optical presets (透亮/默认/柔雾/重置)
+ * while preserving 0-frame instant snapTo during manual slider drags.
+ */
+@Stable
+class SpatialGlassMotionDriver {
+    private var animateNextChange: Boolean = false
+    private var activeJob: Job? = null
+
+    fun triggerPresetAnimation() {
+        animateNextChange = true
+    }
+
+    fun cancelPresetAnimation() {
+        animateNextChange = false
+        activeJob?.cancel()
+        activeJob = null
+    }
+
+    internal fun consumePresetTrigger(): Boolean {
+        val flag = animateNextChange
+        animateNextChange = false
+        return flag
+    }
+
+    internal fun bindJob(job: Job) {
+        activeJob?.cancel()
+        activeJob = job
+    }
+}
+
+val LocalSpatialGlassMotionDriver = compositionLocalOf<SpatialGlassMotionDriver?> { null }
+
+@Composable
+fun rememberAnimatedSpatialGlassTuning(
+    target: SpatialGlassTuning,
+    driver: SpatialGlassMotionDriver
+): SpatialGlassTuning {
+    val frost = remember { Animatable(target.frost) }
+    val tint = remember { Animatable(target.tint) }
+    val refraction = remember { Animatable(target.refraction) }
+    val lensHeight = remember { Animatable(target.lensHeight) }
+    val cardAlpha = remember { Animatable(target.cardAlpha) }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(
+        target.frost,
+        target.tint,
+        target.refraction,
+        target.lensHeight,
+        target.cardAlpha
+    ) {
+        val shouldAnimate = driver.consumePresetTrigger()
+        if (shouldAnimate) {
+            val presetSpring = spring<Float>(
+                dampingRatio = 0.88f,
+                stiffness = 380f,
+                visibilityThreshold = 0.0005f
+            )
+            val job = scope.launch {
+                coroutineScope {
+                    launch { frost.animateTo(target.frost, presetSpring) }
+                    launch { tint.animateTo(target.tint, presetSpring) }
+                    launch { refraction.animateTo(target.refraction, presetSpring) }
+                    launch { lensHeight.animateTo(target.lensHeight, presetSpring) }
+                    launch { cardAlpha.animateTo(target.cardAlpha, presetSpring) }
+                }
+            }
+            driver.bindJob(job)
+        } else {
+            driver.cancelPresetAnimation()
+            frost.snapTo(target.frost)
+            tint.snapTo(target.tint)
+            refraction.snapTo(target.refraction)
+            lensHeight.snapTo(target.lensHeight)
+            cardAlpha.snapTo(target.cardAlpha)
+        }
+    }
+
+    return target.copy(
+        frost = frost.value,
+        tint = tint.value,
+        refraction = refraction.value,
+        lensHeight = lensHeight.value,
+        cardAlpha = cardAlpha.value
+    )
+}
 
 val LocalLiquidGlassBackdrop = compositionLocalOf<Backdrop?> { null }
 
@@ -278,22 +368,23 @@ fun Modifier.echoLiquidGlass(
     val tokens = LocalUxjlTokens.current
     val tuning = LocalSpatialGlassTuning.current
     val backdrop = backdropOverride ?: LocalLiquidGlassBackdrop.current
-    if (!enabled || !tokens.isLiquidGlass || backdrop == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+    val glassIntensity = tokens.glassIntensity.coerceIn(0f, 1f)
+    if (!enabled || glassIntensity <= 0.01f || backdrop == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
         return this
     }
 
-    // Scale caller optical contract by user's SpatialGlassTuning multipliers (default tuning = 1.0x)
-    val blurScale = (tuning.frost.coerceIn(0f, 1f) / 0.44f).coerceIn(0f, 2.2f)
-    val tintScale = (tuning.tint.coerceIn(0f, 1f) / 0.40f).coerceIn(0f, 2.0f)
-    val refractScale = (tuning.refraction.coerceIn(0f, 1f) / 0.22f).coerceIn(0f, 2.4f)
-    val heightScale = (tuning.lensHeight.coerceIn(0f, 1f) / 0.18f).coerceIn(0f, 2.2f)
+    // Scale caller optical contract by user's SpatialGlassTuning multipliers (new crystal 默认 = 1.0x)
+    val blurScale = (tuning.frost.coerceIn(0f, 1f) / 0.28f).coerceIn(0f, 2.6f)
+    val tintScale = (tuning.tint.coerceIn(0f, 1f) / 0.24f).coerceIn(0f, 2.4f)
+    val refractScale = (tuning.refraction.coerceIn(0f, 1f) / 0.28f).coerceIn(0f, 2.4f)
+    val heightScale = (tuning.lensHeight.coerceIn(0f, 1f) / 0.22f).coerceIn(0f, 2.2f)
     val blurDp = if (blurRadius > 0.dp) maxOf((blurRadius * blurScale).coerceIn(0.dp, 28.dp), minBlurRadius) else 0.dp
     val baseTint = maxOf((tintAlpha * tintScale).coerceIn(0f, 0.90f), minTintAlpha)
     val rawRefractDp = (lensAmount * refractScale).coerceIn(0.dp, 72.dp)
     val rawHeightDp = (lensHeight * heightScale).coerceIn(4.dp, 36.dp)
     val refractAmountDp = if (maxLensAmount != Dp.Unspecified) minOf(rawRefractDp, maxLensAmount) else rawRefractDp
-    val refractHeightDp = if (maxLensAmount != Dp.Unspecified) minOf(rawHeightDp, 10.dp) else rawHeightDp
-    val useChromatic = tuning.chromatic && allowChromatic
+    val refractHeightDp = if (maxLensAmount != Dp.Unspecified) minOf(rawHeightDp, 14.dp) else rawHeightDp
+    val useChromatic = (tuning.chromatic || chromaticAberration) && allowChromatic
 
     val pressed = if (interactionSource != null) {
         interactionSource.collectIsPressedAsState().value
@@ -323,13 +414,14 @@ fun Modifier.echoLiquidGlass(
     }
 
     val densityScale = LocalDensity.current.density
-    val adaptiveRenderEffect = remember(tuning.experimentalAdaptive, densityScale) {
+    val adaptiveStrengthTarget = if (tuning.frost < 0.20f) 0.20f else 0.35f
+    val adaptiveRenderEffect = remember(tuning.experimentalAdaptive, densityScale, adaptiveStrengthTarget) {
         if (tuning.experimentalAdaptive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val cacheKey = (densityScale * 100f).toInt()
+            val cacheKey = (densityScale * 100f).toInt() * 100 + (adaptiveStrengthTarget * 100f).toInt()
             sharedMercuryOpticsEffectCache.getOrPut(cacheKey) {
                 try {
                     val adaptiveShader = RuntimeShader(ECHO_MERCURY_OPTICS_AGSL).apply {
-                        setFloatUniform("adaptiveStrength", 0.90f)
+                        setFloatUniform("adaptiveStrength", adaptiveStrengthTarget)
                         setFloatUniform("densityScale", densityScale)
                     }
                     RenderEffect.createRuntimeShaderEffect(adaptiveShader, "content")
@@ -347,45 +439,49 @@ fun Modifier.echoLiquidGlass(
         backdrop = backdrop,
         shape = { g2Shape },
         effects = {
-            if (tuning.vibrancy) {
+            if (tuning.vibrancy && glassIntensity > 0.15f) {
                 vibrancy()
             }
-            if (blurRadius > 0.dp && blurDp > 0.1.dp) {
-                blur(blurDp.toPx())
+            val effBlurPx = blurDp.toPx() * glassIntensity
+            if (blurRadius > 0.dp && effBlurPx > 0.25f) {
+                blur(effBlurPx)
             }
-            if (refractAmountDp > 0.5.dp) {
+            val effRefractPx = refractAmountDp.toPx() * glassIntensity
+            if (effRefractPx > 0.5f) {
                 val pressBoost = 1f + 0.18f * pressProgress
                 lens(
-                    refractionHeight = refractHeightDp.toPx() * pressBoost,
-                    refractionAmount = refractAmountDp.toPx() * pressBoost,
+                    refractionHeight = (refractHeightDp.toPx() * glassIntensity * pressBoost).coerceAtLeast(1f),
+                    refractionAmount = effRefractPx * pressBoost,
                     depthEffect = tuning.depthEffect,
                     chromaticAberration = useChromatic
                 )
             }
-            if (adaptiveRenderEffect != null) {
+            if (adaptiveRenderEffect != null && glassIntensity > 0.25f) {
                 effect(adaptiveRenderEffect)
             }
         },
         highlight = {
-            if (tuning.darkEdge) {
-                Highlight.Default.copy(alpha = 0.90f)
-            } else {
-                Highlight.Default
-            }
+            val hAlpha = (if (tuning.darkEdge) 0.65f else 0.55f) * glassIntensity
+            Highlight.Default.copy(alpha = hAlpha.coerceIn(0f, 1f))
         },
         shadow = {
-            val liftAlpha = if (tuning.darkEdge) {
+            val liftAlpha = (if (tuning.darkEdge) {
                 (shadowAlpha * 0.75f).coerceIn(0.04f, 0.14f)
             } else {
                 shadowAlpha
-            }
+            }) * glassIntensity
             Shadow(
                 radius = shadowRadius,
                 offset = DpOffset(0.dp, shadowOffsetY),
-                color = Color.Black.copy(alpha = liftAlpha)
+                color = Color.Black.copy(alpha = liftAlpha.coerceIn(0f, 0.20f))
             )
         },
-        innerShadow = null,
+        innerShadow = {
+            InnerShadow(
+                radius = (cornerRadius * 0.26f).coerceIn(4.dp, 8.dp),
+                alpha = (0.22f * glassIntensity).coerceIn(0.08f, 0.28f)
+            )
+        },
         layerBlock = if (interactionSource != null) {
             {
                 val s = 1f + 0.042f * pressProgress
@@ -394,15 +490,15 @@ fun Modifier.echoLiquidGlass(
             }
         } else null,
         onDrawSurface = {
-            val effectiveTint = (baseTint + 0.08f * pressProgress).coerceIn(0f, 0.94f)
+            val effectiveTint = ((baseTint + 0.08f * pressProgress) * glassIntensity).coerceIn(0f, 0.94f)
             drawRect(Color.White.copy(alpha = effectiveTint))
             if (pressProgress > 0.01f && touchPoint != Offset.Unspecified) {
                 val glowRadius = (maxOf(size.width, size.height) * 0.65f).coerceAtLeast(64.dp.toPx())
                 drawRect(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = (0.36f * pressProgress).coerceIn(0f, 0.44f)),
-                            Color.White.copy(alpha = (0.14f * pressProgress).coerceIn(0f, 0.22f)),
+                            Color.White.copy(alpha = (0.36f * pressProgress * glassIntensity).coerceIn(0f, 0.44f)),
+                            Color.White.copy(alpha = (0.14f * pressProgress * glassIntensity).coerceIn(0f, 0.22f)),
                             Color.Transparent
                         ),
                         center = touchPoint,
@@ -410,51 +506,34 @@ fun Modifier.echoLiquidGlass(
                     )
                 )
             }
+            val cached = outlineCache.outline?.takeIf {
+                outlineCache.size == size && outlineCache.dir == layoutDirection && outlineCache.density == density
+            } ?: g2Shape.createOutline(size, layoutDirection, this).also {
+                outlineCache.size = size
+                outlineCache.dir = layoutDirection
+                outlineCache.density = density
+                outlineCache.outline = it
+            }
+            val sheenBoost = (innerSheenAlpha * 0.6f + 0.12f * pressProgress).coerceIn(0f, 0.25f)
+            val diagonalSpecular = Brush.linearGradient(
+                0.00f to Color.White.copy(alpha = ((0.85f + sheenBoost) * glassIntensity).coerceIn(0f, 0.96f)),
+                0.22f to Color.White.copy(alpha = (0.14f * glassIntensity).coerceIn(0f, 0.30f)),
+                0.50f to Color.Transparent,
+                0.78f to Color.White.copy(alpha = (0.12f * glassIntensity).coerceIn(0f, 0.28f)),
+                1.00f to Color.White.copy(alpha = ((0.65f + sheenBoost * 0.8f) * glassIntensity).coerceIn(0f, 0.88f)),
+                start = Offset.Zero,
+                end = Offset(size.width, size.height)
+            )
+            drawOutline(
+                outline = cached,
+                brush = diagonalSpecular,
+                style = Stroke(width = 0.9.dp.toPx())
+            )
             if (tuning.darkEdge) {
-                val topRimH = 2.0.dp.toPx()
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = (0.76f + 0.14f * pressProgress).coerceIn(0f, 0.94f)),
-                            Color.Transparent
-                        ),
-                        startY = 0f,
-                        endY = topRimH
-                    )
-                )
-                val bottomRimH = 1.4.dp.toPx()
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.36f)),
-                        startY = (size.height - bottomRimH).coerceAtLeast(0f),
-                        endY = size.height
-                    )
-                )
-                val edgeStroke = 1.0.dp.toPx()
-                val cached = outlineCache.outline?.takeIf {
-                    outlineCache.size == size && outlineCache.dir == layoutDirection && outlineCache.density == density
-                } ?: g2Shape.createOutline(size, layoutDirection, this).also {
-                    outlineCache.size = size
-                    outlineCache.dir = layoutDirection
-                    outlineCache.density = density
-                    outlineCache.outline = it
-                }
                 drawOutline(
                     outline = cached,
-                    color = Color.Black.copy(alpha = 0.085f),
-                    style = Stroke(width = edgeStroke)
-                )
-            } else {
-                val sheenHeight = 2.dp.toPx()
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = (0.64f + 0.20f * pressProgress).coerceIn(0f, 0.88f)),
-                            Color.Transparent
-                        ),
-                        startY = 0f,
-                        endY = sheenHeight
-                    )
+                    color = Color.Black.copy(alpha = 0.04f * glassIntensity),
+                    style = Stroke(width = 0.6.dp.toPx())
                 )
             }
         }
@@ -473,45 +552,79 @@ fun Modifier.echoLiquidGlassLens(
     scaleYBoost: Float = 0.18f,
     extraScaleX: Float = 0f,
     extraScaleY: Float = 0f,
-    lensHeight: Dp = 6.5.dp,
-    lensAmount: Dp = 18.dp
+    lensHeight: Dp = 11.dp,
+    lensAmount: Dp = 20.dp,
+    kineticChromatic: Boolean = false,
+    allowChromatic: Boolean = true,
+    surfaceTintAlpha: Float = 0.16f
 ): Modifier {
     val tokens = LocalUxjlTokens.current
     val tuning = LocalSpatialGlassTuning.current
     if (!tokens.isLiquidGlass || backdrop == null || morph <= 0.01f || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
         return this
     }
-    val refractScale = 0.30f + 1.60f * tuning.refraction.coerceIn(0f, 1f)
+    val refractScale = (0.45f + 1.95f * tuning.refraction.coerceIn(0f, 1f)).coerceIn(0.45f, 2.2f)
     val g2Shape = remember(cornerRadius) { echoG2Shape(cornerRadius) }
+    val outlineCache = remember(g2Shape) { EchoCachedOutline() }
     return this.drawBackdrop(
         backdrop = backdrop,
         shape = { g2Shape },
         effects = {
             vibrancy()
-            val clampedHeight = (lensHeight.toPx() * morph * refractScale).coerceAtMost(6.5.dp.toPx())
-            val clampedAmount = (lensAmount.toPx() * morph * refractScale).coerceAtMost(10.dp.toPx())
+            val clampedHeight = (lensHeight.toPx() * morph * refractScale).coerceAtMost(14.dp.toPx())
+            val clampedAmount = (lensAmount.toPx() * morph * refractScale).coerceAtMost(24.dp.toPx())
             lens(
-                refractionHeight = clampedHeight,
-                refractionAmount = clampedAmount,
+                refractionHeight = clampedHeight.coerceAtLeast(1f),
+                refractionAmount = clampedAmount.coerceAtLeast(1f),
                 depthEffect = tuning.depthEffect,
-                chromaticAberration = tuning.chromatic
+                chromaticAberration = (allowChromatic && tuning.chromatic) || kineticChromatic
             )
         },
-        highlight = { Highlight.Default.copy(alpha = (0.98f * morph).coerceIn(0f, 1f)) },
+        highlight = { Highlight.Default.copy(alpha = (0.95f * morph).coerceIn(0f, 1f)) },
         shadow = {
             Shadow(
                 radius = 12.dp,
                 offset = DpOffset(0.dp, 3.dp),
-                color = Color.Black.copy(alpha = 0.05f * morph)
+                color = Color.Black.copy(alpha = (0.06f * morph).coerceIn(0f, 0.14f))
             )
         },
-        innerShadow = null,
+        innerShadow = {
+            InnerShadow(
+                radius = 5.dp,
+                alpha = (0.42f * morph).coerceIn(0f, 0.60f)
+            )
+        },
         layerBlock = {
             scaleX = (1f + scaleXBoost * morph + extraScaleX).coerceAtLeast(0.82f)
             scaleY = (1f + scaleYBoost * morph + extraScaleY).coerceAtLeast(0.82f)
         },
         onDrawSurface = {
-            drawRect(Color.White.copy(alpha = 0.08f * morph))
+            drawRect(Color.White.copy(alpha = (surfaceTintAlpha * morph).coerceIn(0f, 0.24f)))
+            val cached = outlineCache.outline?.takeIf {
+                outlineCache.size == size && outlineCache.dir == layoutDirection && outlineCache.density == density
+            } ?: g2Shape.createOutline(size, layoutDirection, this).also {
+                outlineCache.size = size
+                outlineCache.dir = layoutDirection
+                outlineCache.density = density
+                outlineCache.outline = it
+            }
+            drawOutline(
+                outline = cached,
+                brush = Brush.linearGradient(
+                    0.00f to Color.White.copy(alpha = (0.72f * morph).coerceIn(0f, 0.88f)),
+                    0.28f to Color.Transparent,
+                    0.72f to Color.Transparent,
+                    1.00f to Color.White.copy(alpha = (0.52f * morph).coerceIn(0f, 0.74f)),
+                    start = Offset.Zero,
+                    end = Offset(size.width, size.height)
+                ),
+                style = Stroke(width = 0.75.dp.toPx())
+            )
+            drawOutline(
+                outline = cached,
+                color = Color.Black.copy(alpha = (0.05f * morph).coerceIn(0f, 0.10f)),
+                style = Stroke(width = 0.5.dp.toPx())
+            )
         }
     )
 }
@@ -653,7 +766,7 @@ fun EchoLiquidSwitch(
     val tuning = LocalSpatialGlassTuning.current
     val trackBackdrop = rememberLayerBackdrop()
     val offTrackColor = tokens.textPrimary.copy(alpha = 0.16f)
-    val onTrackColor = tokens.textPrimary
+    val onTrackColor = tokens.accent
 
     Box(
         modifier = modifier
@@ -747,9 +860,9 @@ fun EchoLiquidSwitch(
                         blur((2.dp.toPx() * (1f - clampedMorph)).coerceAtLeast(0.1f))
                         if (clampedMorph > 0.02f) {
                             lens(
-                                refractionHeight = 6.dp.toPx() * clampedMorph,
-                                refractionAmount = 14.dp.toPx() * clampedMorph,
-                                chromaticAberration = tuning.chromatic
+                                refractionHeight = 8.dp.toPx() * clampedMorph,
+                                refractionAmount = 18.dp.toPx() * clampedMorph,
+                                chromaticAberration = tuning.chromatic || isTouching
                             )
                         }
                     },
@@ -775,7 +888,15 @@ fun EchoLiquidSwitch(
                     },
                     onDrawSurface = {
                         val m = glassMorph.coerceIn(0f, 1f)
-                        drawRect(Color.White.copy(alpha = (1f - 0.84f * m).coerceIn(0f, 1f)))
+                        drawRect(Color.White.copy(alpha = (1f - 0.88f * m).coerceIn(0f, 1f)))
+                        if (m > 0.05f) {
+                            val outline = CircleShape.createOutline(size, layoutDirection, this)
+                            drawOutline(
+                                outline = outline,
+                                color = Color.Black.copy(alpha = (0.10f * m).coerceIn(0f, 0.16f)),
+                                style = Stroke(width = 0.65.dp.toPx())
+                            )
+                        }
                     }
                 )
                 .size(width = 30.dp, height = 24.dp)
@@ -1064,7 +1185,7 @@ fun EchoLiquidSlider(
                         .fillMaxWidth(fraction.coerceIn(0.001f, 1f))
                         .height(6.dp)
                         .clip(CircleShape)
-                        .background(tokens.textPrimary)
+                        .background(tokens.accent)
                 )
             }
         }
@@ -1115,8 +1236,9 @@ fun EchoLiquidSlider(
                             scaleYBoost = 0.42f,
                             extraScaleX = stretchX,
                             extraScaleY = stretchY,
-                            lensHeight = 6.dp,
-                            lensAmount = 16.dp
+                            lensHeight = 9.dp,
+                            lensAmount = 20.dp,
+                            kineticChromatic = smoothVelStretch > 0.05f
                         )
                 )
             }

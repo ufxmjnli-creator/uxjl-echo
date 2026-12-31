@@ -1,6 +1,9 @@
 package top.uxjl.echo.ui.theme
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -182,6 +185,7 @@ data class UxjlTokens(
     val bloomLower: Color,
     val isDark: Boolean,
     val isLiquidGlass: Boolean = false,
+    val glassIntensity: Float = 0f,
     val theme: EchoUiTheme = EchoUiTheme.ECHO_2019,
     val containerCorner: Dp = 12.dp,
     val navPillCorner: Dp = 10.dp,
@@ -276,6 +280,7 @@ val LiquidGlassUxjlTokens = UxjlTokens(
     bloomLower = Color(0xFFB2E5F5),
     isDark = false,
     isLiquidGlass = true,
+    glassIntensity = 1f,
     theme = EchoUiTheme.ECHO_2024,
     containerCorner = 22.dp,
     navPillCorner = 50.dp,
@@ -287,32 +292,32 @@ val LocalUxjlTokens = compositionLocalOf { LightUxjlTokens }
 private fun easedRadialStops(color: Color, maxAlpha: Float, steps: Int = 12): Array<Pair<Float, Color>> {
     return Array(steps) { idx ->
         val t = idx.toFloat() / (steps - 1).toFloat()
-        val alpha = maxAlpha * (1f - t).pow(2.4f)
+        val alpha = maxAlpha * (1f - t).pow(1.8f)
         t to color.copy(alpha = alpha.coerceIn(0f, 1f))
     }
 }
 
 fun Modifier.arcAmbientCanvas(tokens: UxjlTokens): Modifier = this.drawWithCache {
-    val isGlass = tokens.isLiquidGlass
-    val topLeftBrush = if (isGlass) {
+    val g = tokens.glassIntensity.coerceIn(0f, 1f)
+    val topLeftBrush = if (g > 0.01f) {
         Brush.radialGradient(
-            colorStops = easedRadialStops(tokens.bloomTopLeft, 0.42f),
+            colorStops = easedRadialStops(tokens.bloomTopLeft, 0.50f * g),
             center = Offset(size.width * 0.12f, size.height * 0.08f),
-            radius = maxOf(size.width, size.height) * 0.62f
+            radius = maxOf(size.width, size.height) * 0.44f
         )
     } else null
-    val topRightBrush = if (isGlass) {
+    val topRightBrush = if (g > 0.01f) {
         Brush.radialGradient(
-            colorStops = easedRadialStops(tokens.bloomTopRight, 0.36f),
+            colorStops = easedRadialStops(tokens.bloomTopRight, 0.44f * g),
             center = Offset(size.width * 0.86f, size.height * 0.16f),
-            radius = maxOf(size.width, size.height) * 0.56f
+            radius = maxOf(size.width, size.height) * 0.40f
         )
     } else null
-    val lowerBrush = if (isGlass) {
+    val lowerBrush = if (g > 0.01f) {
         Brush.radialGradient(
-            colorStops = easedRadialStops(tokens.bloomLower, 0.34f),
+            colorStops = easedRadialStops(tokens.bloomLower, 0.42f * g),
             center = Offset(size.width * 0.28f, size.height * 0.86f),
-            radius = maxOf(size.width, size.height) * 0.58f
+            radius = maxOf(size.width, size.height) * 0.42f
         )
     } else null
     onDrawBehind {
@@ -422,7 +427,14 @@ fun EchoTheme(
             fromTokens = lerpUxjlTokens(fromTokens, activeTarget, transitionProgress.value)
             activeTarget = targetTokens
             transitionProgress.snapTo(0f)
-            transitionProgress.animateTo(1f, EchoMotion.effectsDefault())
+            transitionProgress.animateTo(
+                1f,
+                spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = 340f,
+                    visibilityThreshold = 0.001f
+                )
+            )
         }
     }
 
@@ -491,30 +503,57 @@ fun EchoTheme(
     }
 }
 
+private const val WCAG_MID_LUMINANCE = 0.179f
+
+private fun smoothstep01(edge0: Float, edge1: Float, x: Float): Float {
+    val u = ((x - edge0) / (edge1 - edge0).coerceAtLeast(1e-4f)).coerceIn(0f, 1f)
+    return u * u * (3f - 2f * u)
+}
+
 private fun lerpUxjlTokens(start: UxjlTokens, stop: UxjlTokens, fraction: Float): UxjlTokens {
     val t = fraction.coerceIn(0f, 1f)
+    val bgCanvas = lerpColor(start.bgCanvas, stop.bgCanvas, t)
+    val bgSurface = lerpColor(start.bgSurface, stop.bgSurface, t)
+    val bgSurfaceSolid = lerpColor(start.bgSurfaceSolid, stop.bgSurfaceSolid, t)
+    val bgSubtle = lerpColor(start.bgSubtle, stop.bgSubtle, t)
+
+    // Continuous glass intensity with softened leading/trailing edges prevents frame-0 glass pop/evaporation
+    val glassCurve = smoothstep01(0.10f, 0.92f, t)
+    val glassIntensity = (start.glassIntensity + (stop.glassIntensity - start.glassIntensity) * glassCurve).coerceIn(0f, 1f)
+
+    // On light <-> dark transitions, keep ink locked to the high-contrast side of WCAG mid-luminance (0.179)
+    // so text/icons maintain >= 4.0:1 contrast on every frame instead of crossing mid-gray at 1.0:1.
+    val crossesPolarity = start.isDark != stop.isDark
+    val isDarkNow = if (crossesPolarity) bgCanvas.luminance() < WCAG_MID_LUMINANCE else stop.isDark
+    val inkTokens = if (crossesPolarity) {
+        if (isDarkNow == stop.isDark) stop else start
+    } else null
+
     return stop.copy(
-        bgCanvas = lerpColor(start.bgCanvas, stop.bgCanvas, t),
-        bgSurface = lerpColor(start.bgSurface, stop.bgSurface, t),
-        bgSurfaceSolid = lerpColor(start.bgSurfaceSolid, stop.bgSurfaceSolid, t),
-        bgSubtle = lerpColor(start.bgSubtle, stop.bgSubtle, t),
+        bgCanvas = bgCanvas,
+        bgSurface = bgSurface,
+        bgSurfaceSolid = bgSurfaceSolid,
+        bgSubtle = bgSubtle,
         borderHairline = lerpColor(start.borderHairline, stop.borderHairline, t),
         borderSpecularTop = lerpColor(start.borderSpecularTop, stop.borderSpecularTop, t),
         borderSpecularBottom = lerpColor(start.borderSpecularBottom, stop.borderSpecularBottom, t),
-        textPrimary = lerpColor(start.textPrimary, stop.textPrimary, t),
-        textSecondary = lerpColor(start.textSecondary, stop.textSecondary, t),
-        textMuted = lerpColor(start.textMuted, stop.textMuted, t),
-        iconDefault = lerpColor(start.iconDefault, stop.iconDefault, t),
-        accent = lerpColor(start.accent, stop.accent, t),
-        accentSoft = lerpColor(start.accentSoft, stop.accentSoft, t),
-        green = lerpColor(start.green, stop.green, t),
-        greenSoft = lerpColor(start.greenSoft, stop.greenSoft, t),
-        amber = lerpColor(start.amber, stop.amber, t),
-        amberSoft = lerpColor(start.amberSoft, stop.amberSoft, t),
-        danger = lerpColor(start.danger, stop.danger, t),
+        textPrimary = inkTokens?.textPrimary ?: lerpColor(start.textPrimary, stop.textPrimary, t),
+        textSecondary = inkTokens?.textSecondary ?: lerpColor(start.textSecondary, stop.textSecondary, t),
+        textMuted = inkTokens?.textMuted ?: lerpColor(start.textMuted, stop.textMuted, t),
+        iconDefault = inkTokens?.iconDefault ?: lerpColor(start.iconDefault, stop.iconDefault, t),
+        accent = inkTokens?.accent ?: lerpColor(start.accent, stop.accent, t),
+        accentSoft = inkTokens?.accentSoft ?: lerpColor(start.accentSoft, stop.accentSoft, t),
+        green = inkTokens?.green ?: lerpColor(start.green, stop.green, t),
+        greenSoft = inkTokens?.greenSoft ?: lerpColor(start.greenSoft, stop.greenSoft, t),
+        amber = inkTokens?.amber ?: lerpColor(start.amber, stop.amber, t),
+        amberSoft = inkTokens?.amberSoft ?: lerpColor(start.amberSoft, stop.amberSoft, t),
+        danger = inkTokens?.danger ?: lerpColor(start.danger, stop.danger, t),
         bloomTopLeft = lerpColor(start.bloomTopLeft, stop.bloomTopLeft, t),
         bloomTopRight = lerpColor(start.bloomTopRight, stop.bloomTopRight, t),
         bloomLower = lerpColor(start.bloomLower, stop.bloomLower, t),
+        isDark = isDarkNow,
+        isLiquidGlass = glassIntensity > 0.01f,
+        glassIntensity = glassIntensity,
         containerCorner = lerpDp(start.containerCorner, stop.containerCorner, t),
         navPillCorner = lerpDp(start.navPillCorner, stop.navPillCorner, t),
         tagCorner = lerpDp(start.tagCorner, stop.tagCorner, t)

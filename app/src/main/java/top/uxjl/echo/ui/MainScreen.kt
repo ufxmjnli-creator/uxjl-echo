@@ -130,7 +130,16 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import android.graphics.RenderEffect
+import android.graphics.Shader
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.foundation.layout.requiredHeight
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -154,6 +163,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -192,7 +202,10 @@ import top.uxjl.echo.ui.theme.EchoUiZhFontFamily
 import top.uxjl.echo.ui.theme.LocalUxjlTokens
 import top.uxjl.echo.ui.theme.arcAmbientCanvas
 import top.uxjl.echo.ui.theme.LocalLiquidGlassBackdrop
+import top.uxjl.echo.ui.theme.LocalSpatialGlassMotionDriver
 import top.uxjl.echo.ui.theme.LocalSpatialGlassTuning
+import top.uxjl.echo.ui.theme.SpatialGlassMotionDriver
+import top.uxjl.echo.ui.theme.rememberAnimatedSpatialGlassTuning
 import top.uxjl.echo.ui.theme.SpatialGlassTuning
 import top.uxjl.echo.ui.theme.EchoGlassModalHost
 import top.uxjl.echo.ui.theme.EchoHaptics
@@ -284,6 +297,24 @@ fun MainScreen(
     var returnToDetailAfterThread by remember { mutableStateOf<NotificationEntity?>(null) }
     var activeThreadKey by remember { mutableStateOf<String?>(null) }
     var selectedAppPkg by remember { mutableStateOf<String?>(null) }
+    var pendingNavClearApp by remember { mutableStateOf<NavView?>(null) }
+    LaunchedEffect(state.view, pendingNavClearApp) {
+        if (pendingNavClearApp != null && state.view == pendingNavClearApp) {
+            selectedAppPkg = null
+            pendingNavClearApp = null
+        }
+    }
+    val effectiveSelectedAppPkg = if (pendingNavClearApp != null && state.view == pendingNavClearApp) null else selectedAppPkg
+    val selectNavViewAtomic: (NavView) -> Unit = { targetNav ->
+        if (selectedAppPkg != null && state.view != targetNav) {
+            pendingNavClearApp = targetNav
+            viewModel.selectView(targetNav)
+        } else {
+            pendingNavClearApp = null
+            selectedAppPkg = null
+            viewModel.selectView(targetNav)
+        }
+    }
     var previewImagePath by remember { mutableStateOf<String?>(null) }
     var contextMenuItem by remember { mutableStateOf<NotificationEntity?>(null) }
     var contextMenuAnchor by remember { mutableStateOf<Rect?>(null) }
@@ -303,7 +334,7 @@ fun MainScreen(
         drawerScope.launch { drawerProgress.animateTo(0f, drawerSpring) }
     }
     fun scrollCurrentFeedToTop() {
-        val currentKey = "${state.view.name}::${selectedAppPkg.orEmpty()}"
+        val currentKey = "${state.view.name}::${effectiveSelectedAppPkg.orEmpty()}"
         val targetList = feedScrollStates[currentKey] ?: return
         drawerScope.launch {
             if (targetList.firstVisibleItemIndex > 0 || targetList.firstVisibleItemScrollOffset > 0) {
@@ -422,7 +453,10 @@ fun MainScreen(
                     viewModel.updateQuery("")
                     searchBarOpen = false
                 }
-                selectedAppPkg != null -> selectedAppPkg = null
+                selectedAppPkg != null -> {
+                    pendingNavClearApp = null
+                    selectedAppPkg = null
+                }
             }
         } catch (_: CancellationException) {
             if (scrubbingDrawer) {
@@ -439,22 +473,26 @@ fun MainScreen(
         animationSpec = EchoMotion.spatialDefault(),
         label = "root_modal_depth"
     )
+    val spatialGlassMotionDriver = remember { SpatialGlassMotionDriver() }
+    val rawGlassTuning = SpatialGlassTuning(
+        frost = state.flags.glassFrost,
+        tint = state.flags.glassTint,
+        refraction = state.flags.glassRefraction,
+        lensHeight = state.flags.glassLensHeight,
+        cardAlpha = state.flags.glassCardAlpha,
+        depthEffect = state.flags.glassDepthEffect,
+        chromatic = state.flags.glassChromatic,
+        vibrancy = state.flags.glassVibrancy,
+        darkEdge = state.flags.glassDarkEdge,
+        experimentalAdaptive = state.flags.glassExperimentalAdaptive
+    )
+    val animatedGlassTuning = rememberAnimatedSpatialGlassTuning(rawGlassTuning, spatialGlassMotionDriver)
     CompositionLocalProvider(
         LocalEchoToast provides echoToast,
         LocalModalDepthController provides modalDepthController,
         LocalLiquidGlassBackdrop provides glassBackdropState,
-        LocalSpatialGlassTuning provides SpatialGlassTuning(
-            frost = state.flags.glassFrost,
-            tint = state.flags.glassTint,
-            refraction = state.flags.glassRefraction,
-            lensHeight = state.flags.glassLensHeight,
-            cardAlpha = state.flags.glassCardAlpha,
-            depthEffect = state.flags.glassDepthEffect,
-            chromatic = state.flags.glassChromatic,
-            vibrancy = state.flags.glassVibrancy,
-            darkEdge = state.flags.glassDarkEdge,
-            experimentalAdaptive = state.flags.glassExperimentalAdaptive
-        )
+        LocalSpatialGlassMotionDriver provides spatialGlassMotionDriver,
+        LocalSpatialGlassTuning provides animatedGlassTuning
     ) {
     Box(
         modifier = Modifier.fillMaxSize()
@@ -465,11 +503,20 @@ fun MainScreen(
                 .liquidGlassBackdropSource(glassBackdropState, enabled = tokens.isLiquidGlass)
                 .arcAmbientCanvas(tokens)
         )
-    val contextBgBlur by animateDpAsState(
-        targetValue = if (tokens.isLiquidGlass && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && contextMenuItem != null) 12.dp else 0.dp,
-        animationSpec = EchoMotion.effectsDefault(),
-        label = "context_overlay_bg_blur"
-    )
+    val focusManager = LocalFocusManager.current
+    val contextOverlayProgress = remember { Animatable(0f) }
+    LaunchedEffect(contextMenuItem != null) {
+        if (contextMenuItem != null) {
+            focusManager.clearFocus(force = true)
+            contextOverlayProgress.animateTo(1f, EchoMotion.effectsDefault())
+        } else {
+            contextOverlayProgress.animateTo(0f, EchoMotion.effectsFast())
+        }
+    }
+    val overlayProgressVal = contextOverlayProgress.value.coerceIn(0f, 1f)
+    val hiddenOverlayItemId = if (contextMenuItem != null || overlayProgressVal > 0.01f) {
+        contextMenuItem?.id ?: lastContextItem?.id
+    } else null
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
@@ -487,8 +534,16 @@ fun MainScreen(
                     Modifier.semantics { hideFromAccessibility() }
                 } else Modifier
             )
-            .liquidGlassBackdropSource(mainUiBackdrop, enabled = tokens.isLiquidGlass && contextMenuItem != null)
-            .then(if (contextBgBlur > 0.2.dp) Modifier.blur(contextBgBlur) else Modifier)
+            .liquidGlassBackdropSource(mainUiBackdrop, enabled = tokens.isLiquidGlass && (contextMenuItem != null || overlayProgressVal > 0.01f))
+            .graphicsLayer {
+                if (tokens.isLiquidGlass && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    val p = contextOverlayProgress.value.coerceIn(0f, 1f)
+                    val blurPx = (12f * p * p).dp.toPx()
+                    renderEffect = if (blurPx >= 0.5f) {
+                        RenderEffect.createBlurEffect(blurPx, blurPx, Shader.TileMode.CLAMP).asComposeRenderEffect()
+                    } else null
+                }
+            }
             .statusBarsPadding()
     ) {
         val windowWidth = maxWidth
@@ -519,16 +574,29 @@ fun MainScreen(
                 Row(
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    val sidebarWidth = if (isTabletLandscape3Pane) {
-                        (windowWidth * 0.24f).coerceIn(248.dp, 280.dp)
-                    } else {
-                        val minW = (240f * fontScale.coerceAtMost(1.35f)).dp
-                        (windowWidth * 0.36f).coerceIn(minW, 340.dp)
+                    val fsDelta = (fontScale - 1f).coerceIn(0f, 0.5f)
+                    val paneGap = when {
+                        windowWidth < 840.dp -> 16.dp
+                        else -> 20.dp
+                    }
+                    val sidebarWidth = when {
+                        isTabletLandscape3Pane || windowWidth >= 1200.dp -> {
+                            (windowWidth * 0.24f * (1f + fsDelta * 0.20f)).coerceIn(248.dp, 320.dp)
+                        }
+                        windowWidth >= 840.dp -> {
+                            (windowWidth * 0.28f * (1f + fsDelta * 0.25f)).coerceIn(220.dp, 300.dp)
+                        }
+                        else -> {
+                            // Medium foldable portrait (600-839dp): guarantee right pane >= 360dp, sidebar 30-33%
+                            val rawW = windowWidth * 0.30f * (1f + fsDelta * 0.35f)
+                            val maxAllowed = minOf(260.dp, windowWidth - 360.dp - paneGap)
+                            rawW.coerceIn(180.dp, maxOf(180.dp, maxAllowed))
+                        }
                     }
                     val leftMod = Modifier.width(sidebarWidth).fillMaxHeight()
                     LargeScreenAppDirectoryPane(
                         state = state,
-                        selectedAppKey = selectedAppPkg,
+                        selectedAppKey = effectiveSelectedAppPkg,
                         hasListenerPermission = hasListenerPermission,
                         settingsActive = showSettings,
                         compactRows = compactSidebarRows,
@@ -542,14 +610,23 @@ fun MainScreen(
                         },
                         onRetapActive = { scrollCurrentFeedToTop() },
                         onSelectAppKey = { appKey ->
+                            val wasPendingClipboard = pendingNavClearApp == NavView.CLIPBOARD
                             showSettings = false
                             activeDetailItem = null
                             returnToDetailAfterThread = null
                             activeThreadKey = null
+                            pendingNavClearApp = null
                             selectedAppPkg = appKey
-                            if (appKey != null && state.view == NavView.CLIPBOARD) {
+                            if (appKey != null && (state.view == NavView.CLIPBOARD || wasPendingClipboard)) {
                                 viewModel.selectView(NavView.ALL)
                             }
+                        },
+                        onSelectNavView = { targetNav ->
+                            showSettings = false
+                            activeDetailItem = null
+                            returnToDetailAfterThread = null
+                            activeThreadKey = null
+                            selectNavViewAtomic(targetNav)
                         },
                         onGrantPermission = { openNotificationListenerSettings(context) },
                         viewModel = viewModel,
@@ -562,15 +639,7 @@ fun MainScreen(
                         modifier = leftMod
                     )
 
-                    Spacer(
-                        modifier = Modifier.width(
-                            when {
-                                isFoldablePortrait -> 10.dp
-                                isTabletLandscape3Pane -> 12.dp
-                                else -> 14.dp
-                            }
-                        )
-                    )
+                    Spacer(modifier = Modifier.width(paneGap))
 
                     val rightPaneHostMod = Modifier.weight(1f).fillMaxHeight()
                     val largePaneKey = when {
@@ -590,9 +659,10 @@ fun MainScreen(
                                     fadeIn(EchoMotion.effectsFast()))
                                     .togetherWith(fadeOut(EchoMotion.effectsFast()))
                                 isBackToFeed -> (slideInHorizontally(EchoMotion.spatialDefault()) { -it / 20 } +
-                                    fadeIn(EchoMotion.effectsFast()))
-                                    .togetherWith(slideOutHorizontally(EchoMotion.spatialExit()) { it / 18 } +
-                                        fadeOut(EchoMotion.effectsFast()))
+                                    fadeIn(tween(160, delayMillis = 60, easing = LinearOutSlowInEasing)))
+                                    .togetherWith(slideOutHorizontally(EchoMotion.spatialExit()) { it / 16 } +
+                                        fadeOut(tween(90, easing = FastOutLinearInEasing)))
+                                    .apply { targetContentZIndex = -1f }
                                 else -> fadeIn(EchoMotion.effectsFast())
                                     .togetherWith(fadeOut(EchoMotion.effectsFast()))
                             }
@@ -728,7 +798,7 @@ fun MainScreen(
                         }
                         LargeScreenContentFeedPane(
                             state = state,
-                            selectedAppKey = selectedAppPkg,
+                            selectedAppKey = effectiveSelectedAppPkg,
                             selectedItemId = if (isTabletLandscape3Pane) syncedDetail?.id else null,
                             selectedThreadKey = activeThreadKey,
                             hasListenerPermission = hasListenerPermission,
@@ -737,7 +807,7 @@ fun MainScreen(
                             listStateForKey = ::feedListStateFor,
                             onScrollToTop = ::scrollCurrentFeedToTop,
                             onDeleteItem = deleteWithUndo,
-                            activeContextItemId = contextMenuItem?.id,
+                            activeContextItemId = hiddenOverlayItemId,
                             onLongPressItem = { item, rect -> contextMenuAnchor = rect; contextMenuItem = item },
                             onOpenDetail = { activeDetailItem = it },
                             onOpenThread = { activeThreadKey = it.key },
@@ -758,7 +828,7 @@ fun MainScreen(
                         if (isTabletLandscape3Pane) {
                         Spacer(modifier = Modifier.width(16.dp))
                         val paneDetail = syncedDetail ?: state.filteredItems.firstOrNull {
-                            selectedAppPkg == null || "${it.packageName}::${if (it.isCloneApp) 1 else 0}" == selectedAppPkg
+                            effectiveSelectedAppPkg == null || "${it.packageName}::${if (it.isCloneApp) 1 else 0}" == effectiveSelectedAppPkg
                         }
                         Box(
                             modifier = Modifier
@@ -853,11 +923,11 @@ fun MainScreen(
                                 )
                         } else if (targetDepth < initialDepth) {
                             (slideInHorizontally(EchoMotion.spatialDefault()) { -it / 8 } +
-                                fadeIn(EchoMotion.effectsFast()))
+                                fadeIn(tween(160, delayMillis = 60, easing = LinearOutSlowInEasing)))
                                 .togetherWith(
-                                    slideOutHorizontally(EchoMotion.spatialExit()) { it / 6 } +
-                                        fadeOut(EchoMotion.effectsFast())
-                                )
+                                    slideOutHorizontally(EchoMotion.spatialExit()) { it / 5 } +
+                                        fadeOut(tween(90, easing = FastOutLinearInEasing))
+                                ).apply { targetContentZIndex = -1f }
                         } else {
                             fadeIn(EchoMotion.effectsFast()).togetherWith(fadeOut(EchoMotion.effectsFast()))
                         }
@@ -1066,12 +1136,12 @@ fun MainScreen(
                                             .echoLiquidGlass(
                                                 cornerRadius = 19.dp,
                                                 enabled = tokens.isLiquidGlass,
-                                                tintAlpha = 0.24f,
-                                                blurRadius = 4.dp,
-                                                lensHeight = 8.dp,
-                                                lensAmount = 16.dp,
+                                                tintAlpha = 0.20f,
+                                                blurRadius = 3.5.dp,
+                                                lensHeight = 10.dp,
+                                                lensAmount = 20.dp,
                                                 shadowRadius = 8.dp,
-                                                shadowAlpha = 0.10f,
+                                                shadowAlpha = 0.08f,
                                                 innerSheenAlpha = 0.10f,
                                                 interactionSource = sidebarBtnInteraction
                                             )
@@ -1128,12 +1198,12 @@ fun MainScreen(
                                             .echoLiquidGlass(
                                                 cornerRadius = 18.dp,
                                                 enabled = tokens.isLiquidGlass,
-                                                tintAlpha = 0.24f,
-                                                blurRadius = 4.dp,
-                                                lensHeight = 8.dp,
-                                                lensAmount = 16.dp,
+                                                tintAlpha = 0.20f,
+                                                blurRadius = 3.5.dp,
+                                                lensHeight = 10.dp,
+                                                lensAmount = 20.dp,
                                                 shadowRadius = 8.dp,
-                                                shadowAlpha = 0.10f,
+                                                shadowAlpha = 0.08f,
                                                 innerSheenAlpha = 0.10f,
                                                 interactionSource = searchBtnInteraction
                                             )
@@ -1161,12 +1231,19 @@ fun MainScreen(
 
                                 AnimatedVisibility(
                                     visible = searchBarOpen || state.query.isNotEmpty(),
-                                    enter = expandVertically(EchoMotion.spatialDefault()) + fadeIn(EchoMotion.effectsFast()),
-                                    exit = shrinkVertically(EchoMotion.spatialExit()) + fadeOut(EchoMotion.effectsFast())
+                                    enter = expandVertically(
+                                        animationSpec = spring(dampingRatio = 0.84f, stiffness = 560f, visibilityThreshold = IntSize(1, 1)),
+                                        expandFrom = Alignment.Top
+                                    ) + fadeIn(EchoMotion.effectsFast()),
+                                    exit = shrinkVertically(
+                                        animationSpec = EchoMotion.spatialExit(),
+                                        shrinkTowards = Alignment.Top
+                                    ) + fadeOut(EchoMotion.effectsFast())
                                 ) {
                                     val compactFocusRequester = remember { FocusRequester() }
                                     LaunchedEffect(searchBarOpen) {
                                         if (searchBarOpen) {
+                                            delay(60L)
                                             runCatching { compactFocusRequester.requestFocus() }
                                         }
                                     }
@@ -1180,11 +1257,11 @@ fun MainScreen(
                                             .echoLiquidGlass(
                                                 cornerRadius = 22.dp,
                                                 enabled = tokens.isLiquidGlass,
-                                                tintAlpha = 0.44f,
-                                                blurRadius = 14.dp,
-                                                lensHeight = 12.dp,
-                                                lensAmount = 24.dp,
-                                                shadowRadius = 10.dp
+                                                tintAlpha = 0.20f,
+                                                blurRadius = 3.5.dp,
+                                                lensHeight = 10.dp,
+                                                lensAmount = 20.dp,
+                                                shadowRadius = 8.dp
                                             )
                                     ) {
                                         Row(
@@ -1245,14 +1322,14 @@ fun MainScreen(
 
                                 LargeScreenContentFeedPane(
                                     state = state,
-                                    selectedAppKey = selectedAppPkg,
+                                    selectedAppKey = effectiveSelectedAppPkg,
                                     hasListenerPermission = hasListenerPermission,
                                     onGrantPermission = { openNotificationListenerSettings(context) },
                                     viewModel = viewModel,
                                     listStateForKey = ::feedListStateFor,
                                     onScrollToTop = ::scrollCurrentFeedToTop,
                                     onDeleteItem = deleteWithUndo,
-                                    activeContextItemId = contextMenuItem?.id,
+                                    activeContextItemId = hiddenOverlayItemId,
                                     onLongPressItem = { item, rect -> contextMenuAnchor = rect; contextMenuItem = item },
                                     onOpenDetail = { activeDetailItem = it },
                                     onOpenThread = { activeThreadKey = it.key },
@@ -1321,7 +1398,7 @@ fun MainScreen(
                                     CompositionLocalProvider(LocalLiquidGlassBackdrop provides compactDrawerBackdrop) {
                                     LargeScreenAppDirectoryPane(
                                         state = state,
-                                        selectedAppKey = selectedAppPkg,
+                                        selectedAppKey = effectiveSelectedAppPkg,
                                         hasListenerPermission = hasListenerPermission,
                                         settingsActive = showSettings,
                                         compactRows = compactSidebarRows,
@@ -1333,12 +1410,20 @@ fun MainScreen(
                                             scrollCurrentFeedToTop()
                                         },
                                         onSelectAppKey = { appKey ->
+                                            val wasPendingClipboard = pendingNavClearApp == NavView.CLIPBOARD
                                             showSettings = false
                                             returnToDetailAfterThread = null
+                                            pendingNavClearApp = null
                                             selectedAppPkg = appKey
-                                            if (appKey != null && state.view == NavView.CLIPBOARD) {
+                                            if (appKey != null && (state.view == NavView.CLIPBOARD || wasPendingClipboard)) {
                                                 viewModel.selectView(NavView.ALL)
                                             }
+                                            closeCompactDrawer()
+                                        },
+                                        onSelectNavView = { targetNav ->
+                                            showSettings = false
+                                            returnToDetailAfterThread = null
+                                            selectNavViewAtomic(targetNav)
                                             closeCompactDrawer()
                                         },
                                         onGrantPermission = {
@@ -1429,18 +1514,18 @@ fun MainScreen(
                         Modifier.echoLiquidGlass(
                             cornerRadius = 28.dp,
                             enabled = true,
-                            tintAlpha = 0.84f,
-                            blurRadius = 28.dp,
-                            lensHeight = 10.dp,
-                            lensAmount = 14.dp,
+                            tintAlpha = 0.72f,
+                            blurRadius = 22.dp,
+                            lensHeight = 12.dp,
+                            lensAmount = 18.dp,
                             chromaticAberration = false,
                             shadowRadius = 26.dp,
                             shadowAlpha = 0.14f,
                             shadowOffsetY = 10.dp,
                             innerSheenAlpha = 0.14f,
-                            minTintAlpha = 0.84f,
-                            minBlurRadius = 26.dp,
-                            maxLensAmount = 14.dp,
+                            minTintAlpha = 0.62f,
+                            minBlurRadius = 18.dp,
+                            maxLensAmount = 18.dp,
                             allowChromatic = false
                         )
                     } else Modifier
@@ -1489,12 +1574,7 @@ fun MainScreen(
             contextMenuBackProgress.animateTo(0f, EchoMotion.spatialSnappy())
         }
     }
-    AnimatedVisibility(
-        visible = contextMenuItem != null,
-        enter = EnterTransition.None,
-        exit = ExitTransition.None,
-        modifier = Modifier.fillMaxSize()
-    ) {
+    if (contextMenuItem != null || overlayProgressVal > 0.01f) {
         val menuItem = contextMenuItem ?: lastContextItem
         val anchor = contextMenuAnchor ?: lastContextAnchor
         if (menuItem != null) {
@@ -1510,7 +1590,7 @@ fun MainScreen(
                 WindowInsets.statusBars.asPaddingValues().calculateTopPadding().toPx() + 12.dp.toPx()
             }
             val navBottomPx = with(density) {
-                WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().toPx() + 14.dp.toPx()
+                WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().toPx() + 24.dp.toPx()
             }
             BoxWithConstraints(
                 modifier = Modifier.fillMaxSize()
@@ -1518,11 +1598,7 @@ fun MainScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .animateEnterExit(
-                            enter = fadeIn(animationSpec = EchoMotion.effectsDefault()),
-                            exit = fadeOut(animationSpec = EchoMotion.effectsFast())
-                        )
-                        .background(Color.Black.copy(alpha = if (tokens.isDark) 0.52f else 0.24f))
+                        .background(Color.Black.copy(alpha = (if (tokens.isDark) 0.44f else 0.22f) * overlayProgressVal))
                         .clickable(
                             indication = null,
                             interactionSource = remember { MutableInteractionSource() },
@@ -1558,18 +1634,25 @@ fun MainScreen(
                 }
 
                 val menuBackdrop = rememberCombinedGlassBackdrop(glassBackdropState, mainUiBackdrop)
+                val cloneScaleAnim = remember(menuItem.id) { Animatable(0.982f) }
+                LaunchedEffect(menuItem.id, contextMenuItem != null) {
+                    if (contextMenuItem != null) {
+                        cloneScaleAnim.snapTo(0.982f)
+                        cloneScaleAnim.animateTo(1.008f, EchoMotion.appleSpring(durationSec = 0.24f, bounce = 0.08f))
+                    } else {
+                        cloneScaleAnim.animateTo(if (contextDismissForNav) 0.96f else 1.0f, EchoMotion.spatialExit())
+                    }
+                }
                 val liftedCard: @Composable () -> Unit = {
                     Box(
                         modifier = Modifier
                             .width(cardWDp)
-                            .animateEnterExit(
-                                enter = scaleIn(EchoMotion.appleSpring(durationSec = 0.24f, bounce = 0.08f), initialScale = 0.992f),
-                                exit = if (contextDismissForNav) {
-                                    fadeOut(EchoMotion.effectsFast()) + scaleOut(EchoMotion.spatialExit(), targetScale = 0.96f)
-                                } else {
-                                    scaleOut(EchoMotion.spatialExit(), targetScale = 1.0f)
-                                }
-                            )
+                            .graphicsLayer {
+                                val s = cloneScaleAnim.value
+                                scaleX = s
+                                scaleY = s
+                                alpha = if (contextDismissForNav) overlayProgressVal else 1f
+                            }
                     ) {
                         NotificationCard(
                             item = menuItem,
@@ -1611,53 +1694,55 @@ fun MainScreen(
                     tokens.isDark -> 12.dp
                     else -> 8.dp
                 }
-                val menuTextAlpha = remember(menuItem.id) { Animatable(0f) }
+                val splitAnim = remember(menuItem.id) { Animatable(0f) }
                 LaunchedEffect(menuItem.id, contextMenuItem != null) {
                     if (contextMenuItem != null) {
-                        delay(36L)
-                        menuTextAlpha.animateTo(1f, EchoMotion.effectsFast())
+                        splitAnim.snapTo(0f)
+                        splitAnim.animateTo(1f, EchoMotion.appleSpring(durationSec = 0.28f, bounce = 0.18f))
                     } else {
-                        menuTextAlpha.animateTo(0f, EchoMotion.effectsFast())
+                        splitAnim.animateTo(0f, EchoMotion.spatialExit())
                     }
                 }
+                val splitProgress = splitAnim.value
+                val menuWidthDp = (cardWDp * 0.88f).coerceIn(248.dp, 310.dp)
+                val bridgeWidthDp = (cardWDp * 0.44f).coerceIn(132.dp, 180.dp)
                 val menuTransformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, if (placeMenuAbove) 1f else 0f)
                 val menuCard: @Composable () -> Unit = {
                     Surface(
-                        color = if (tokens.isLiquidGlass) Color.White.copy(alpha = 0.40f) else tokens.bgSurfaceSolid,
+                        color = if (tokens.isLiquidGlass) Color.Transparent else tokens.bgSurfaceSolid,
                         shape = echoG2Shape(menuCorner),
                         border = if (tokens.isLiquidGlass) null else arcGlassBorder(tokens),
                         shadowElevation = if (tokens.isLiquidGlass) 0.dp else 12.dp,
                         modifier = Modifier
-                            .width(248.dp)
+                            .width(menuWidthDp)
                             .graphicsLayer {
-                                val p = contextMenuBackProgress.value
-                                val sc = 1f - 0.08f * p
+                                val backP = contextMenuBackProgress.value
+                                val sp = splitProgress.coerceIn(0f, 1.15f)
+                                val sc = (0.86f + 0.14f * sp) * (1f - 0.08f * backP)
                                 scaleX = sc
                                 scaleY = sc
-                                alpha = (1f - 0.35f * p).coerceIn(0.4f, 1f)
+                                transformOrigin = menuTransformOrigin
+                                val tailAlpha = if (contextMenuItem != null) {
+                                    (sp / 0.45f).coerceIn(0f, 1f)
+                                } else if (contextDismissForNav) {
+                                    overlayProgressVal
+                                } else {
+                                    val t = (sp / 0.72f).coerceIn(0f, 1f)
+                                    t * t * (3f - 2f * t)
+                                }
+                                alpha = (tailAlpha * (1f - 0.35f * backP)).coerceIn(0f, 1f)
                             }
-                            .animateEnterExit(
-                                enter = scaleIn(
-                                    animationSpec = EchoMotion.appleSpring(durationSec = 0.24f, bounce = 0.14f),
-                                    initialScale = 0.88f,
-                                    transformOrigin = menuTransformOrigin
-                                ) + fadeIn(EchoMotion.effectsFast()),
-                                exit = scaleOut(
-                                    animationSpec = EchoMotion.spatialExit(),
-                                    targetScale = 0.90f,
-                                    transformOrigin = menuTransformOrigin
-                                ) + fadeOut(EchoMotion.effectsFast())
-                            )
                             .echoLiquidGlass(
                                 cornerRadius = menuCorner,
                                 enabled = tokens.isLiquidGlass,
-                                tintAlpha = 0.58f,
-                                blurRadius = 20.dp,
+                                tintAlpha = 0.34f,
+                                blurRadius = 14.dp,
                                 lensHeight = 16.dp,
-                                lensAmount = 32.dp,
-                                shadowRadius = 24.dp,
-                                shadowAlpha = 0.16f,
+                                lensAmount = 34.dp,
+                                shadowRadius = 22.dp,
+                                shadowAlpha = 0.15f,
                                 shadowOffsetY = 10.dp,
+                                innerSheenAlpha = 0.10f,
                                 backdropOverride = menuBackdrop
                             )
                     ) {
@@ -1665,30 +1750,32 @@ fun MainScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(vertical = 6.dp)
-                                .graphicsLayer { alpha = menuTextAlpha.value }
                         ) {
-                            ContextMenuActionRow("查看详情") {
+                            ContextMenuActionRow("查看详情", icon = EchoIcons.ChevronRight) {
                                 contextDismissForNav = true
                                 contextMenuItem = null
                                 activeDetailItem = menuItem
                             }
-                            ContextMenuActionRow("复制全文") {
+                            ContextMenuActionRow("复制全文", icon = EchoIcons.Copy) {
                                 contextMenuItem = null
                                 copyToClipboard(context, fullCopyText)
                                 echoToast.show("已复制全文", EchoToastKind.SUCCESS)
                             }
                             if (!menuItem.isClipboard) {
-                                ContextMenuActionRow("打开原应用") {
+                                ContextMenuActionRow("打开原应用", icon = EchoIcons.ExternalLink) {
                                     contextMenuItem = null
                                     handleJump(menuItem)
                                 }
                             }
-                            ContextMenuActionRow(if (menuItem.isStarred) "取消标星" else "标星") {
+                            ContextMenuActionRow(
+                                label = if (menuItem.isStarred) "取消标星" else "标星",
+                                icon = if (menuItem.isStarred) EchoIcons.StarFilled else EchoIcons.StarOutline
+                            ) {
                                 contextMenuItem = null
                                 viewModel.toggleStar(menuItem)
                             }
                             if (!menuItem.isClipboard) {
-                                ContextMenuActionRow("为这类通知建规则") {
+                                ContextMenuActionRow("为这类通知建规则", icon = EchoIcons.BellOff) {
                                     contextDismissForNav = true
                                     contextMenuItem = null
                                     rulePrefill = RulePrefill(
@@ -1699,8 +1786,12 @@ fun MainScreen(
                                     showSettings = true
                                 }
                             }
-                            HorizontalDivider(thickness = 0.5.dp, color = tokens.borderHairline)
-                            ContextMenuActionRow("删除", destructive = true) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                                thickness = 0.5.dp,
+                                color = tokens.borderHairline
+                            )
+                            ContextMenuActionRow("删除", destructive = true, icon = EchoIcons.Trash) {
                                 contextDismissForNav = true
                                 contextMenuItem = null
                                 deleteWithUndo(menuItem)
@@ -1709,11 +1800,6 @@ fun MainScreen(
                     }
                 }
 
-                val splitProgress by animateFloatAsState(
-                    targetValue = if (contextMenuItem != null) 1f else 0f,
-                    animationSpec = EchoMotion.spatialDefault(),
-                    label = "mercury_menu_split"
-                )
                 val liftShiftProgress = remember(menuItem.id) { Animatable(0f) }
                 LaunchedEffect(menuItem.id, contextMenuItem != null) {
                     if (contextMenuItem != null) {
@@ -1730,33 +1816,43 @@ fun MainScreen(
                                 Box(
                                     modifier = Modifier.graphicsLayer {
                                         if (tokens.isLiquidGlass) {
-                                            translationY = 22.dp.toPx() * (1f - splitProgress)
+                                            translationY = 28.dp.toPx() * (1f - splitProgress.coerceIn(0f, 1f))
                                         }
                                     }
                                 ) {
                                     menuCard()
                                 }
                                 Box(
-                                    modifier = Modifier.width(248.dp).height(10.dp),
+                                    modifier = Modifier.width(menuWidthDp).height(12.dp).zIndex(1f),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     if (tokens.isLiquidGlass) {
-                                        MercurySplitBridge(splitProgress = splitProgress)
+                                        MercurySplitBridge(
+                                            splitProgress = splitProgress,
+                                            bridgeWidth = bridgeWidthDp,
+                                            bridgeHeight = 26.dp,
+                                            modifier = Modifier.requiredHeight(26.dp)
+                                        )
                                     }
                                 }
                             } else {
                                 Box(
-                                    modifier = Modifier.width(248.dp).height(10.dp),
+                                    modifier = Modifier.width(menuWidthDp).height(12.dp).zIndex(1f),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     if (tokens.isLiquidGlass) {
-                                        MercurySplitBridge(splitProgress = splitProgress)
+                                        MercurySplitBridge(
+                                            splitProgress = splitProgress,
+                                            bridgeWidth = bridgeWidthDp,
+                                            bridgeHeight = 26.dp,
+                                            modifier = Modifier.requiredHeight(26.dp)
+                                        )
                                     }
                                 }
                                 Box(
                                     modifier = Modifier.graphicsLayer {
                                         if (tokens.isLiquidGlass) {
-                                            translationY = -22.dp.toPx() * (1f - splitProgress)
+                                            translationY = -28.dp.toPx() * (1f - splitProgress.coerceIn(0f, 1f))
                                         }
                                     }
                                 ) {
@@ -1771,9 +1867,10 @@ fun MainScreen(
                     val cardPlaceable = measurables[0].measure(loose)
                     val menuPlaceable = measurables[1].measure(loose)
                     val totalH = cardPlaceable.height + menuPlaceable.height
+                    val scaleBleedPx = (cardPlaceable.height * 0.012f * 0.5f).roundToInt()
                     val x = cardLeftPx.roundToInt()
                     val minY = statusTopPx.roundToInt()
-                    val maxBottom = (screenH - navBottomPx).roundToInt()
+                    val maxBottom = (screenH - navBottomPx).roundToInt() - scaleBleedPx
                     layout(constraints.maxWidth, constraints.maxHeight) {
                         val shiftT = liftShiftProgress.value
                         if (placeMenuAbove) {
@@ -1818,14 +1915,16 @@ private fun InlineDrilldownPane(
     val backInteraction = remember { MutableInteractionSource() }
     Column(
         modifier = modifier
+            .background(tokens.bgCanvas)
             .padding(top = 12.dp)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = if (tokens.isLiquidGlass) 12.dp else 16.dp, vertical = 4.dp),
+                .height(60.dp)
+                .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(if (tokens.isLiquidGlass) 8.dp else 10.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Surface(
                 onClick = onBack,
@@ -1834,21 +1933,23 @@ private fun InlineDrilldownPane(
                 shape = CircleShape,
                 border = if (tokens.isLiquidGlass) null else BorderStroke(0.75.dp, tokens.borderHairline),
                 modifier = Modifier
+                    .size(40.dp)
                     .echoLiquidGlass(
-                        cornerRadius = 17.dp,
+                        cornerRadius = 20.dp,
                         enabled = tokens.isLiquidGlass,
-                        tintAlpha = 0.24f,
-                        blurRadius = 4.dp,
-                        lensHeight = 8.dp,
-                        lensAmount = 16.dp,
+                        tintAlpha = 0.20f,
+                        blurRadius = 3.5.dp,
+                        lensHeight = 10.dp,
+                        lensAmount = 20.dp,
                         shadowRadius = 8.dp,
-                        shadowAlpha = 0.10f,
+                        shadowAlpha = 0.08f,
                         innerSheenAlpha = 0.10f,
                         interactionSource = backInteraction
                     )
+                    .echoGelPress(backInteraction)
             ) {
                 Box(
-                    modifier = Modifier.size(34.dp),
+                    modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -1872,16 +1973,19 @@ private fun InlineDrilldownPane(
                 if (tokens.isLiquidGlass) {
                     Row(
                         modifier = Modifier
+                            .height(40.dp)
                             .echoLiquidGlass(
-                                cornerRadius = 17.dp,
+                                cornerRadius = 20.dp,
                                 enabled = true,
-                                tintAlpha = 0.42f,
-                                blurRadius = 12.dp,
+                                tintAlpha = 0.20f,
+                                blurRadius = 3.5.dp,
                                 lensHeight = 10.dp,
                                 lensAmount = 20.dp,
-                                shadowRadius = 8.dp
+                                shadowRadius = 8.dp,
+                                shadowAlpha = 0.08f,
+                                innerSheenAlpha = 0.10f
                             )
-                            .padding(horizontal = 3.dp),
+                            .padding(horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(0.dp),
                         content = trailingActions
@@ -1931,7 +2035,7 @@ private fun NotificationDetailTopActions(
                 onClick = onToggleMute,
                 interactionSource = muteInteraction,
                 modifier = Modifier
-                    .size(34.dp)
+                    .size(36.dp)
                     .echoGelPress(muteInteraction)
             ) {
                 Icon(
@@ -1947,7 +2051,7 @@ private fun NotificationDetailTopActions(
             onClick = onToggleStar,
             interactionSource = starInteraction,
             modifier = Modifier
-                .size(34.dp)
+                .size(36.dp)
                 .echoGelPress(starInteraction)
         ) {
             Icon(
@@ -1962,7 +2066,7 @@ private fun NotificationDetailTopActions(
             onClick = onDelete,
             interactionSource = delInteraction,
             modifier = Modifier
-                .size(34.dp)
+                .size(36.dp)
                 .echoGelPress(delInteraction)
         ) {
             Icon(
@@ -2036,8 +2140,9 @@ private fun NotificationThumbnail(
     val tokens = LocalUxjlTokens.current
     val context = LocalContext.current
     val cachedBitmap = remember(relativePath) { echoThumbnailCache.get(relativePath) }
-    val bitmap by produceState<ImageBitmap?>(initialValue = cachedBitmap, relativePath) {
-        if (value != null) return@produceState
+    val bitmap by produceState<ImageBitmap?>(initialValue = cachedBitmap, key1 = relativePath) {
+        value = cachedBitmap
+        if (cachedBitmap != null) return@produceState
         value = withContext(Dispatchers.IO) {
             val file = NotificationMediaStore.resolveFile(context, relativePath) ?: return@withContext null
             NotificationMediaStore.decodeSampledBitmap(file, maxEdge = 640)?.asImageBitmap()?.also {
@@ -2054,13 +2159,14 @@ private fun NotificationThumbnail(
             .heightIn(max = maxHeightDp.dp)
             .clip(echoG2Shape(12.dp))
             .background(tokens.bgSubtle)
-            .border(0.5.dp, tokens.borderHairline, echoG2Shape(12.dp))
+            .border(0.6.dp, if (tokens.isDark) tokens.borderHairline else Color.Black.copy(alpha = 0.08f), echoG2Shape(12.dp))
             .clickable(onClick = onClick)
     ) {
         Image(
             bitmap = bmp,
             contentDescription = "通知图片预览",
             contentScale = ContentScale.Crop,
+            alignment = Alignment.TopCenter,
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = maxHeightDp.dp)
@@ -2283,7 +2389,7 @@ private fun NotificationDetailSheet(
                         if (item.imagePath != null) {
                             NotificationThumbnail(
                                 relativePath = item.imagePath,
-                                maxHeightDp = 240,
+                                maxHeightDp = 260,
                                 onClick = { onOpenImage(item.imagePath) }
                             )
                         }
@@ -2291,9 +2397,8 @@ private fun NotificationDetailSheet(
                         SelectionContainer {
                             Text(
                                 text = displayBody.ifEmpty { "(无正文内容)" },
-                                color = tokens.textPrimary.copy(alpha = 0.90f),
-                                style = MaterialTheme.typography.titleSmall,
-                                lineHeight = 23.sp
+                                color = tokens.textPrimary.copy(alpha = 0.85f),
+                                style = MaterialTheme.typography.bodyLarge
                             )
                         }
                     }
@@ -2567,7 +2672,7 @@ private fun NotificationDetailSheet(
                 .navigationBarsPadding()
                 .imePadding()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             val copyInteraction = remember { MutableInteractionSource() }
             Surface(
@@ -2586,22 +2691,23 @@ private fun NotificationDetailSheet(
                 border = if (tokens.isLiquidGlass && !copiedFull) null else BorderStroke(0.75.dp, tokens.borderHairline),
                 modifier = Modifier
                     .weight(1f)
+                    .height(46.dp)
                     .echoLiquidGlass(
-                        cornerRadius = 24.dp,
+                        cornerRadius = 23.dp,
                         enabled = tokens.isLiquidGlass && !copiedFull,
-                        tintAlpha = 0.24f,
-                        blurRadius = 6.dp,
+                        tintAlpha = 0.20f,
+                        blurRadius = 4.dp,
                         lensHeight = 12.dp,
-                        lensAmount = 24.dp,
+                        lensAmount = 22.dp,
                         shadowRadius = 10.dp,
-                        shadowAlpha = 0.11f,
+                        shadowAlpha = 0.09f,
                         innerSheenAlpha = 0.10f,
                         interactionSource = copyInteraction
                     )
                     .echoGelPress(copyInteraction)
             ) {
                 Row(
-                    modifier = Modifier.padding(vertical = 12.dp),
+                    modifier = Modifier.fillMaxSize(),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -2629,12 +2735,14 @@ private fun NotificationDetailSheet(
                     interactionSource = jumpInteraction,
                     color = tokens.textPrimary,
                     shape = CircleShape,
+                    border = if (tokens.isLiquidGlass) BorderStroke(0.75.dp, tokens.borderSpecularTop.copy(alpha = 0.25f)) else null,
                     modifier = Modifier
                         .weight(1f)
+                        .height(46.dp)
                         .echoGelPress(jumpInteraction)
                 ) {
                     Row(
-                        modifier = Modifier.padding(vertical = 12.dp),
+                        modifier = Modifier.fillMaxSize(),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -2666,7 +2774,8 @@ private fun AppIconBadge(packageName: String, appName: String, sizeDp: Int) {
     val context = LocalContext.current
     val cached = remember(packageName) { iconCache.get(packageName) }
     val bitmap by produceState<ImageBitmap?>(initialValue = cached, key1 = packageName) {
-        if (value != null || missingIconPackages.contains(packageName)) return@produceState
+        value = cached
+        if (cached != null || missingIconPackages.contains(packageName)) return@produceState
         val loaded = withContext(Dispatchers.IO) {
             try {
                 val drawable = context.packageManager.getApplicationIcon(packageName)
@@ -2685,26 +2794,37 @@ private fun AppIconBadge(packageName: String, appName: String, sizeDp: Int) {
     }
 
     val bmp = bitmap
+    val iconShape = echoG2Shape((sizeDp * 0.28f).dp)
     if (bmp != null) {
-        Image(
-            bitmap = bmp,
-            contentDescription = appName,
+        Box(
             modifier = Modifier
                 .size(sizeDp.dp)
-                .clip(echoG2Shape((sizeDp * 0.28f).dp))
-        )
+                .clip(iconShape)
+                .background(if (tokens.isDark) tokens.bgSubtle else Color.White.copy(alpha = 0.94f))
+                .then(
+                    if (tokens.isDark) Modifier else Modifier.border(0.5.dp, Color.Black.copy(alpha = 0.07f), iconShape)
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Image(
+                bitmap = bmp,
+                contentDescription = appName,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
     } else {
         Box(
             modifier = Modifier
                 .size(sizeDp.dp)
-                .clip(echoG2Shape((sizeDp * 0.28f).dp))
+                .clip(iconShape)
                 .background(tokens.accentSoft),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = appName.take(1).uppercase(),
                 color = tokens.accent,
-                fontSize = (sizeDp * 0.42f).sp,
+                style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold
             )
         }
@@ -3097,26 +3217,7 @@ private fun NotificationCard(
         animationSpec = layoutSplitSpec,
         label = "card_bottom_corner"
     )
-    val topGap by animateDpAsState(
-        targetValue = when {
-            isFirstInGroup -> 0.dp
-            isLiquidFocused -> 9.dp
-            else -> restInnerGap
-        },
-        animationSpec = layoutSplitSpec,
-        label = "card_top_gap"
-    )
-    val bottomGap by animateDpAsState(
-        targetValue = when {
-            isLastInGroup -> 0.dp
-            isLiquidFocused -> 9.dp
-            else -> restInnerGap
-        },
-        animationSpec = layoutSplitSpec,
-        label = "card_bottom_gap"
-    )
-    // Apple iOS 26 coiled-spring physics: compress slightly inward (0.982x) while pressed in-list
-    // so it NEVER clips LazyColumn horizontal bounds, then pop outward (1.018x) in full-screen Overlay.
+    // Pure GPU symmetric press-separation: zero layout relayout, zero pressed-card drift, full +/-12dp spring pop
     val liquidScale by animateFloatAsState(
         targetValue = if (isLiquidFocused && !isOverlayPreview) 0.982f else 1f,
         animationSpec = EchoMotion.effectsFast(),
@@ -3124,11 +3225,11 @@ private fun NotificationCard(
     )
     val liquidRepelY by animateDpAsState(
         targetValue = when {
-            isAboveFocused -> (-4).dp
-            isBelowFocused -> 4.dp
+            isAboveFocused -> (-12).dp
+            isBelowFocused && !isLastInGroup -> 12.dp
             else -> 0.dp
         },
-        animationSpec = repelSpec,
+        animationSpec = EchoMotion.appleSpring(durationSec = 0.28f, bounce = 0.16f),
         label = "card_liquid_repel"
     )
     val liquidElevation by animateDpAsState(
@@ -3139,8 +3240,6 @@ private fun NotificationCard(
 
     val safeTopCorner = topCorner.coerceAtLeast(0.dp)
     val safeBottomCorner = bottomCorner.coerceAtLeast(0.dp)
-    val safeTopGap = topGap.coerceAtLeast(0.dp)
-    val safeBottomGap = bottomGap.coerceAtLeast(0.dp)
     val safeElevation = liquidElevation.coerceAtLeast(0.dp)
 
     val rowShape = echoG2Shape(
@@ -3185,17 +3284,16 @@ private fun NotificationCard(
         shadowElevation = 0.dp,
         modifier = Modifier
             .fillMaxWidth()
-            .alpha(if (isHiddenForOverlay) 0f else 1f)
             .zIndex(if (isLiquidFocused || isOverlayPreview) 2f else 0f)
-            .padding(top = safeTopGap, bottom = safeBottomGap)
             .onGloballyPositioned { coords ->
                 if (!isOverlayPreview) {
                     cardBounds = coords.boundsInRoot()
                 }
             }
             .graphicsLayer {
-                scaleX = if (isOverlayPreview) 1.012f else liquidScale
-                scaleY = if (isOverlayPreview) 1.012f else liquidScale
+                alpha = if (isHiddenForOverlay) 0f else 1f
+                scaleX = if (isOverlayPreview) 1f else liquidScale
+                scaleY = if (isOverlayPreview) 1f else liquidScale
                 translationY = if (isOverlayPreview) 0f else liquidRepelY.toPx()
             }
             .then(
@@ -3771,6 +3869,7 @@ private fun LargeScreenAppDirectoryPane(
     onSearchExpandedChange: (Boolean) -> Unit = {},
     onRetapActive: () -> Unit = {},
     onSelectAppKey: (String?) -> Unit,
+    onSelectNavView: (NavView) -> Unit,
     onGrantPermission: () -> Unit,
     viewModel: EchoViewModel,
     onOpenRulesSheet: () -> Unit,
@@ -3835,25 +3934,27 @@ private fun LargeScreenAppDirectoryPane(
         label = "sidebar_top_fade"
     )
     val bottomFade by animateDpAsState(
-        targetValue = if (sidebarListState.canScrollForward) sbEdgeDepth else 0.dp,
+        targetValue = if (sidebarListState.canScrollForward) 16.dp else 0.dp,
         animationSpec = EchoMotion.effectsFast(),
         label = "sidebar_bottom_fade"
     )
+    val imeBottom = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+    val sidebarBottomInset = maxOf(navBottom, imeBottom)
 
     Column(
         modifier = if (tokens.isLiquidGlass) {
             modifier
-                .padding(start = 14.dp, end = 2.dp, top = 12.dp, bottom = navBottom + 12.dp)
+                .padding(start = 14.dp, end = 2.dp, top = 12.dp, bottom = sidebarBottomInset + 12.dp)
                 .echoLiquidGlass(
                     cornerRadius = 26.dp,
                     enabled = true,
-                    tintAlpha = if (isOverlayDrawer) 0.66f else 0.30f,
-                    blurRadius = if (isOverlayDrawer) 26.dp else 10.dp,
-                    lensHeight = if (isOverlayDrawer) 12.dp else 18.dp,
-                    lensAmount = if (isOverlayDrawer) 16.dp else 36.dp,
-                    minTintAlpha = if (isOverlayDrawer) 0.66f else 0f,
-                    minBlurRadius = if (isOverlayDrawer) 26.dp else 0.dp,
-                    maxLensAmount = if (isOverlayDrawer) 16.dp else androidx.compose.ui.unit.Dp.Unspecified,
+                    tintAlpha = if (isOverlayDrawer) 0.52f else 0.26f,
+                    blurRadius = if (isOverlayDrawer) 20.dp else 8.dp,
+                    lensHeight = if (isOverlayDrawer) 12.dp else 16.dp,
+                    lensAmount = if (isOverlayDrawer) 22.dp else 32.dp,
+                    minTintAlpha = if (isOverlayDrawer) 0.42f else 0f,
+                    minBlurRadius = if (isOverlayDrawer) 14.dp else 0.dp,
+                    maxLensAmount = if (isOverlayDrawer) 22.dp else androidx.compose.ui.unit.Dp.Unspecified,
                     allowChromatic = !isOverlayDrawer,
                     shadowRadius = if (isOverlayDrawer) 24.dp else 16.dp,
                     shadowAlpha = if (isOverlayDrawer) 0.12f else 0.06f,
@@ -3910,12 +4011,21 @@ private fun LargeScreenAppDirectoryPane(
                         modifier = Modifier.size(36.dp)
                     ) {
                         if (showSearchButton && (searchExpanded || state.query.isNotEmpty())) {
-                            Icon(
-                                imageVector = EchoIcons.Close,
-                                contentDescription = "关闭搜索",
-                                tint = tokens.accent,
-                                modifier = Modifier.size(19.dp)
-                            )
+                            Surface(
+                                shape = CircleShape,
+                                color = if (tokens.isLiquidGlass) Color.White.copy(alpha = 0.72f) else tokens.bgSubtle,
+                                border = if (tokens.isLiquidGlass) BorderStroke(0.6.dp, Color.Black.copy(alpha = 0.08f)) else null,
+                                modifier = Modifier.size(30.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = EchoIcons.Close,
+                                        contentDescription = "关闭搜索",
+                                        tint = tokens.textSecondary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
                         } else {
                             Icon(
                                 painter = painterResource(id = top.uxjl.echo.R.drawable.ic_ph_search),
@@ -3939,20 +4049,26 @@ private fun LargeScreenAppDirectoryPane(
         val searchOrigin = androidx.compose.ui.graphics.TransformOrigin(0.92f, 0f)
         AnimatedVisibility(
             visible = searchVisible,
-            enter = expandVertically(EchoMotion.spatialFast()) +
+            enter = expandVertically(
+                animationSpec = spring(dampingRatio = 0.84f, stiffness = 560f, visibilityThreshold = IntSize(1, 1)),
+                expandFrom = Alignment.Top
+            ) +
                 (if (tokens.isLiquidGlass) {
                     scaleIn(
-                        animationSpec = EchoMotion.appleSpring(durationSec = 0.28f, bounce = 0.22f),
-                        initialScale = 0.84f,
+                        animationSpec = spring(dampingRatio = 0.84f, stiffness = 560f),
+                        initialScale = 0.90f,
                         transformOrigin = searchOrigin
                     )
                 } else EnterTransition.None) +
                 fadeIn(EchoMotion.effectsFast()),
-            exit = shrinkVertically(EchoMotion.spatialExit()) +
+            exit = shrinkVertically(
+                animationSpec = EchoMotion.spatialExit(),
+                shrinkTowards = Alignment.Top
+            ) +
                 (if (tokens.isLiquidGlass) {
                     scaleOut(
                         animationSpec = EchoMotion.spatialExit(),
-                        targetScale = 0.86f,
+                        targetScale = 0.90f,
                         transformOrigin = searchOrigin
                     )
                 } else ExitTransition.None) +
@@ -3961,26 +4077,14 @@ private fun LargeScreenAppDirectoryPane(
             val sidebarFocusRequester = remember { FocusRequester() }
             LaunchedEffect(searchExpanded) {
                 if (searchExpanded) {
+                    delay(60L)
                     runCatching { sidebarFocusRequester.requestFocus() }
                 }
             }
-            Column(modifier = Modifier.fillMaxWidth()) {
-                if (tokens.isLiquidGlass && searchMercuryMorph in 0.04f..0.96f) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .padding(end = 6.dp),
-                        contentAlignment = Alignment.CenterEnd
-                    ) {
-                        Box(modifier = Modifier.width(36.dp).height(6.dp), contentAlignment = Alignment.Center) {
-                            MercurySplitBridge(splitProgress = searchMercuryMorph)
-                        }
-                    }
-                }
+            Box(modifier = Modifier.fillMaxWidth()) {
                 Surface(
                     color = if (tokens.isLiquidGlass) Color.White.copy(alpha = 0.88f) else tokens.bgSurface,
-                    shape = if (tokens.isLiquidGlass) CircleShape else echoG2Shape(12.dp),
+                    shape = if (tokens.isLiquidGlass) echoG2Shape(tokens.navPillCorner) else echoG2Shape(12.dp),
                     border = BorderStroke(
                         0.6.dp,
                         if (tokens.isLiquidGlass) Color.Black.copy(alpha = 0.06f) else tokens.borderHairline
@@ -3991,62 +4095,86 @@ private fun LargeScreenAppDirectoryPane(
                         .graphicsLayer {
                             if (tokens.isLiquidGlass) {
                                 val stretch = (1f - searchMercuryMorph).coerceIn(0f, 1f)
-                                scaleY = 1f + 0.05f * stretch
-                                scaleX = 1f - 0.03f * stretch
+                                transformOrigin = TransformOrigin(0.5f, 0f)
+                                scaleY = 1f + 0.03f * stretch
+                                scaleX = 1f - 0.02f * stretch
                             }
                         }
                 ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        imageVector = EchoIcons.Search,
-                        contentDescription = null,
-                        tint = tokens.textMuted,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Box(
-                        modifier = Modifier.weight(1f),
-                        contentAlignment = Alignment.CenterStart
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 38.dp)
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        if (state.query.isEmpty()) {
-                            Text("搜索内容或验证码...", color = tokens.textMuted, style = MaterialTheme.typography.bodySmall, maxLines = 1)
-                        }
-                        BasicTextField(
-                            value = state.query,
-                            onValueChange = viewModel::updateQuery,
-                            singleLine = true,
-                            textStyle = MaterialTheme.typography.bodySmall.copy(
-                                color = tokens.textPrimary,
-                                fontFamily = EchoUiZhFontFamily
-                            ),
-                            cursorBrush = SolidColor(tokens.accent),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .focusRequester(sidebarFocusRequester)
+                        Icon(
+                            imageVector = EchoIcons.Search,
+                            contentDescription = null,
+                            tint = tokens.textMuted,
+                            modifier = Modifier.size(16.dp)
                         )
-                    }
-                    if (state.query.isNotEmpty()) {
                         Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .clickable { viewModel.updateQuery("") },
-                            contentAlignment = Alignment.Center
+                            modifier = Modifier.weight(1f),
+                            contentAlignment = Alignment.CenterStart
                         ) {
-                            Icon(
-                                imageVector = EchoIcons.Close,
-                                contentDescription = "清空搜索",
-                                tint = tokens.textMuted,
-                                modifier = Modifier.size(15.dp)
+                            if (state.query.isEmpty()) {
+                                Text(
+                                    text = "搜索内容或验证码...",
+                                    color = tokens.textMuted,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(start = 2.dp)
+                                )
+                            }
+                            BasicTextField(
+                                value = state.query,
+                                onValueChange = viewModel::updateQuery,
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodySmall.copy(
+                                    color = tokens.textPrimary,
+                                    fontFamily = EchoUiZhFontFamily,
+                                    lineHeight = MaterialTheme.typography.bodySmall.fontSize * 1.25f
+                                ),
+                                cursorBrush = SolidColor(tokens.accent),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .focusRequester(sidebarFocusRequester)
                             )
+                        }
+                        if (state.query.isNotEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .clip(CircleShape)
+                                    .background(tokens.textMuted.copy(alpha = 0.14f))
+                                    .clickable { viewModel.updateQuery("") },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = EchoIcons.Close,
+                                    contentDescription = "清空搜索",
+                                    tint = tokens.textMuted,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
                         }
                     }
                 }
+                if (tokens.isLiquidGlass && searchMercuryMorph in 0.02f..0.92f) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(end = 6.dp)
+                            .zIndex(1f)
+                    ) {
+                        MercurySplitBridge(
+                            splitProgress = searchMercuryMorph,
+                            bridgeWidth = 44.dp,
+                            bridgeHeight = 14.dp
+                        )
+                    }
                 }
             }
         }
@@ -4171,14 +4299,31 @@ private fun LargeScreenAppDirectoryPane(
             label = "sidebar_lens_height"
         )
 
-        // 60fps edge auto-scroll while dragging the Liquid Glass lens near top/bottom of a long sidebar
+        // Vsync-synced edge auto-scroll + 6.dp hysteresis while dragging the Liquid Glass lens
         val edgeZonePx = with(density) { 56.dp.toPx() }
+        val hoverHysteresisPx = with(density) { 6.dp.toPx() }
+        fun resolveHoveredEntry(
+            entries: List<Map.Entry<String, Triple<Float, Float, Float>>>,
+            centerY: Float,
+            currentKey: String?
+        ): Map.Entry<String, Triple<Float, Float, Float>>? {
+            val best = entries.minByOrNull { (_, b) -> abs((b.first + b.second * 0.5f) - centerY) } ?: return null
+            if (currentKey == null || best.key == currentKey) return best
+            val currentEntry = entries.firstOrNull { it.key == currentKey } ?: return best
+            val bestDist = abs((best.value.first + best.value.second * 0.5f) - centerY)
+            val currentDist = abs((currentEntry.value.first + currentEntry.value.second * 0.5f) - centerY)
+            return if (bestDist + hoverHysteresisPx < currentDist) best else currentEntry
+        }
         LaunchedEffect(isDraggingLens) {
+            var lastFrameNanos = 0L
             while (isDraggingLens) {
-                delay(16L)
+                val frameNanos = withFrameNanos { it }
+                val dtSec = if (lastFrameNanos == 0L) 1f / 60f else ((frameNanos - lastFrameNanos) / 1_000_000_000f).coerceIn(0.004f, 0.05f)
+                lastFrameNanos = frameNanos
                 // Decay instantaneous velocity stretch smoothly & trigger mercury brake bulge on sharp stop
                 val prevStretch = dragVelStretch
-                dragVelStretch = (dragVelStretch * 0.82f).let { if (it < 0.01f) 0f else it }
+                val decayFactor = Math.pow(0.82, (dtSec * 60f).toDouble()).toFloat()
+                dragVelStretch = (dragVelStretch * decayFactor).let { if (it < 0.01f) 0f else it }
                 if (prevStretch > 0.38f && dragVelStretch < prevStretch * 0.85f && brakeBulgePulse < 0.05f) {
                     brakeBulgePulse = (prevStretch * 0.26f).coerceIn(0.06f, 0.20f)
                 }
@@ -4187,11 +4332,11 @@ private fun LargeScreenAppDirectoryPane(
                     val scrollDelta = when {
                         dragFingerY > viewportH - edgeZonePx && sidebarListState.canScrollForward -> {
                             val depth = ((dragFingerY - (viewportH - edgeZonePx)) / edgeZonePx).coerceIn(0.18f, 1.5f)
-                            depth * 14f
+                            depth * 840f * dtSec
                         }
                         dragFingerY < edgeZonePx && sidebarListState.canScrollBackward -> {
                             val depth = ((edgeZonePx - dragFingerY) / edgeZonePx).coerceIn(0.18f, 1.5f)
-                            -depth * 14f
+                            -depth * 840f * dtSec
                         }
                         else -> 0f
                     }
@@ -4200,9 +4345,7 @@ private fun LargeScreenAppDirectoryPane(
                         dragVelStretch = (abs(scrollDelta) / 18f).coerceIn(0.25f, 0.9f)
                         val entries = itemBoundsMap.entries.toList()
                         val centerY = dragLensTop + dragLensHeight * 0.5f
-                        val best = entries.minByOrNull { (_, b) ->
-                            abs((b.first + b.second * 0.5f) - centerY)
-                        }
+                        val best = resolveHoveredEntry(entries, centerY, hoveredSidebarKey)
                         if (best != null) {
                             dragLensHeight = best.value.second
                             dragLensStart = best.value.third
@@ -4221,8 +4364,7 @@ private fun LargeScreenAppDirectoryPane(
                 key.startsWith("nav:") -> {
                     val navName = key.removePrefix("nav:")
                     val targetNav = runCatching { NavView.valueOf(navName) }.getOrNull() ?: return
-                    onSelectAppKey(null)
-                    viewModel.selectView(targetNav)
+                    onSelectNavView(targetNav)
                 }
                 key.startsWith("app:") -> {
                     val appKey = key.removePrefix("app:")
@@ -4340,7 +4482,7 @@ private fun LargeScreenAppDirectoryPane(
                                     if (entries.isNotEmpty()) {
                                         val viewportH = listBoxCoords?.size?.height?.toFloat() ?: 0f
                                         val topPadPx = with(density) { 2.dp.toPx() }
-                                        val bottomClearancePx = with(density) { 40.dp.toPx() }
+                                        val bottomClearancePx = with(density) { 4.dp.toPx() }
                                         val overscrollCapPx = with(density) { 4.dp.toPx() }
                                         val firstEntryTop = entries.minOf { it.value.first }
                                         val lastEntryTop = entries.maxOf { it.value.first }
@@ -4358,9 +4500,7 @@ private fun LargeScreenAppDirectoryPane(
                                         }
                                         dragVelStretch = maxOf(dragVelStretch * 0.72f, (abs(dy) / 14f).coerceIn(0f, 1f))
                                         val centerY = dragLensTop + dragLensHeight * 0.5f
-                                        val best = entries.minByOrNull { (_, b) ->
-                                            abs((b.first + b.second * 0.5f) - centerY)
-                                        }
+                                        val best = resolveHoveredEntry(entries, centerY, hoveredSidebarKey)
                                         if (best != null) {
                                             dragLensHeight = best.value.second
                                             dragLensStart = best.value.third
@@ -4383,8 +4523,8 @@ private fun LargeScreenAppDirectoryPane(
         ) {
             // Layer 1 (resting): Clean milky/solid pill behind sidebar text (fades out as Liquid Glass lens morphs in)
             val restingPillAlpha = if (tokens.isLiquidGlass) {
-                val solidify = ((0.45f - lensMorph) / 0.45f).coerceIn(0f, 1f)
-                if (isDraggingLens) 0f else pillAlpha * solidify
+                val solidify = ((0.85f - lensMorph) / 0.85f).coerceIn(0f, 1f)
+                pillAlpha * solidify
             } else {
                 pillAlpha
             }
@@ -4437,7 +4577,7 @@ private fun LargeScreenAppDirectoryPane(
                     .liquidGlassBackdropSource(sidebarItemsBackdrop, enabled = tokens.isLiquidGlass)
                     .verticalFadingEdge(topFade = topFade, bottomFade = bottomFade),
                 verticalArrangement = Arrangement.spacedBy(3.dp),
-                contentPadding = PaddingValues(top = 2.dp, bottom = 56.dp)
+                contentPadding = PaddingValues(top = 2.dp, bottom = 12.dp)
             ) {
                 items(primaryViews, key = { it.nav.name }) { def ->
                     val itemKey = "nav:${def.nav.name}"
@@ -4462,8 +4602,7 @@ private fun LargeScreenAppDirectoryPane(
                             if (isSelected) {
                                 onRetapActive()
                             } else {
-                                onSelectAppKey(null)
-                                viewModel.selectView(def.nav)
+                                onSelectNavView(def.nav)
                             }
                         }
                     )
@@ -4509,8 +4648,7 @@ private fun LargeScreenAppDirectoryPane(
                                         if (isSelected) {
                                             onRetapActive()
                                         } else {
-                                            onSelectAppKey(null)
-                                            viewModel.selectView(def.nav)
+                                            onSelectNavView(def.nav)
                                         }
                                     }
                                 )
@@ -4521,14 +4659,21 @@ private fun LargeScreenAppDirectoryPane(
 
                 if (appEntries.isNotEmpty()) {
                     item(key = "__apps_header__") {
-                        Text(
-                            text = "应用",
-                            color = tokens.textMuted,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontFamily = EchoUiZhFontFamily,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.padding(start = 10.dp, top = 14.dp, bottom = 4.dp)
-                        )
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(start = 11.dp, end = 11.dp, top = 10.dp, bottom = 6.dp),
+                                thickness = 0.5.dp,
+                                color = tokens.borderHairline
+                            )
+                            Text(
+                                text = "应用",
+                                color = tokens.textMuted,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontFamily = EchoUiZhFontFamily,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(start = 11.dp, top = 2.dp, bottom = 4.dp)
+                            )
+                        }
                     }
                     items(appEntries, key = { it.appKey }) { entry ->
                         val itemKey = "app:${entry.appKey}"
@@ -4565,7 +4710,7 @@ private fun LargeScreenAppDirectoryPane(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = startDp)
+                        .padding(start = startDp + 4.dp, end = 4.dp)
                         .height(heightDp)
                         .graphicsLayer {
                             translationY = renderLensY
@@ -4574,20 +4719,31 @@ private fun LargeScreenAppDirectoryPane(
                             backdrop = lensCombinedBackdrop,
                             cornerRadius = tokens.navPillCorner,
                             morph = lensMorph,
-                            scaleXBoost = 0.05f,
-                            scaleYBoost = 0.10f,
-                            extraScaleX = -0.06f * totalLiquidStretch + 0.10f * smoothBrakeBulge,
-                            extraScaleY = 0.18f * totalLiquidStretch - 0.10f * smoothBrakeBulge
+                            scaleXBoost = 0.04f,
+                            scaleYBoost = 0.15f,
+                            extraScaleX = (-0.06f * totalLiquidStretch + 0.07f * smoothBrakeBulge).coerceIn(-0.06f, 0.07f),
+                            extraScaleY = (0.18f * totalLiquidStretch - 0.10f * smoothBrakeBulge).coerceIn(-0.10f, 0.18f),
+                            lensHeight = 12.dp,
+                            lensAmount = 24.dp,
+                            kineticChromatic = totalLiquidStretch > 0.22f,
+                            allowChromatic = true,
+                            surfaceTintAlpha = 0.10f
                         )
                 )
             }
         }
 
-        // 3. Fixed Bottom Footer: Settings gear pinned at bottom-right of left pane
+        // 3. Fixed Bottom Footer: Clean divider + non-overlapping settings footer row
+        HorizontalDivider(
+            modifier = Modifier.padding(horizontal = 6.dp),
+            thickness = 0.5.dp,
+            color = tokens.borderHairline
+        )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 4.dp, bottom = if (tokens.isLiquidGlass) 2.dp else navBottom + 8.dp),
+                .heightIn(min = 52.dp)
+                .padding(top = 6.dp, bottom = if (tokens.isLiquidGlass) 2.dp else sidebarBottomInset + 6.dp, end = 2.dp),
             horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -4653,6 +4809,16 @@ private fun SidebarNavItemRow(
         animationSpec = EchoMotion.effectsFast(),
         label = "sidebar_icon_tint"
     )
+    val labelTint by animateColorAsState(
+        targetValue = if (selected) tokens.textPrimary else tokens.textPrimary.copy(alpha = 0.86f),
+        animationSpec = EchoMotion.effectsFast(),
+        label = "sidebar_label_tint"
+    )
+    val countTint by animateColorAsState(
+        targetValue = if (selected) tokens.textPrimary else tokens.textMuted,
+        animationSpec = EchoMotion.effectsFast(),
+        label = "sidebar_count_tint"
+    )
     val iconScale by animateFloatAsState(
         targetValue = if (selected) 1.06f else 1.0f,
         animationSpec = EchoMotion.spatialBouncy(),
@@ -4698,7 +4864,7 @@ private fun SidebarNavItemRow(
             )
             Text(
                 text = label,
-                color = if (selected) tokens.textPrimary else tokens.textPrimary.copy(alpha = 0.86f),
+                color = labelTint,
                 style = MaterialTheme.typography.bodyMedium,
                 fontFamily = EchoUiZhFontFamily,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
@@ -4709,8 +4875,8 @@ private fun SidebarNavItemRow(
             if (count > 0) {
                 Text(
                     text = if (count > 99) "99+" else count.toString(),
-                    color = if (selected) tokens.textPrimary else tokens.textMuted,
-                    style = MaterialTheme.typography.labelMedium,
+                    color = countTint,
+                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                 )
             }
@@ -4768,7 +4934,7 @@ private fun SidebarOthersToggleRow(
                 color = tokens.textPrimary,
                 style = MaterialTheme.typography.bodyMedium,
                 fontFamily = EchoUiZhFontFamily,
-                fontWeight = if (hasActiveChild || expanded) FontWeight.SemiBold else FontWeight.Medium,
+                fontWeight = if (hasActiveChild) FontWeight.SemiBold else FontWeight.Medium,
                 maxLines = 1,
                 modifier = Modifier.weight(1f)
             )
@@ -4793,6 +4959,16 @@ private fun SidebarAppItemRow(
     onClick: () -> Unit
 ) {
     val tokens = LocalUxjlTokens.current
+    val labelTint by animateColorAsState(
+        targetValue = if (selected) tokens.textPrimary else tokens.textPrimary.copy(alpha = 0.86f),
+        animationSpec = EchoMotion.effectsFast(),
+        label = "sidebar_app_label_tint"
+    )
+    val countTint by animateColorAsState(
+        targetValue = if (selected) tokens.textPrimary else tokens.textMuted,
+        animationSpec = EchoMotion.effectsFast(),
+        label = "sidebar_app_count_tint"
+    )
     val rowInteraction = remember { MutableInteractionSource() }
     val showPill = selected && drawOwnSelectionPill
     Surface(
@@ -4815,14 +4991,14 @@ private fun SidebarAppItemRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 7.dp),
+                .padding(horizontal = 11.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(11.dp)
         ) {
             AppIconBadge(packageName = entry.packageName, appName = entry.appName, sizeDp = 26)
             Text(
                 text = entry.appName,
-                color = if (selected) tokens.textPrimary else tokens.textSecondary,
+                color = labelTint,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                 maxLines = 1,
@@ -4831,8 +5007,8 @@ private fun SidebarAppItemRow(
             )
             Text(
                 text = if (entry.count > 99) "99+" else entry.count.toString(),
-                color = if (selected) tokens.textPrimary else tokens.textMuted,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                color = countTint,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                 style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum")
             )
         }
@@ -4908,79 +5084,118 @@ private fun LargeScreenContentFeedPane(
     val isAppMuted = selectedAppPkg != null && state.mutedApps.any { it.packageName == selectedAppPkg }
     val feedBackdrop = rememberLiquidGlassBackdropState()
     val headerBackdrop = rememberCombinedGlassBackdrop(LocalLiquidGlassBackdrop.current, feedBackdrop)
+    val feedCategoryKey = "${state.view.name}::${selectedAppKey.orEmpty()}"
+    val headerCountNum = if (state.view == NavView.THREADS && selectedAppKey == null) visibleThreads.size else visibleItems.size
+    val headerSubtitle = if (state.view == NavView.THREADS && selectedAppKey == null) "$headerCountNum 个会话" else "$headerCountNum 条记录"
+    val headerTitle = selectedAppName ?: when (state.view) {
+        NavView.ALL -> "全部最新"
+        NavView.THREADS -> "会话聚合"
+        NavView.OTP -> "验证码"
+        NavView.PICKUP -> "取件码"
+        NavView.BILLS -> "收支账单"
+        NavView.MEDIA -> "图片归档"
+        NavView.STARRED -> "已标星"
+        NavView.CLIPBOARD -> "剪贴板"
+        NavView.FILTERED -> "已拦截"
+    }
     val headerContent: @Composable () -> Unit = {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onScrollToTop
-                )
-                .padding(
-                    horizontal = if (tokens.isLiquidGlass) 14.dp else 4.dp,
-                    vertical = if (tokens.isLiquidGlass) 9.dp else 2.dp
-                ),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                if (selectedAppPkg != null && selectedAppName != null) {
-                    AppIconBadge(packageName = selectedAppPkg, appName = selectedAppName, sizeDp = 28)
-                }
-                Column {
-                    Text(
-                        text = selectedAppName ?: when (state.view) {
-                            NavView.ALL -> "全部最新"
-                            NavView.THREADS -> "会话聚合"
-                            NavView.OTP -> "验证码"
-                            NavView.PICKUP -> "取件码"
-                            NavView.BILLS -> "收支账单"
-                            NavView.MEDIA -> "图片归档"
-                            NavView.STARRED -> "已标星"
-                            NavView.CLIPBOARD -> "剪贴板"
-                            NavView.FILTERED -> "已拦截"
-                        },
-                        color = tokens.textPrimary,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontFamily = if (selectedAppName == null) EchoUiZhFontFamily else null,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    val countNum = if (state.view == NavView.THREADS && selectedAppKey == null) visibleThreads.size else visibleItems.size
-                    Text(
-                        text = if (state.view == NavView.THREADS && selectedAppKey == null) "$countNum 个会话" else "$countNum 条记录",
-                        color = tokens.textMuted,
-                        style = MaterialTheme.typography.labelMedium
-                    )
-                }
+        AnimatedContent(
+            targetState = feedCategoryKey,
+            transitionSpec = {
+                fadeIn(animationSpec = tween(durationMillis = 120, easing = LinearOutSlowInEasing))
+                    .togetherWith(fadeOut(animationSpec = tween(durationMillis = 55, easing = FastOutLinearInEasing)))
+            },
+            label = "feed_header_synced_fade"
+        ) { targetHeaderKey ->
+            val snapTitle = remember(targetHeaderKey) { mutableStateOf(headerTitle) }
+            val snapSubtitle = remember(targetHeaderKey) { mutableStateOf(headerSubtitle) }
+            val snapPkg = remember(targetHeaderKey) { mutableStateOf(selectedAppPkg) }
+            val snapAppName = remember(targetHeaderKey) { mutableStateOf(selectedAppName) }
+            val snapMuted = remember(targetHeaderKey) { mutableStateOf(isAppMuted) }
+            if (targetHeaderKey == feedCategoryKey) {
+                snapTitle.value = headerTitle
+                snapSubtitle.value = headerSubtitle
+                snapPkg.value = selectedAppPkg
+                snapAppName.value = selectedAppName
+                snapMuted.value = isAppMuted
             }
-
-            if (selectedAppPkg != null && selectedAppName != null) {
-                val muteInteraction = remember { MutableInteractionSource() }
-                Surface(
-                    onClick = { onToggleMuteApp(selectedAppPkg, selectedAppName, isAppMuted) },
-                    interactionSource = muteInteraction,
-                    color = if (isAppMuted) tokens.amberSoft else tokens.bgSurface,
-                    shape = CircleShape,
-                    border = BorderStroke(0.5.dp, tokens.borderHairline),
-                    modifier = Modifier.echoGelPress(muteInteraction)
-                ) {
-                    Text(
-                        text = if (isAppMuted) "已忽略" else "不再记录此应用",
-                        color = if (isAppMuted) tokens.amber else tokens.textSecondary,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
+            val hPkg = snapPkg.value
+            val hAppName = snapAppName.value
+            val hMuted = snapMuted.value
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onScrollToTop
                     )
+                    .padding(
+                        horizontal = if (tokens.isLiquidGlass) 14.dp else 4.dp,
+                        vertical = if (tokens.isLiquidGlass) 9.dp else 2.dp
+                    ),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    if (hPkg != null && hAppName != null) {
+                        AppIconBadge(packageName = hPkg, appName = hAppName, sizeDp = 28)
+                    }
+                    Column {
+                        Text(
+                            text = snapTitle.value,
+                            color = tokens.textPrimary,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontFamily = if (hAppName == null) EchoUiZhFontFamily else null,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = snapSubtitle.value,
+                            color = tokens.textMuted,
+                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum")
+                        )
+                    }
+                }
+
+                if (hPkg != null && hAppName != null) {
+                    val muteInteraction = remember { MutableInteractionSource() }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(if (hMuted) tokens.amberSoft else Color.Transparent)
+                            .echoGelPress(muteInteraction)
+                            .clickable(
+                                interactionSource = muteInteraction,
+                                indication = null,
+                                onClick = { onToggleMuteApp(hPkg, hAppName, hMuted) }
+                            )
+                            .padding(horizontal = 9.dp, vertical = 5.dp)
+                    ) {
+                        Icon(
+                            imageVector = EchoIcons.BellOff,
+                            contentDescription = null,
+                            tint = if (hMuted) tokens.amber else tokens.textSecondary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = if (hMuted) "已忽略" else "忽略",
+                            color = if (hMuted) tokens.amber else tokens.textSecondary,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontFamily = EchoUiZhFontFamily,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }
@@ -5006,15 +5221,14 @@ private fun LargeScreenContentFeedPane(
 
 
 
-        val feedCategoryKey = "${state.view.name}::${selectedAppKey.orEmpty()}"
         AnimatedContent(
             targetState = feedCategoryKey,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
             transitionSpec = {
-                fadeIn(animationSpec = EchoMotion.effectsFast())
-                    .togetherWith(fadeOut(animationSpec = EchoMotion.effectsFast()))
+                fadeIn(animationSpec = tween(durationMillis = 120, easing = LinearOutSlowInEasing))
+                    .togetherWith(fadeOut(animationSpec = tween(durationMillis = 55, easing = FastOutLinearInEasing)))
             },
             label = "feed_category_crossfade"
         ) { targetCategoryKey ->
@@ -5084,7 +5298,7 @@ private fun LargeScreenContentFeedPane(
                 pageView == NavView.STARRED -> Triple(
                     EchoCloudMood.CALM,
                     "还没有标星内容",
-                    "重要通知点一下星标就会留在这里"
+                    "重要通知标星后会留在这里"
                 )
                 pageView == NavView.MEDIA -> Triple(
                     EchoCloudMood.CALM,
@@ -5157,13 +5371,15 @@ private fun LargeScreenContentFeedPane(
             val feedTopPad = when {
                 !tokens.isLiquidGlass -> 2.dp
                 hideFloatingHeader -> 4.dp
-                else -> maxOf(84.dp, measuredHeaderDp + 16.dp)
+                else -> maxOf(88.dp, measuredHeaderDp + 20.dp)
             }
             val feedTopFade = when {
                 !tokens.isLiquidGlass -> 0.dp
                 hideFloatingHeader -> 16.dp
-                else -> maxOf(80.dp, measuredHeaderDp + 12.dp)
+                else -> maxOf(84.dp, measuredHeaderDp + 16.dp)
             }
+            val feedImeBottom = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+            val feedBottomInset = maxOf(navBottom, feedImeBottom)
             val categoryListState = listStateForKey(targetCategoryKey)
             var pressedCardId by remember { mutableStateOf<Long?>(null) }
             val focusedCardId = activeContextItemId ?: pressedCardId
@@ -5171,13 +5387,14 @@ private fun LargeScreenContentFeedPane(
                 state = categoryListState,
                 modifier = Modifier
                     .fillMaxSize()
+                    .padding(bottom = (feedImeBottom - navBottom).coerceAtLeast(0.dp))
                     .verticalFadingEdge(topFade = if (tokens.isLiquidGlass) 0.dp else feedTopFade),
                 verticalArrangement = Arrangement.spacedBy(0.dp),
                 contentPadding = PaddingValues(
                     start = startPadding,
                     end = endPadding,
                     top = feedTopPad,
-                    bottom = navBottom + 24.dp
+                    bottom = feedBottomInset + 24.dp
                 )
             ) {
                 if (isThreadsMode) {
@@ -5309,7 +5526,7 @@ private fun LargeScreenContentFeedPane(
     }
     if (tokens.isLiquidGlass && !hideFloatingHeader) {
         EchoProgressiveTopScrim(
-            height = maxOf(80.dp, with(LocalDensity.current) { floatingHeaderHeightPx.toDp() } + 14.dp),
+            height = maxOf(84.dp, with(LocalDensity.current) { floatingHeaderHeightPx.toDp() } + 20.dp),
             modifier = Modifier.align(Alignment.TopCenter)
         )
         Box(
@@ -5319,19 +5536,19 @@ private fun LargeScreenContentFeedPane(
                 .padding(start = startPadding, end = endPadding)
                 .onSizeChanged { floatingHeaderHeightPx = it.height }
                 .echoLiquidGlass(
-                    cornerRadius = 24.dp,
+                    cornerRadius = 26.dp,
                     enabled = true,
-                    tintAlpha = 0.46f,
-                    blurRadius = 16.dp,
+                    tintAlpha = 0.16f,
+                    blurRadius = 4.dp,
                     lensHeight = 14.dp,
-                    lensAmount = 22.dp,
-                    shadowRadius = 18.dp,
-                    shadowAlpha = 0.09f,
-                    shadowOffsetY = 5.dp,
-                    minTintAlpha = 0.42f,
-                    minBlurRadius = 14.dp,
-                    maxLensAmount = 20.dp,
-                    backdropOverride = headerBackdrop
+                    lensAmount = 26.dp,
+                    shadowRadius = 12.dp,
+                    shadowAlpha = 0.07f,
+                    shadowOffsetY = 3.dp,
+                    minTintAlpha = 0f,
+                    minBlurRadius = 0.dp,
+                    maxLensAmount = androidx.compose.ui.unit.Dp.Unspecified,
+                    backdropOverride = feedBackdrop
                 )
         ) {
             headerContent()
@@ -5370,10 +5587,12 @@ private fun resolveTimeGroupLabel(timestamp: Long): String {
 private fun ContextMenuActionRow(
     label: String,
     destructive: Boolean = false,
+    icon: ImageVector? = null,
     onClick: () -> Unit
 ) {
     val tokens = LocalUxjlTokens.current
     val rowInteraction = remember { MutableInteractionSource() }
+    val contentColor = if (destructive) tokens.danger else tokens.textPrimary
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -5384,11 +5603,20 @@ private fun ContextMenuActionRow(
                 onClick = onClick
             )
             .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (destructive) tokens.danger else tokens.iconDefault,
+                modifier = Modifier.size(18.dp)
+            )
+        }
         Text(
             text = label,
-            color = if (destructive) tokens.danger else tokens.textPrimary,
+            color = contentColor,
             style = MaterialTheme.typography.titleSmall,
             fontFamily = EchoUiZhFontFamily,
             fontWeight = FontWeight.Medium
