@@ -1,0 +1,15 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="256"
+    android:viewportHeight="256">
+    <!-- Duotone right half fill (contrast half-circle) -->
+    <path
+        android:fillColor="#FF000000"
+        android:fillAlpha="0.22"
+        android:pathData="M128,40a88,88,0,0,1,0,176Z" />
+    <!-- Outer circle + center vertical divider + subtle right half solid arc (16px stroke @ 256 viewport) -->
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24ZM40,128a88.1,88.1,0,0,1,80,-87.63V215.63A88.1,88.1,0,0,1,40,128Zm96,87.63V40.37a88,88,0,0,1,0,175.26Z" />
+</vector>

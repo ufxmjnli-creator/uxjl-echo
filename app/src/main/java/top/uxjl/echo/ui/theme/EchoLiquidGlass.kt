@@ -571,8 +571,8 @@ fun Modifier.echoLiquidGlassLens(
         shape = { g2Shape },
         effects = {
             vibrancy()
-            val clampedHeight = (lensHeight.toPx() * morph * refractScale).coerceAtMost(14.dp.toPx())
-            val clampedAmount = (lensAmount.toPx() * morph * refractScale).coerceAtMost(24.dp.toPx())
+            val clampedHeight = (lensHeight.toPx() * morph * refractScale).coerceAtMost(7.dp.toPx())
+            val clampedAmount = (lensAmount.toPx() * morph * refractScale).coerceAtMost(18.dp.toPx())
             lens(
                 refractionHeight = clampedHeight.coerceAtLeast(1f),
                 refractionAmount = clampedAmount.coerceAtLeast(1f),
@@ -739,7 +739,7 @@ fun EchoLiquidSwitch(
 
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
-    val travelPx = with(density) { 20.dp.toPx() }
+    val travelPx = with(density) { 16.dp.toPx() }
     val padPx = with(density) { 3.dp.toPx() }
     val dragThresholdPx = with(density) { 6.dp.toPx() }
 
@@ -765,7 +765,7 @@ fun EchoLiquidSwitch(
 
     val tuning = LocalSpatialGlassTuning.current
     val trackBackdrop = rememberLayerBackdrop()
-    val offTrackColor = tokens.textPrimary.copy(alpha = 0.16f)
+    val offTrackColor = tokens.textPrimary.copy(alpha = 0.14f)
     val onTrackColor = tokens.accent
 
     Box(
@@ -836,11 +836,15 @@ fun EchoLiquidSwitch(
                     }
                 }
             },
-        contentAlignment = Alignment.CenterStart
+        contentAlignment = Alignment.Center
     ) {
         Box(
+            modifier = Modifier.size(width = 48.dp, height = 26.dp),
+            contentAlignment = Alignment.CenterStart
+        ) {
+        Box(
             modifier = Modifier
-                .size(width = 56.dp, height = 30.dp)
+                .size(width = 48.dp, height = 26.dp)
                 .layerBackdrop(trackBackdrop)
                 .clip(CircleShape)
                 .drawBehind {
@@ -899,8 +903,9 @@ fun EchoLiquidSwitch(
                         }
                     }
                 )
-                .size(width = 30.dp, height = 24.dp)
+                .size(width = 26.dp, height = 20.dp)
         )
+        }
     }
 }
 

@@ -197,9 +197,10 @@ object LocalStressTestGenerator {
                 "【${company.name}】会员签到领立减金，抽奖赢新款手机，戳链接立即参与广告推广，退订回复N。"
             )
             val text = promoTemplates[rng.nextInt(promoTemplates.size)]
+            val viaSms = rng.nextBoolean()
             return RawSample(
-                pkg = if (rng.nextBoolean()) SMS_PKG else company.packageName,
-                appName = if (rng.nextBoolean()) SMS_APP else company.appName,
+                pkg = if (viaSms) SMS_PKG else company.packageName,
+                appName = if (viaSms) SMS_APP else company.appName,
                 title = company.name,
                 content = text,
                 category = company.category
@@ -216,9 +217,10 @@ object LocalStressTestGenerator {
                         "【${company.name}】快递已存入智能柜，取件码：$lockerCode，请于24小时内取走。",
                         "【${company.name}】快件已放货架，取件码 $code6（运单尾号$tail4），请及时自提。"
                     )
+                    val viaSms = rng.nextBoolean()
                     RawSample(
-                        pkg = if (rng.nextBoolean()) SMS_PKG else company.packageName,
-                        appName = if (rng.nextBoolean()) SMS_APP else company.appName,
+                        pkg = if (viaSms) SMS_PKG else company.packageName,
+                        appName = if (viaSms) SMS_APP else company.appName,
                         title = company.name,
                         content = templates[rng.nextInt(templates.size)],
                         category = AppCategory.SHOPPING
@@ -242,9 +244,10 @@ object LocalStressTestGenerator {
                     } else {
                         "【${company.name}】您尾号${tail4}的信用卡消费支出￥${amountStr}元，交易成功，可用额度充足。"
                     }
+                    val viaSms = rng.nextBoolean()
                     RawSample(
-                        pkg = if (rng.nextBoolean()) SMS_PKG else company.packageName,
-                        appName = if (rng.nextBoolean()) SMS_APP else company.appName,
+                        pkg = if (viaSms) SMS_PKG else company.packageName,
+                        appName = if (viaSms) SMS_APP else company.appName,
                         title = company.name,
                         content = text,
                         category = AppCategory.FINANCE

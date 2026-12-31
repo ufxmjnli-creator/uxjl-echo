@@ -286,4 +286,47 @@ object EchoIcons {
             }
         }.build()
     }
+
+    val FileText: ImageVector by lazy {
+        ImageVector.Builder("FileText", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                fill = SolidColor(Color.Black),
+                fillAlpha = DUOTONE_ALPHA
+            ) {
+                moveTo(6.5f, 3.5f)
+                horizontalLineTo(17.5f)
+                arcToRelative(2f, 2f, 0f, false, true, 2f, 2f)
+                verticalLineTo(18.5f)
+                arcToRelative(2f, 2f, 0f, false, true, -2f, 2f)
+                horizontalLineTo(6.5f)
+                arcToRelative(2f, 2f, 0f, false, true, -2f, -2f)
+                verticalLineTo(5.5f)
+                arcToRelative(2f, 2f, 0f, false, true, 2f, -2f)
+                close()
+            }
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = STROKE_W,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(6.5f, 3.5f)
+                horizontalLineTo(17.5f)
+                arcToRelative(2f, 2f, 0f, false, true, 2f, 2f)
+                verticalLineTo(18.5f)
+                arcToRelative(2f, 2f, 0f, false, true, -2f, 2f)
+                horizontalLineTo(6.5f)
+                arcToRelative(2f, 2f, 0f, false, true, -2f, -2f)
+                verticalLineTo(5.5f)
+                arcToRelative(2f, 2f, 0f, false, true, 2f, -2f)
+                close()
+                moveTo(8.5f, 8.5f)
+                horizontalLineTo(15.5f)
+                moveTo(8.5f, 12f)
+                horizontalLineTo(15.5f)
+                moveTo(8.5f, 15.5f)
+                horizontalLineTo(12.5f)
+            }
+        }.build()
+    }
 }

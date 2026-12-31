@@ -462,9 +462,9 @@ private const val MERCURY_SPLIT_BRIDGE_AGSL = """
 uniform float2 resolution;
 uniform float strength;
 
-float sdBox(float2 p, float2 b, float r) {
-    float2 q = abs(p) - b + float2(r);
-    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+float sdEllipse(float2 p, float2 r) {
+    float2 q = p / max(r, float2(0.001));
+    return (length(q) - 1.0) * min(r.x, r.y);
 }
 
 float smin(float a, float b, float k) {
@@ -476,25 +476,27 @@ half4 main(float2 coord) {
     float2 res = max(resolution, float2(1.0));
     float2 uv = (coord - 0.5 * res) / res.y;
     float aspect = res.x / res.y;
-    float halfW = min(aspect * (0.30 * strength + 0.08), aspect * 0.48);
-    float sep = mix(0.28, 0.62, 1.0 - strength);
-    float dTop = sdBox(uv - float2(0.0, -sep), float2(halfW, 0.24), 0.14);
-    float dBot = sdBox(uv - float2(0.0,  sep), float2(halfW, 0.24), 0.14);
-    float k = 0.42 * strength + 0.06;
+    // Pinched concave catenoid waist between two smooth liquid domes outside the gap
+    float lobeW = min(aspect * (0.20 * strength + 0.07), aspect * 0.34);
+    float sep = mix(0.62, 0.98, 1.0 - strength);
+    float dTop = sdEllipse(uv - float2(0.0, -sep), float2(lobeW, 0.52));
+    float dBot = sdEllipse(uv - float2(0.0,  sep), float2(lobeW, 0.52));
+    float k = 0.52 * strength + 0.08;
     float d = smin(dTop, dBot, k);
 
     float aa = 1.6 / res.y;
     float mask = 1.0 - smoothstep(-aa, aa, d);
+    // Smooth horizontal taper so the meniscus never clips against canvas bounds
+    float xTaper = 1.0 - smoothstep(aspect * 0.24, aspect * 0.46, abs(uv.x));
+    mask *= xTaper;
     if (mask <= 0.001) {
         return half4(0.0);
     }
-    // High-contrast silver-mercury Fresnel meniscus rim + crisp dark optical edge
-    float edgeBand = exp(-abs(d) * 24.0);
-    float centerGlow = exp(-uv.x * uv.x * 2.8) * (1.0 - abs(uv.y) * 0.40);
-    float3 baseCol = mix(float3(0.76, 0.82, 0.92), float3(1.0, 1.0, 1.0), clamp(centerGlow * 0.65 + edgeBand * 0.55, 0.0, 1.0));
-    float darkRim = smoothstep(-0.08, -0.008, d) * (1.0 - smoothstep(-0.008, 0.012, d));
-    baseCol *= (1.0 - darkRim * 0.28);
-    float alpha = clamp((0.58 + 0.34 * edgeBand + 0.14 * centerGlow) * strength * mask, 0.0, 0.92);
+    // Luminous pearlescent liquid-mercury Fresnel highlight (no dark grey box border)
+    float edgeSheen = exp(-abs(d) * 26.0);
+    float waistGlow = exp(-uv.x * uv.x * 5.0) * (1.0 - abs(uv.y) * 0.35);
+    float3 baseCol = mix(float3(0.86, 0.91, 0.98), float3(1.0, 1.0, 1.0), clamp(waistGlow * 0.72 + edgeSheen * 0.50, 0.0, 1.0));
+    float alpha = clamp((0.36 + 0.38 * edgeSheen + 0.16 * waistGlow) * strength * mask, 0.0, 0.78);
     return half4(baseCol * alpha, alpha);
 }
 """
@@ -503,14 +505,15 @@ half4 main(float2 coord) {
 fun MercurySplitBridge(
     splitProgress: Float,
     modifier: Modifier = Modifier,
-    bridgeWidth: Dp = 156.dp,
-    bridgeHeight: Dp = 26.dp
+    bridgeWidth: Dp = 148.dp,
+    bridgeHeight: Dp = 14.dp,
+    active: Boolean = true
 ) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+    if (!active || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
     val bridgeStrength = when {
-        splitProgress <= 0.02f || splitProgress >= 0.92f -> 0f
-        splitProgress < 0.28f -> ((splitProgress - 0.02f) / 0.26f).coerceIn(0f, 1f)
-        else -> (1f - (splitProgress - 0.28f) / 0.64f).coerceIn(0f, 1f)
+        splitProgress <= 0.04f || splitProgress >= 0.88f -> 0f
+        splitProgress < 0.28f -> ((splitProgress - 0.04f) / 0.24f).coerceIn(0f, 1f)
+        else -> (1f - (splitProgress - 0.28f) / 0.60f).coerceIn(0f, 1f)
     }
     if (bridgeStrength <= 0.01f) return
 

@@ -116,15 +116,15 @@ val EchoTypography: Typography = Typography(
     headlineLarge = echoTypeStyle(24, 32, -0.3f, FontWeight.Bold, EchoBrandFontFamily),
     headlineMedium = echoTypeStyle(22, 30, -0.25f, FontWeight.Bold, EchoBrandFontFamily),
     headlineSmall = echoTypeStyle(20, 28, -0.2f, FontWeight.Bold),
-    titleLarge = echoTypeStyle(18, 25, -0.15f, FontWeight.Bold),
-    titleMedium = echoTypeStyle(16, 24, 0f, FontWeight.Bold),
-    titleSmall = echoTypeStyle(15, 21, 0.05f, FontWeight.Bold),
-    bodyLarge = echoTypeStyle(15, 23, 0.1f, FontWeight.Normal),
-    bodyMedium = echoTypeStyle(14, 22, 0.15f, FontWeight.Normal),
-    bodySmall = echoTypeStyle(13, 20, 0.15f, FontWeight.Normal),
-    labelLarge = echoTypeStyle(13, 18, 0.15f, FontWeight.Bold),
-    labelMedium = echoTypeStyle(12, 16, 0.2f, FontWeight.Normal),
-    labelSmall = echoTypeStyle(11, 14, 0.3f, FontWeight.Normal)
+    titleLarge = echoTypeStyle(18, 24, -0.2f, FontWeight.Bold),
+    titleMedium = echoTypeStyle(16, 22, -0.1f, FontWeight.Bold),
+    titleSmall = echoTypeStyle(15, 20, 0f, FontWeight.Bold),
+    bodyLarge = echoTypeStyle(15, 21, 0.05f, FontWeight.Normal),
+    bodyMedium = echoTypeStyle(14, 20, 0.1f, FontWeight.Normal),
+    bodySmall = echoTypeStyle(13, 19, 0.1f, FontWeight.Normal),
+    labelLarge = echoTypeStyle(13, 18, 0.1f, FontWeight.Bold),
+    labelMedium = echoTypeStyle(11, 14, 0.15f, FontWeight.Normal),
+    labelSmall = echoTypeStyle(10, 13, 0.2f, FontWeight.Normal)
 )
 
 /**
@@ -257,7 +257,7 @@ val DarkUxjlTokens = UxjlTokens(
 // Echo 2024: iOS 27-calibrated Transparent Mercury Liquid Glass (API 33+ only)
 // Concentric 22dp G2 containers + full-capsule nav pills + luminous ambient blooms for live AGSL refraction.
 val LiquidGlassUxjlTokens = UxjlTokens(
-    bgCanvas = Color(0xFFEEF2F8),
+    bgCanvas = Color(0xFFEEF0F4),
     bgSurface = Color(0xFAFFFFFF),
     bgSurfaceSolid = Color(0xFFFAFBFE),
     bgSubtle = Color(0xC8FFFFFF),
@@ -268,16 +268,16 @@ val LiquidGlassUxjlTokens = UxjlTokens(
     textSecondary = Color(0xFF475061),
     textMuted = Color(0xFF586070),
     iconDefault = Color(0xFF333C4D),
-    accent = Color(0xFF1D4ED8),
-    accentSoft = Color(0x141D4ED8),
+    accent = Color(0xFF2C5DB5),
+    accentSoft = Color(0x142C5DB5),
     green = Color(0xFF1B7A4A),
     greenSoft = Color(0x141B7A4A),
     amber = Color(0xFF8A5400),
     amberSoft = Color(0x148A5400),
     danger = Color(0xFFB91C1C),
-    bloomTopLeft = Color(0xFFA8CCFF),
-    bloomTopRight = Color(0xFFD0BEFC),
-    bloomLower = Color(0xFFB2E5F5),
+    bloomTopLeft = Color(0xFFC4DCF8),
+    bloomTopRight = Color(0xFFF8D6C6),
+    bloomLower = Color(0xFFC0E4DE),
     isDark = false,
     isLiquidGlass = true,
     glassIntensity = 1f,
@@ -301,21 +301,21 @@ fun Modifier.arcAmbientCanvas(tokens: UxjlTokens): Modifier = this.drawWithCache
     val g = tokens.glassIntensity.coerceIn(0f, 1f)
     val topLeftBrush = if (g > 0.01f) {
         Brush.radialGradient(
-            colorStops = easedRadialStops(tokens.bloomTopLeft, 0.50f * g),
+            colorStops = easedRadialStops(tokens.bloomTopLeft, 0.32f * g),
             center = Offset(size.width * 0.12f, size.height * 0.08f),
             radius = maxOf(size.width, size.height) * 0.44f
         )
     } else null
     val topRightBrush = if (g > 0.01f) {
         Brush.radialGradient(
-            colorStops = easedRadialStops(tokens.bloomTopRight, 0.44f * g),
+            colorStops = easedRadialStops(tokens.bloomTopRight, 0.28f * g),
             center = Offset(size.width * 0.86f, size.height * 0.16f),
             radius = maxOf(size.width, size.height) * 0.40f
         )
     } else null
     val lowerBrush = if (g > 0.01f) {
         Brush.radialGradient(
-            colorStops = easedRadialStops(tokens.bloomLower, 0.42f * g),
+            colorStops = easedRadialStops(tokens.bloomLower, 0.26f * g),
             center = Offset(size.width * 0.28f, size.height * 0.86f),
             radius = maxOf(size.width, size.height) * 0.42f
         )

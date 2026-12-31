@@ -34,6 +34,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -203,7 +204,9 @@ fun RulesCenterSheet(
     prefillRule: RulePrefill? = null,
     onClearPrefill: () -> Unit = {},
     embedded: Boolean = false,
-    onBack: () -> Unit = {}
+    onBack: () -> Unit = {},
+    onShowWhatsNew: ((String, Int) -> Unit)? = null,
+    onOpenImportRules: (() -> Unit)? = null
 ) {
     val tokens = LocalUxjlTokens.current
     val context = LocalContext.current
@@ -416,24 +419,28 @@ fun RulesCenterSheet(
             label = "settingsDrilldown"
         ) { route ->
             val sectionScroll = rememberScrollState()
+            val measuredHeaderDp = with(settingsDensity) { settingsHeaderHeightPx.toDp() }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalFadingEdge(
-                        topFade = if (!tokens.isLiquidGlass && sectionScroll.canScrollBackward) 20.dp else 0.dp
+                        topFade = if (sectionScroll.canScrollBackward) {
+                            if (tokens.isLiquidGlass) 56.dp else 20.dp
+                        } else 0.dp,
+                        bottomFade = if (embedded && sectionScroll.canScrollForward) 24.dp else 0.dp
                     )
                     .verticalScroll(sectionScroll)
                     .padding(
-                        top = if (tokens.isLiquidGlass) 68.dp else 0.dp,
+                        top = if (tokens.isLiquidGlass) maxOf(72.dp, measuredHeaderDp + 20.dp) else 0.dp,
                         bottom = navBarBottom + 24.dp
                     ),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 if (route.aboutDoc != null) {
                     AboutDocumentView(doc = route.aboutDoc)
                 } else when (route.section) {
                     null -> {
-                        SettingsGroupHeader("通知")
+                        SettingsGroupHeader("通知", isFirst = true)
                         SettingsGroupCard {
                             SettingsNavRow(
                                 iconRes = R.drawable.ic_ph_set_shield,
@@ -442,7 +449,7 @@ fun RulesCenterSheet(
                             )
                             SettingsGroupDivider()
                             SettingsNavRow(
-                                iconRes = R.drawable.ic_ph_set_chart,
+                                iconRes = R.drawable.ic_ph_set_scan,
                                 title = "内容识别",
                                 onClick = { activeSection = SettingsSection.SMART_FILTER }
                             )
@@ -469,13 +476,13 @@ fun RulesCenterSheet(
                             )
                             SettingsGroupDivider()
                             SettingsNavRow(
-                                iconRes = R.drawable.ic_ph_more_grid,
+                                iconRes = R.drawable.ic_ph_set_appearance,
                                 title = "外观",
                                 onClick = { activeSection = SettingsSection.APPEARANCE }
                             )
                             SettingsGroupDivider()
                             SettingsNavRow(
-                                iconRes = R.drawable.ic_ph_image,
+                                iconRes = R.drawable.ic_ph_set_appicon,
                                 title = "应用图标",
                                 onClick = { activeSection = SettingsSection.APP_ICON }
                             )
@@ -761,7 +768,13 @@ fun RulesCenterSheet(
                         }
 
                         SettingsGroupCard {
-                            AboutLinkRow("更新内容") { whatsNewPayload = versionName to heroIcon.previewRes }
+                            AboutLinkRow("更新内容") {
+                                if (onShowWhatsNew != null) {
+                                    onShowWhatsNew(versionName, heroIcon.previewRes)
+                                } else {
+                                    whatsNewPayload = versionName to heroIcon.previewRes
+                                }
+                            }
                             HorizontalDivider(
                                 modifier = Modifier.padding(horizontal = 16.dp),
                                 thickness = 0.5.dp,
@@ -931,7 +944,7 @@ fun RulesCenterSheet(
                                 checked = f.enableActiveRules,
                                 onCheckedChange = { v -> onUpdateFlags { it.copy(enableActiveRules = v) } }
                             )
-                            SettingsGroupDivider(startIndent = 14.dp)
+                            SettingsGroupDivider(startIndent = 16.dp)
                             GroupedToggleRow(
                                 title = "放行验证码与账单",
                                 subtitle = "同时保护取件码与安全提醒",
@@ -958,33 +971,42 @@ fun RulesCenterSheet(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(top = 4.dp),
+                                .padding(top = if (tokens.isLiquidGlass) 12.dp else 8.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
                                 text = "规则列表（已启用 ${state.rules.count { it.enabled }}/${state.rules.size}）",
                                 color = tokens.textMuted,
-                                style = MaterialTheme.typography.labelMedium,
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                                 fontFamily = EchoUiZhFontFamily,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier.padding(start = 4.dp)
+                                fontWeight = FontWeight.Normal,
+                                modifier = Modifier.padding(start = 16.dp)
                             )
-                            Surface(
-                                onClick = {
-                                    showAddForm = !showAddForm
-                                    showImportBox = false
-                                },
-                                color = Color.Transparent,
-                                shape = CircleShape
+                            val addRuleInteraction = remember { MutableInteractionSource() }
+                            val addRulePressed by addRuleInteraction.collectIsPressedAsState()
+                            Box(
+                                modifier = Modifier
+                                    .sizeIn(minWidth = 72.dp, minHeight = 48.dp)
+                                    .clip(echoG2Shape(10.dp))
+                                    .background(if (addRulePressed) tokens.accentSoft else Color.Transparent)
+                                    .clickable(
+                                        interactionSource = addRuleInteraction,
+                                        indication = null,
+                                        onClick = {
+                                            showAddForm = !showAddForm
+                                            showImportBox = false
+                                        }
+                                    )
+                                    .padding(horizontal = 12.dp),
+                                contentAlignment = Alignment.CenterEnd
                             ) {
                                 Text(
                                     text = if (showAddForm) "收起" else "+ 新建",
-                                    color = tokens.textPrimary,
-                                    style = MaterialTheme.typography.bodySmall,
+                                    color = tokens.accent,
+                                    style = MaterialTheme.typography.bodyMedium,
                                     fontFamily = EchoUiZhFontFamily,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    fontWeight = FontWeight.Bold
                                 )
                             }
                         }
@@ -1079,50 +1101,50 @@ fun RulesCenterSheet(
                             }
                         }
 
-                        state.rules.forEach { rule ->
-                            Surface(
-                                color = tokens.bgSurface,
-                                shape = echoG2Shape(tokens.containerCorner),
-                                border = BorderStroke(0.75.dp, tokens.borderHairline)
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                                ) {
-                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        Text(
-                                            text = formatRuleTitle(rule),
-                                            color = tokens.textPrimary,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontFamily = EchoUiZhFontFamily,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                        Text(
-                                            text = formatRuleSubtitle(rule),
-                                            color = tokens.textMuted,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            lineHeight = 17.sp,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                        if (state.rules.isNotEmpty()) {
+                            SettingsGroupCard {
+                                state.rules.forEachIndexed { idx, rule ->
+                                    if (idx > 0) {
+                                        SettingsGroupDivider(startIndent = 16.dp)
                                     }
-                                    if (!rule.isPreset) {
-                                        IconButton(onClick = { onDeleteRule(rule.id) }, modifier = Modifier.size(48.dp)) {
-                                            Icon(
-                                                imageVector = EchoIcons.Trash,
-                                                contentDescription = "删除规则",
-                                                tint = tokens.textMuted,
-                                                modifier = Modifier.size(16.dp)
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(
+                                                text = formatRuleTitle(rule),
+                                                color = tokens.textPrimary,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontFamily = EchoUiZhFontFamily,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Text(
+                                                text = formatRuleSubtitle(rule),
+                                                color = tokens.textMuted,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                         }
+                                        if (!rule.isPreset) {
+                                            IconButton(onClick = { onDeleteRule(rule.id) }, modifier = Modifier.size(48.dp)) {
+                                                Icon(
+                                                    imageVector = EchoIcons.Trash,
+                                                    contentDescription = "删除规则",
+                                                    tint = tokens.textMuted,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        }
+                                        EchoLiquidSwitch(
+                                            checked = rule.enabled,
+                                            onCheckedChange = { onToggleRule(rule) }
+                                        )
                                     }
-                                    EchoLiquidSwitch(
-                                        checked = rule.enabled,
-                                        onCheckedChange = { onToggleRule(rule) }
-                                    )
                                 }
                             }
                         }
@@ -1141,7 +1163,11 @@ fun RulesCenterSheet(
                             }
                             SmallActionPill("导入规则", tokens.bgSurface, tokens.textPrimary) {
                                 showAddForm = false
-                                showImportBox = true
+                                if (onOpenImportRules != null) {
+                                    onOpenImportRules()
+                                } else {
+                                    showImportBox = true
+                                }
                             }
                         }
 
@@ -1161,7 +1187,12 @@ fun RulesCenterSheet(
                                 }
                                 Column(horizontalAlignment = Alignment.End) {
                                     Text("已自动收起", color = tokens.textMuted, style = MaterialTheme.typography.labelMedium)
-                                    Text("$filteredTotal 条", color = tokens.amber, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        "$filteredTotal 条",
+                                        color = if (filteredTotal > 0) tokens.amber else tokens.textMuted,
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.Bold
+                                    )
                                 }
                             }
                             if (state.noiseStats.isNotEmpty()) {
@@ -1694,117 +1725,20 @@ fun RulesCenterSheet(
         }
     }
 
-    val useGlassImport = tokens.isLiquidGlass &&
-        android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
-        settingsHeaderBackdrop != null
-    if (showImportBox || useGlassImport) {
-        val importCardBody: @Composable () -> Unit = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text(
-                    text = "导入规则",
-                    color = tokens.textPrimary,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontFamily = EchoUiZhFontFamily,
-                    fontWeight = FontWeight.SemiBold
-                )
-                CompactInput(
-                    value = draftImportJson,
-                    onValueChange = { draftImportJson = it },
-                    placeholder = "粘贴 JSON 格式的规则文本",
-                    singleLine = false
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    SmallActionPill("取消", tokens.bgSubtle, tokens.textSecondary) {
-                        showImportBox = false
-                    }
-                    Spacer(modifier = Modifier.size(8.dp))
-                    SmallActionPill("确认导入", tokens.textPrimary, tokens.bgSurface) {
-                        onImportJson(draftImportJson) { count, err ->
-                            if (err != null) {
-                                echoToast.show(err, EchoToastKind.WARNING)
-                            } else {
-                                echoToast.show("已导入 $count 条规则", EchoToastKind.SUCCESS)
-                                draftImportJson = ""
-                                showImportBox = false
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        if (useGlassImport) {
-            EchoGlassModalHost(
-                visible = showImportBox,
-                onDismiss = { showImportBox = false },
-                alignment = Alignment.Center,
-                fromBottom = false,
-                scrimAlpha = 0.08f,
-                modifier = Modifier.imePadding()
-            ) {
-                Surface(
-                    color = Color.Transparent,
-                    shape = echoG2Shape(26.dp),
-                    modifier = Modifier
-                        .fillMaxWidth(0.92f)
-                        .widthIn(max = 440.dp)
-                        .clickable(
-                            indication = null,
-                            interactionSource = remember { MutableInteractionSource() },
-                            onClick = {}
-                        )
-                        .echoLiquidGlass(
-                            cornerRadius = 26.dp,
-                            enabled = true,
-                            tintAlpha = 0.72f,
-                            blurRadius = 22.dp,
-                            lensHeight = 12.dp,
-                            lensAmount = 18.dp,
-                            chromaticAberration = false,
-                            shadowRadius = 26.dp,
-                            shadowAlpha = 0.14f,
-                            shadowOffsetY = 10.dp,
-                            innerSheenAlpha = 0.14f,
-                            minTintAlpha = 0.62f,
-                            minBlurRadius = 18.dp,
-                            maxLensAmount = 18.dp,
-                            allowChromatic = false,
-                            backdropOverride = settingsHeaderBackdrop
-                        )
-                ) {
-                    importCardBody()
-                }
-            }
-        } else {
-            EchoGlassModalHost(
-                visible = showImportBox,
-                onDismiss = { showImportBox = false },
-                fromBottom = false
-            ) {
-                Surface(
-                    color = tokens.bgSurface,
-                    shape = echoG2Shape(tokens.containerCorner),
-                    border = BorderStroke(0.75.dp, tokens.borderHairline),
-                    modifier = Modifier
-                        .fillMaxWidth(0.92f)
-                        .widthIn(max = 440.dp)
-                ) {
-                    importCardBody()
-                }
-            }
-        }
+    if (onOpenImportRules == null) {
+        ImportRulesDialog(
+            visible = showImportBox,
+            draftImportJson = draftImportJson,
+            onDraftChange = { draftImportJson = it },
+            onImportJson = onImportJson,
+            backdropOverride = settingsHeaderBackdrop,
+            onDismiss = { showImportBox = false }
+        )
     }
     if (tokens.isLiquidGlass) {
+        val headerScrimHeight = maxOf(84.dp, with(settingsDensity) { settingsHeaderHeightPx.toDp() } + 20.dp)
         EchoProgressiveTopScrim(
-            height = 72.dp,
+            height = headerScrimHeight,
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .graphicsLayer { alpha = tokens.glassIntensity }
@@ -1812,19 +1746,18 @@ fun RulesCenterSheet(
         Row(
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = 4.dp)
                 .fillMaxWidth()
                 .height(52.dp)
                 .onSizeChanged { settingsHeaderHeightPx = it.height }
                 .echoLiquidGlass(
                     cornerRadius = 26.dp,
                     enabled = true,
-                    tintAlpha = 0.16f,
-                    blurRadius = 4.dp,
+                    tintAlpha = 0.22f,
+                    blurRadius = 14.dp,
                     lensHeight = 14.dp,
-                    lensAmount = 26.dp,
-                    minTintAlpha = 0f,
-                    minBlurRadius = 0.dp,
+                    lensAmount = 18.dp,
+                    minTintAlpha = 0.08f,
+                    minBlurRadius = 8.dp,
                     maxLensAmount = androidx.compose.ui.unit.Dp.Unspecified,
                     shadowRadius = 12.dp,
                     shadowAlpha = 0.07f,
@@ -1865,18 +1798,20 @@ fun RulesCenterSheet(
             )
         }
     }
-    var lastWhatsNewPayload by remember { mutableStateOf<Pair<String, Int>?>(null) }
-    if (whatsNewPayload != null) {
-        lastWhatsNewPayload = whatsNewPayload
-    }
-    lastWhatsNewPayload?.let { (ver, icon) ->
-        WhatsNewDialog(
-            visible = whatsNewPayload != null,
-            versionName = ver,
-            iconRes = icon,
-            backdropOverride = settingsHeaderBackdrop,
-            onDismiss = { whatsNewPayload = null }
-        )
+    if (onShowWhatsNew == null) {
+        var lastWhatsNewPayload by remember { mutableStateOf<Pair<String, Int>?>(null) }
+        if (whatsNewPayload != null) {
+            lastWhatsNewPayload = whatsNewPayload
+        }
+        lastWhatsNewPayload?.let { (ver, icon) ->
+            WhatsNewDialog(
+                visible = whatsNewPayload != null,
+                versionName = ver,
+                iconRes = icon,
+                backdropOverride = settingsHeaderBackdrop,
+                onDismiss = { whatsNewPayload = null }
+            )
+        }
     }
     }
 }
@@ -2087,15 +2022,18 @@ private fun SettingsPageIntro(text: String) {
 }
 
 @Composable
-private fun SettingsGroupHeader(title: String) {
+private fun SettingsGroupHeader(title: String, isFirst: Boolean = false) {
     val tokens = LocalUxjlTokens.current
     Text(
         text = title,
         color = tokens.textMuted,
         style = MaterialTheme.typography.labelMedium,
         fontFamily = EchoUiZhFontFamily,
-        fontWeight = FontWeight.Medium,
-        modifier = Modifier.padding(start = 6.dp, top = 2.dp)
+        fontWeight = FontWeight.Normal,
+        modifier = Modifier.padding(
+            start = 16.dp,
+            top = if (isFirst) 0.dp else (if (tokens.isLiquidGlass) 12.dp else 8.dp)
+        )
     )
 }
 
@@ -2114,7 +2052,7 @@ private fun SettingsGroupCard(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun SettingsGroupDivider(startIndent: androidx.compose.ui.unit.Dp = 46.dp) {
+private fun SettingsGroupDivider(startIndent: androidx.compose.ui.unit.Dp = 48.dp) {
     val tokens = LocalUxjlTokens.current
     HorizontalDivider(
         modifier = Modifier.padding(start = startIndent, end = 16.dp),
@@ -2133,8 +2071,9 @@ private fun SettingsNavRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 13.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -2142,14 +2081,14 @@ private fun SettingsNavRow(
             painter = painterResource(id = iconRes),
             contentDescription = null,
             tint = tokens.textSecondary,
-            modifier = Modifier.size(18.dp)
+            modifier = Modifier.size(20.dp)
         )
         Text(
             text = title,
             color = tokens.textPrimary,
-            style = MaterialTheme.typography.titleSmall,
+            style = MaterialTheme.typography.bodyLarge,
             fontFamily = EchoUiZhFontFamily,
-            fontWeight = FontWeight.Medium,
+            fontWeight = FontWeight.Normal,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
@@ -2157,8 +2096,8 @@ private fun SettingsNavRow(
         Icon(
             imageVector = EchoIcons.ChevronRight,
             contentDescription = null,
-            tint = tokens.textMuted.copy(alpha = 0.65f),
-            modifier = Modifier.size(15.dp)
+            tint = tokens.textMuted.copy(alpha = 0.45f),
+            modifier = Modifier.size(18.dp)
         )
     }
 }
@@ -2174,7 +2113,8 @@ private fun GroupedToggleRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = if (subtitle == null) 9.dp else 11.dp),
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -2184,14 +2124,13 @@ private fun GroupedToggleRow(
                 color = tokens.textPrimary,
                 style = MaterialTheme.typography.bodyMedium,
                 fontFamily = EchoUiZhFontFamily,
-                fontWeight = FontWeight.Medium
+                fontWeight = FontWeight.Bold
             )
             if (!subtitle.isNullOrBlank()) {
                 Text(
                     text = subtitle,
                     color = tokens.textMuted,
-                    style = MaterialTheme.typography.labelMedium,
-                    lineHeight = 16.sp
+                    style = MaterialTheme.typography.labelMedium
                 )
             }
         }
@@ -2576,6 +2515,129 @@ private fun DataActionRow(
 }
 
 @Composable
+internal fun ImportRulesDialog(
+    visible: Boolean,
+    draftImportJson: String,
+    onDraftChange: (String) -> Unit,
+    onImportJson: (String, (Int, String?) -> Unit) -> Unit,
+    backdropOverride: Backdrop? = null,
+    onDismiss: () -> Unit
+) {
+    val tokens = LocalUxjlTokens.current
+    val echoToast = LocalEchoToast.current
+    val modalBackdrop = backdropOverride ?: LocalLiquidGlassBackdrop.current
+    val useGlassImport = tokens.isLiquidGlass &&
+        android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
+        modalBackdrop != null
+    if (!visible && !useGlassImport) return
+
+    val importCardBody: @Composable () -> Unit = {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = "导入规则",
+                color = tokens.textPrimary,
+                style = MaterialTheme.typography.titleMedium,
+                fontFamily = EchoUiZhFontFamily,
+                fontWeight = FontWeight.SemiBold
+            )
+            CompactInput(
+                value = draftImportJson,
+                onValueChange = onDraftChange,
+                placeholder = "粘贴 JSON 格式的规则文本",
+                singleLine = false
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SmallActionPill("取消", tokens.bgSubtle, tokens.textSecondary) {
+                    onDismiss()
+                }
+                Spacer(modifier = Modifier.size(8.dp))
+                SmallActionPill("确认导入", tokens.textPrimary, tokens.bgSurface) {
+                    onImportJson(draftImportJson) { count, err ->
+                        if (err != null) {
+                            echoToast.show(err, EchoToastKind.WARNING)
+                        } else {
+                            echoToast.show("已导入 $count 条规则", EchoToastKind.SUCCESS)
+                            onDraftChange("")
+                            onDismiss()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (useGlassImport) {
+        EchoGlassModalHost(
+            visible = visible,
+            onDismiss = onDismiss,
+            alignment = Alignment.Center,
+            fromBottom = false,
+            scrimAlpha = 0.08f,
+            modifier = Modifier.imePadding()
+        ) {
+            Surface(
+                color = Color.Transparent,
+                shape = echoG2Shape(26.dp),
+                modifier = Modifier
+                    .fillMaxWidth(0.92f)
+                    .widthIn(max = 440.dp)
+                    .clickable(
+                        indication = null,
+                        interactionSource = remember { MutableInteractionSource() },
+                        onClick = {}
+                    )
+                    .echoLiquidGlass(
+                        cornerRadius = 26.dp,
+                        enabled = true,
+                        tintAlpha = 0.64f,
+                        blurRadius = 22.dp,
+                        lensHeight = 12.dp,
+                        lensAmount = 18.dp,
+                        chromaticAberration = false,
+                        shadowRadius = 26.dp,
+                        shadowAlpha = 0.14f,
+                        shadowOffsetY = 10.dp,
+                        innerSheenAlpha = 0.14f,
+                        minTintAlpha = 0.56f,
+                        minBlurRadius = 18.dp,
+                        maxLensAmount = 18.dp,
+                        allowChromatic = false,
+                        backdropOverride = modalBackdrop
+                    )
+            ) {
+                importCardBody()
+            }
+        }
+    } else {
+        EchoGlassModalHost(
+            visible = visible,
+            onDismiss = onDismiss,
+            fromBottom = false
+        ) {
+            Surface(
+                color = tokens.bgSurface,
+                shape = echoG2Shape(tokens.containerCorner),
+                border = BorderStroke(0.75.dp, tokens.borderHairline),
+                modifier = Modifier
+                    .fillMaxWidth(0.92f)
+                    .widthIn(max = 440.dp)
+            ) {
+                importCardBody()
+            }
+        }
+    }
+}
+
+@Composable
 internal fun WhatsNewDialog(
     versionName: String,
     @DrawableRes iconRes: Int,
@@ -2721,7 +2783,7 @@ internal fun WhatsNewDialog(
                     .echoLiquidGlass(
                         cornerRadius = 28.dp,
                         enabled = true,
-                        tintAlpha = 0.72f,
+                        tintAlpha = 0.64f,
                         blurRadius = 22.dp,
                         lensHeight = 12.dp,
                         lensAmount = 18.dp,
@@ -2730,7 +2792,7 @@ internal fun WhatsNewDialog(
                         shadowAlpha = 0.14f,
                         shadowOffsetY = 10.dp,
                         innerSheenAlpha = 0.14f,
-                        minTintAlpha = 0.62f,
+                        minTintAlpha = 0.56f,
                         minBlurRadius = 18.dp,
                         maxLensAmount = 18.dp,
                         allowChromatic = false,

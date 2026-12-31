@@ -1,0 +1,15 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="256"
+    android:viewportHeight="256">
+    <!-- Duotone soft fill inside rounded app-icon frame -->
+    <path
+        android:fillColor="#FF000000"
+        android:fillAlpha="0.18"
+        android:pathData="M64,48H192a16,16,0,0,1,16,16V192a16,16,0,0,1,-16,16H64a16,16,0,0,1,-16,-16V64A16,16,0,0,1,64,48Z" />
+    <!-- Single rounded squircle app-icon frame + inner centered rounded badge (16px stroke @ 256 viewport) -->
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M184,32H72A40,40,0,0,0,32,72V184a40,40,0,0,0,40,40H184a40,40,0,0,0,40,-40V72A40,40,0,0,0,184,32Zm24,152a24,24,0,0,1,-24,24H72a24,24,0,0,1,-24,-24V72A24,24,0,0,1,72,48H184a24,24,0,0,1,24,24ZM152,88H104a16,16,0,0,0,-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16,-16V104A16,16,0,0,0,152,88Zm0,64H104V104h48Z" />
+</vector>
