@@ -494,17 +494,16 @@ fun MainScreen(
         LocalSpatialGlassMotionDriver provides spatialGlassMotionDriver,
         LocalSpatialGlassTuning provides animatedGlassTuning
     ) {
-    Box(
-        modifier = Modifier.fillMaxSize()
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .liquidGlassBackdropSource(glassBackdropState, enabled = tokens.isLiquidGlass)
-                .arcAmbientCanvas(tokens)
-        )
     val focusManager = LocalFocusManager.current
     val contextOverlayProgress = remember { Animatable(0f) }
+    var lastContextItem by remember { mutableStateOf<NotificationEntity?>(null) }
+    var lastContextAnchor by remember { mutableStateOf<Rect?>(null) }
+    var contextDismissForNav by remember { mutableStateOf(false) }
+    if (contextMenuItem != null) {
+        lastContextItem = contextMenuItem
+        lastContextAnchor = contextMenuAnchor
+        contextDismissForNav = false
+    }
     LaunchedEffect(contextMenuItem != null) {
         if (contextMenuItem != null) {
             focusManager.clearFocus(force = true)
@@ -517,6 +516,15 @@ fun MainScreen(
     val hiddenOverlayItemId = if (contextMenuItem != null || overlayProgressVal > 0.01f) {
         contextMenuItem?.id ?: lastContextItem?.id
     } else null
+    Box(
+        modifier = Modifier.fillMaxSize()
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .liquidGlassBackdropSource(glassBackdropState, enabled = tokens.isLiquidGlass)
+                .arcAmbientCanvas(tokens)
+        )
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
@@ -1551,14 +1559,6 @@ fun MainScreen(
                 )
             }
         }
-    }
-    var lastContextItem by remember { mutableStateOf<NotificationEntity?>(null) }
-    var lastContextAnchor by remember { mutableStateOf<Rect?>(null) }
-    var contextDismissForNav by remember { mutableStateOf(false) }
-    if (contextMenuItem != null) {
-        lastContextItem = contextMenuItem
-        lastContextAnchor = contextMenuAnchor
-        contextDismissForNav = false
     }
     val contextMenuBackProgress = remember { Animatable(0f) }
     LaunchedEffect(contextMenuItem) {
