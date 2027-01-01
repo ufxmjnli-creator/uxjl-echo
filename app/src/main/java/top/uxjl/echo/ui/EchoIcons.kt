@@ -329,4 +329,33 @@ object EchoIcons {
             }
         }.build()
     }
+
+    val InfoCircle: ImageVector by lazy {
+        ImageVector.Builder("InfoCircle", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                fill = SolidColor(Color.Black),
+                fillAlpha = DUOTONE_ALPHA
+            ) {
+                moveTo(12f, 21f)
+                arcToRelative(9f, 9f, 0f, true, true, 0f, -18f)
+                arcToRelative(9f, 9f, 0f, true, true, 0f, 18f)
+                close()
+            }
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = STROKE_W,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(12f, 21f)
+                arcToRelative(9f, 9f, 0f, true, true, 0f, -18f)
+                arcToRelative(9f, 9f, 0f, true, true, 0f, 18f)
+                close()
+                moveTo(12f, 11.2f)
+                verticalLineTo(16.2f)
+                moveTo(12f, 8.2f)
+                horizontalLineTo(12.01f)
+            }
+        }.build()
+    }
 }
