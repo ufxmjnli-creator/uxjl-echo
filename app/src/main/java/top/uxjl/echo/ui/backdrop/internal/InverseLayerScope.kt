@@ -45,7 +45,7 @@ internal class InverseLayerScope : GraphicsLayerScope {
 
     override var scaleX: Float = 1f
     override var scaleY: Float = 1f
-    override var alpha: Float = 0f
+    override var alpha: Float = 1f
     override var translationX: Float = 0f
     override var translationY: Float = 0f
     override var shadowElevation: Float = 0f
@@ -77,11 +77,12 @@ internal class InverseLayerScope : GraphicsLayerScope {
 
         val pivotX = transformOrigin.pivotFractionX * size.width
         val pivotY = transformOrigin.pivotFractionY * size.height
+        val hasPivot = (pivotX != 0f || pivotY != 0f) &&
+            (scaleX != 1f || scaleY != 1f || rotationZ != 0f)
         val hasTranslation = translationX != 0f || translationY != 0f
-        if (hasTranslation) {
-            translate(-translationX, -translationY)
-        }
-        val hasPivot = (pivotX != 0f || pivotY != 0f) && (scaleX != 1f || scaleY != 1f || rotationZ != 0f)
+
+        // Post-multiplied exact inverse of T(tx, ty) * T(px, py) * R(rz) * S(sx, sy) * T(-px, -py)
+        // = T(px, py) * (R(rz) * S(sx, sy))^-1 * T(-px, -py) * T(-tx, -ty)
         if (hasPivot) {
             translate(pivotX, pivotY)
         }
@@ -92,6 +93,9 @@ internal class InverseLayerScope : GraphicsLayerScope {
         )
         if (hasPivot) {
             translate(-pivotX, -pivotY)
+        }
+        if (hasTranslation) {
+            translate(-translationX, -translationY)
         }
     }
 
@@ -142,9 +146,10 @@ internal class InverseLayerScope : GraphicsLayerScope {
         val rsz = sin(rz).toFloat()
         val rcz = cos(rz).toFloat()
 
+        // Clockwise screen-space R(rz) * S(sx, sy) = [[c*sx, -s*sy], [s*sx, c*sy]]
         val a00 = rcz * scaleX
-        val a01 = rsz * scaleY
-        val a10 = -rsz * scaleX
+        val a01 = -rsz * scaleY
+        val a10 = rsz * scaleX
         val a11 = rcz * scaleY
 
         val det = a00 * a11 - a01 * a10

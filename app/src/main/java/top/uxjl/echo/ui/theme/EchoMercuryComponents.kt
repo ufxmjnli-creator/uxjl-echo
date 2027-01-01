@@ -745,20 +745,18 @@ fun EchoPressExpandButtonGroup(
                 modifier = Modifier
                     .fillMaxHeight()
                     .width(slotWidthDp)
-                    .graphicsLayer {
-                        translationX = slidePos.value * slotWidthPx
-                    }
                     .echoLiquidGlassLens(
                         backdrop = segTrackBackdrop,
                         cornerRadius = tokens.navPillCorner,
                         morph = lensMorph,
-                        scaleXBoost = 0.08f,
-                        scaleYBoost = 0.18f,
-                        extraScaleX = 0.06f * pressStretch.value,
+                        scaleXBoost = 0.04f,
+                        scaleYBoost = 0.10f,
+                        extraScaleX = 0.04f * pressStretch.value,
                         extraScaleY = -0.02f * pressStretch.value,
-                        lensHeight = 11.dp,
-                        lensAmount = 20.dp,
-                        kineticChromatic = isDragging
+                        lensHeight = 10.dp,
+                        lensAmount = 6.5.dp,
+                        kineticChromatic = isDragging,
+                        translationX = slidePos.value * slotWidthPx
                     )
             )
         }

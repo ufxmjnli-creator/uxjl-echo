@@ -219,6 +219,7 @@ import top.uxjl.echo.ui.theme.echoG2Shape
 import top.uxjl.echo.ui.theme.concentricInner
 import top.uxjl.echo.ui.theme.echoGelPress
 import top.uxjl.echo.ui.theme.echoLiquidGlass
+import top.uxjl.echo.ui.theme.EchoProgressiveHeaderBlurBackdrop
 import top.uxjl.echo.ui.theme.echoLiquidGlassLens
 import top.uxjl.echo.ui.theme.liquidGlassBackdropSource
 import top.uxjl.echo.ui.theme.rememberCombinedGlassBackdrop
@@ -3233,9 +3234,9 @@ private fun NotificationCard(
     val isAboveFocused = tokens.isLiquidGlass && liquidFocusState == LiquidCardFocusState.ABOVE_FOCUSED
     val isBelowFocused = tokens.isLiquidGlass && liquidFocusState == LiquidCardFocusState.BELOW_FOCUSED
     // Effects spring (bounce = 0f) for layout padding, corners, and elevation: prevents negative-Dp crash & jitter.
-    val layoutSplitSpec = EchoMotion.appleSpring<Dp>(durationSec = 0.30f, bounce = 0f)
+    val layoutSplitSpec = EchoMotion.mercurySpring<Dp>(durationSec = 0.30f, bounce = 0f)
     // Spatial spring (subtle bounce) strictly for GPU graphicsLayer scale & repel translation.
-    val repelSpec = EchoMotion.appleSpring<Dp>(durationSec = 0.32f, bounce = 0.18f)
+    val repelSpec = EchoMotion.mercurySpring<Dp>(durationSec = 0.32f, bounce = 0.18f)
     // Apple iOS 26 insetGrouped style: seamless unified sheet at rest, liquid split on press/long-press.
     val restInnerCorner = 0.dp
     val restInnerGap = 0.dp
@@ -3261,7 +3262,7 @@ private fun NotificationCard(
             isBelowFocused && !isLastInGroup -> 12.dp
             else -> 0.dp
         },
-        animationSpec = EchoMotion.appleSpring(durationSec = 0.28f, bounce = 0.16f),
+        animationSpec = EchoMotion.mercurySpring(durationSec = 0.28f, bounce = 0.16f),
         label = "card_liquid_repel"
     )
     val liquidElevation by animateDpAsState(
@@ -4076,7 +4077,7 @@ private fun LargeScreenAppDirectoryPane(
         val searchVisible = showSearchButton && (searchExpanded || state.query.isNotEmpty())
         val searchMercuryMorph by animateFloatAsState(
             targetValue = if (searchVisible) 1f else 0f,
-            animationSpec = EchoMotion.appleSpring(durationSec = 0.30f, bounce = 0.24f),
+            animationSpec = EchoMotion.mercurySpring(durationSec = 0.30f, bounce = 0.24f),
             label = "sidebar_search_mercury_morph"
         )
         val searchOrigin = androidx.compose.ui.graphics.TransformOrigin(0.92f, 0f)
@@ -4305,8 +4306,7 @@ private fun LargeScreenAppDirectoryPane(
         var dragLensStart by remember { mutableFloatStateOf(0f) }
         var dragFingerY by remember { mutableFloatStateOf(0f) }
         var dragVelStretch by remember { mutableFloatStateOf(0f) }
-        var brakeBulgePulse by remember { mutableFloatStateOf(0f) }
-        var liquidFlowDir by remember { mutableFloatStateOf(0f) }
+        var emaVelocityY by remember { mutableFloatStateOf(0f) }
         val landingSquish = remember { Animatable(0f) }
         var wasThrowRelease by remember { mutableStateOf(false) }
         var hoveredSidebarKey by remember { mutableStateOf<String?>(null) }
@@ -4318,28 +4318,17 @@ private fun LargeScreenAppDirectoryPane(
         val lensMorph by animateFloatAsState(
             targetValue = if (isLensPressed || isDraggingLens) 1f else 0f,
             animationSpec = when {
-                isLensPressed || isDraggingLens -> EchoMotion.appleSpring(durationSec = 0.24f, bounce = 0.34f)
-                wasThrowRelease -> spring(dampingRatio = 0.64f, stiffness = 320f)
+                isLensPressed || isDraggingLens -> EchoMotion.mercurySpring(durationSec = 0.22f, bounce = 0.28f)
+                wasThrowRelease -> spring(dampingRatio = 0.68f, stiffness = 360f)
                 else -> spring(dampingRatio = 1f, stiffness = 1400f)
             },
             label = "sidebar_lens_morph"
         )
         val smoothGelStretch by animateFloatAsState(
             targetValue = if (isDraggingLens) dragVelStretch else 0f,
-            animationSpec = EchoMotion.appleSpring(durationSec = 0.22f, bounce = 0.40f),
+            animationSpec = EchoMotion.mercurySpring(durationSec = 0.20f, bounce = 0.24f),
             label = "sidebar_lens_gel_stretch"
         )
-        val smoothBrakeBulge by animateFloatAsState(
-            targetValue = brakeBulgePulse,
-            animationSpec = EchoMotion.appleSpring(durationSec = 0.24f, bounce = 0.45f),
-            label = "sidebar_lens_brake_bulge"
-        )
-        LaunchedEffect(brakeBulgePulse) {
-            if (brakeBulgePulse > 0.01f) {
-                delay(95L)
-                brakeBulgePulse = 0f
-            }
-        }
         val smoothDragStart by animateFloatAsState(
             targetValue = dragLensStart,
             animationSpec = EchoMotion.spatialFast(),
@@ -4372,13 +4361,10 @@ private fun LargeScreenAppDirectoryPane(
                 val frameNanos = withFrameNanos { it }
                 val dtSec = if (lastFrameNanos == 0L) 1f / 60f else ((frameNanos - lastFrameNanos) / 1_000_000_000f).coerceIn(0.004f, 0.05f)
                 lastFrameNanos = frameNanos
-                // Decay instantaneous velocity stretch smoothly & trigger mercury brake bulge on sharp stop
-                val prevStretch = dragVelStretch
-                val decayFactor = Math.pow(0.82, (dtSec * 60f).toDouble()).toFloat()
-                dragVelStretch = (dragVelStretch * decayFactor).let { if (it < 0.01f) 0f else it }
-                if (prevStretch > 0.38f && dragVelStretch < prevStretch * 0.85f && brakeBulgePulse < 0.05f) {
-                    brakeBulgePulse = (prevStretch * 0.26f).coerceIn(0.06f, 0.20f)
-                }
+                // Smooth EMA decay of velocity stretch (zero brake bulge jitter)
+                val decayFactor = Math.pow(0.80, (dtSec * 60f).toDouble()).toFloat()
+                emaVelocityY = (emaVelocityY * decayFactor).let { if (abs(it) < 15f) 0f else it }
+                dragVelStretch = (abs(emaVelocityY) / 2600f).coerceIn(0f, 1f)
                 val viewportH = listBoxCoords?.size?.height?.toFloat() ?: 0f
                 if (viewportH > edgeZonePx * 2f) {
                     val scrollDelta = when {
@@ -4434,7 +4420,7 @@ private fun LargeScreenAppDirectoryPane(
         val drawTop = if (isDraggingLens) dragLensTop else restingTop
         val smoothLensTop by animateFloatAsState(
             targetValue = drawTop,
-            animationSpec = EchoMotion.appleSpring(durationSec = 0.11f, bounce = 0.24f),
+            animationSpec = EchoMotion.mercurySpring(durationSec = 0.11f, bounce = 0.24f),
             label = "sidebar_lens_lag_top"
         )
         val lagStretch = if (isDraggingLens) (abs(drawTop - smoothLensTop) / 26f).coerceIn(0f, 1f) else 0f
@@ -4511,17 +4497,16 @@ private fun LargeScreenAppDirectoryPane(
                                                 releaseSyncY = 0f
                                                 releaseSyncH = 0f
                                                 releaseSyncX = 0f
-                                                val injectedVy = vy.coerceIn(-4800f, 4800f)
-                                                val isThrow = abs(injectedVy) > 180f || abs(releaseOffsetY) > with(density) { 6.dp.toPx() }
+                                                val injectedVy = vy.coerceIn(-4200f, 4200f)
+                                                val isThrow = abs(injectedVy) > 220f || abs(releaseOffsetY) > with(density) { 8.dp.toPx() }
                                                 wasThrowRelease = isThrow
-                                                liquidFlowDir = if (injectedVy != 0f) injectedVy else -releaseOffsetY
-                                                val squishMag = if (isThrow) ((abs(injectedVy) / 2400f) + (abs(releaseOffsetY) / 280f)).coerceIn(0.32f, 1f) else 0f
+                                                val squishMag = if (isThrow) ((abs(injectedVy) / 3200f) + (abs(releaseOffsetY) / 360f)).coerceIn(0.18f, 0.70f) else 0f
                                                 launch {
-                                                    val settleSpec = if (isThrow) spring<Float>(dampingRatio = 0.64f, stiffness = 320f) else spring<Float>(dampingRatio = 1f, stiffness = 1100f)
+                                                    val settleSpec = if (isThrow) spring<Float>(dampingRatio = 0.68f, stiffness = 360f) else spring<Float>(dampingRatio = 0.92f, stiffness = 900f)
                                                     pillDeltaY.animateTo(0f, settleSpec, initialVelocity = if (isThrow) injectedVy else 0f)
                                                     if (squishMag > 0.01f) {
                                                         landingSquish.snapTo(squishMag)
-                                                        landingSquish.animateTo(0f, spring(dampingRatio = 0.58f, stiffness = 540f))
+                                                        landingSquish.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 620f))
                                                     }
                                                 }
                                                 launch { pillDeltaH.animateTo(0f, EchoMotion.spatialBouncy()) }
@@ -4576,8 +4561,12 @@ private fun LargeScreenAppDirectoryPane(
                                         } else {
                                             clampedTop
                                         }
-                                        if (abs(dy) > 0.5f) liquidFlowDir = dy
-                                        dragVelStretch = maxOf(dragVelStretch * 0.74f, (abs(dy) / 11f).coerceIn(0f, 1f))
+                                        val dtSec = ((change.uptimeMillis - change.previousUptimeMillis) / 1000f).coerceIn(0.004f, 0.033f)
+                                        val rawV = dy / dtSec
+                                        val filteredV = if (abs(rawV) < 120f) 0f else rawV
+                                        emaVelocityY = emaVelocityY + 0.28f * (filteredV - emaVelocityY)
+                                        if (abs(emaVelocityY) < 15f) emaVelocityY = 0f
+                                        dragVelStretch = (abs(emaVelocityY) / 2600f).coerceIn(0f, 1f)
                                         if (best != null) {
                                             dragLensHeight = best.value.second
                                             dragLensStart = best.value.third
@@ -4593,17 +4582,17 @@ private fun LargeScreenAppDirectoryPane(
                             isDraggingLens = false
                             isLensPressed = false
                             dragVelStretch = 0f
+                            emaVelocityY = 0f
                             hoveredSidebarKey = null
                         }
                     }
                 }
         ) {
-            val tapTransitMorph = if (tokens.isLiquidGlass && !isDraggingLens && !isLensPressed && abs(totalDeltaY) > 18f) {
-                (abs(totalDeltaY) / 140f).coerceIn(0f, 0.85f)
+            val tapTransitMorph = if (tokens.isLiquidGlass && !isDraggingLens && !isLensPressed && abs(totalDeltaY) > 22f) {
+                (abs(totalDeltaY) / 160f).coerceIn(0f, 0.72f)
             } else 0f
             val effectiveLensMorph = maxOf(lensMorph, tapTransitMorph)
-            val nudgeMaxPx = with(density) { 4.dp.toPx() }
-            val lensCenterY = (if (isDraggingLens) smoothLensTop else drawTop) + drawHeight * 0.5f
+            val renderLensY = if (isDraggingLens) smoothLensTop else drawTop
 
             // Layer 1 (resting): Clean milky/solid pill behind sidebar text (fades out as Echo 2024 Transparent Mercury lens morphs in)
             val restingPillAlpha = if (tokens.isLiquidGlass) {
@@ -4631,17 +4620,14 @@ private fun LargeScreenAppDirectoryPane(
                             .padding(start = startDp)
                             .height(heightDp)
                             .graphicsLayer {
-                                translationY = drawTop
+                                translationY = renderLensY
                                 alpha = restingPillAlpha * pillPopAlpha.value
-                                val isLongJump = abs(totalDeltaY) > 150f
-                                val stretchAmp = if (isDraggingLens || isLongJump) 0.28f else 0.11f
-                                val stretchY = (1f + stretchAmp * flightStretch).coerceIn(1f, 1.28f)
+                                val stretchY = (1f + 0.12f * flightStretch).coerceIn(1f, 1.14f)
                                 val pinchX = 1f / sqrt(stretchY)
                                 val sq = landingSquish.value.coerceIn(0f, 1f)
-                                val flowSign = if (abs(totalDeltaY) > 1f) -totalDeltaY else liquidFlowDir
-                                transformOrigin = TransformOrigin(0.5f, if (flowSign >= 0f) 1f else 0f)
-                                scaleY = (stretchY * (1f - 0.07f * sq) * pillPopScale.value).coerceIn(0.88f, 1.30f)
-                                scaleX = (pinchX * (1f + 0.06f * sq) * pillPopScale.value).coerceIn(0.86f, 1.07f)
+                                transformOrigin = TransformOrigin(0.5f, 0.5f)
+                                scaleY = (stretchY * (1f - 0.05f * sq) * pillPopScale.value).coerceIn(0.92f, 1.18f)
+                                scaleX = (pinchX * (1f + 0.035f * sq) * pillPopScale.value).coerceIn(0.90f, 1.05f)
                             }
                             .then(
                                 if (tokens.isLiquidGlass) {
@@ -4683,21 +4669,6 @@ private fun LargeScreenAppDirectoryPane(
                         drawOwnSelectionPill = !useSlidingPill,
                         verticalPad = rowVerticalPad,
                         modifier = Modifier
-                            .graphicsLayer {
-                                if (tokens.isLiquidGlass && isDraggingLens) {
-                                    val b = itemBoundsMap[itemKey]
-                                    if (b != null) {
-                                        val rowCenter = b.first + b.second * 0.5f
-                                        val dist = rowCenter - lensCenterY
-                                        val absDist = abs(dist)
-                                        val band = (b.second * 1.45f).coerceAtLeast(1f)
-                                        if (absDist > b.second * 0.35f && absDist < band) {
-                                            val factor = 1f - (absDist - b.second * 0.35f) / (band - b.second * 0.35f)
-                                            translationY = (if (dist >= 0f) 1f else -1f) * nudgeMaxPx * factor * factor
-                                        }
-                                    }
-                                }
-                            }
                             .onGloballyPositioned { coords ->
                                 val parent = listBoxCoords ?: return@onGloballyPositioned
                                 if (parent.isAttached && coords.isAttached) {
@@ -4809,33 +4780,68 @@ private fun LargeScreenAppDirectoryPane(
                 }
             }
 
-            // Layer 3 (interactive press/drag/tap-transit): Echo 2024 Transparent Mercury refracting lens with volume-conserving deformation
+            // Layer 3 (interactive press/drag/tap-transit): Echo 2024 Transparent Mercury refracting lens
+            // Zero-lag translation inside drawBackdrop's layerBlock + C2 fold-free bevel + centered TransformOrigin(0.5f, 0.5f)
             if (tokens.isLiquidGlass && effectiveLensMorph > 0.01f && (isDraggingLens || isLensPressed || tapTransitMorph > 0.01f || (activeBounds != null && pillAlpha > 0.01f))) {
+                val tuningNow = LocalSpatialGlassTuning.current
                 val heightDp = with(density) { drawHeight.toDp() }
-                val startDp = with(density) { drawStart.toDp() }
-                val renderLensY = if (isDraggingLens) smoothLensTop else drawTop
+                val presetBlur = when {
+                    tuningNow.frost < 0.20f -> 0.dp
+                    tuningNow.frost > 0.45f -> 6.dp
+                    else -> 2.dp
+                }
+                val presetLensH = when {
+                    tuningNow.frost < 0.20f -> 14.dp
+                    tuningNow.frost > 0.45f -> 10.dp
+                    else -> 12.dp
+                }
+                val presetLensA = when {
+                    tuningNow.frost < 0.20f -> 7.5.dp
+                    tuningNow.frost > 0.45f -> 4.5.dp
+                    else -> 6.4.dp
+                }
+                val presetDepth = when {
+                    tuningNow.frost < 0.20f -> 0.60f
+                    tuningNow.frost > 0.45f -> 0.20f
+                    else -> 0.40f
+                }
+                val presetMaxDisp = when {
+                    tuningNow.frost < 0.20f -> 0.05f
+                    tuningNow.frost > 0.45f -> 0.02f
+                    else -> 0.035f
+                }
+                val presetTint = when {
+                    tuningNow.frost < 0.20f -> 0.08f
+                    tuningNow.frost > 0.45f -> 0.22f
+                    else -> 0.12f
+                }
+                val sq = landingSquish.value.coerceIn(0f, 1f)
+                val stretchYDelta = (0.12f * totalLiquidStretch - 0.05f * sq).coerceIn(-0.06f, 0.12f)
+                val stretchXDelta = (1f / sqrt(1f + 0.12f * totalLiquidStretch) - 1f + 0.035f * sq).coerceIn(-0.06f, 0.04f)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = startDp, end = 0.dp)
+                        .padding(end = 4.dp)
                         .height(heightDp)
-                        .graphicsLayer {
-                            translationY = renderLensY
-                        }
                         .echoLiquidGlassLens(
                             backdrop = lensCombinedBackdrop,
                             cornerRadius = tokens.navPillCorner,
                             morph = effectiveLensMorph,
-                            scaleXBoost = 0.03f,
-                            scaleYBoost = 0.12f,
-                            extraScaleX = (0.06f * smoothBrakeBulge - (1f - 1f / sqrt(1f + 0.28f * totalLiquidStretch))).coerceIn(-0.13f, 0.06f),
-                            extraScaleY = (0.28f * totalLiquidStretch - 0.08f * smoothBrakeBulge).coerceIn(-0.08f, 0.28f),
-                            lensHeight = (5.5f + 2.5f * totalLiquidStretch).dp,
-                            lensAmount = (14f + 10f * totalLiquidStretch).dp,
-                            kineticChromatic = totalLiquidStretch > 0.24f,
+                            scaleXBoost = 0.02f,
+                            scaleYBoost = 0.08f,
+                            extraScaleX = stretchXDelta,
+                            extraScaleY = stretchYDelta,
+                            lensHeight = presetLensH,
+                            lensAmount = presetLensA,
+                            blurRadius = presetBlur,
+                            depthStrength = presetDepth,
+                            kineticChromatic = totalLiquidStretch > 0.28f,
                             allowChromatic = false,
-                            surfaceTintAlpha = 0.12f,
-                            originY = if (liquidFlowDir >= 0f) 1f else 0f
+                            maxDispersion = presetMaxDisp,
+                            surfaceTintAlpha = presetTint,
+                            originY = 0.5f,
+                            translationX = drawStart,
+                            translationY = renderLensY
                         )
                 )
             }
@@ -5295,7 +5301,11 @@ private fun LargeScreenContentFeedPane(
                 }
                 Text(
                     text = displaySubtitle,
-                    color = tokens.textMuted,
+                    color = if (tokens.isLiquidGlass) {
+                        if (tokens.isDark) tokens.textSecondary else tokens.iconDefault
+                    } else {
+                        tokens.textMuted
+                    },
                     style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                     maxLines = 1,
                     softWrap = false
@@ -5669,33 +5679,105 @@ private fun LargeScreenContentFeedPane(
     }
     if (tokens.isLiquidGlass && !hideFloatingHeader) {
         val activeFeedListState = listStateForKey(feedCategoryKey)
-        val scrollRampPx = with(LocalDensity.current) { 24.dp.toPx() }.coerceAtLeast(1f)
+        val headerTuning = LocalSpatialGlassTuning.current
+        val scrollRampPx = with(LocalDensity.current) { 48.dp.toPx() }.coerceAtLeast(1f)
         val scrollEdgeAlpha by remember(activeFeedListState, scrollRampPx) {
             derivedStateOf {
                 if (activeFeedListState.firstVisibleItemIndex > 0) 1f
                 else (activeFeedListState.firstVisibleItemScrollOffset / scrollRampPx).coerceIn(0f, 1f)
             }
         }
-        val scrollEdgeHeight = with(LocalDensity.current) { floatingHeaderHeightPx.toDp() } + 35.dp
+        val scrollEdgeHeight = with(LocalDensity.current) { floatingHeaderHeightPx.toDp() } + 24.dp
         if (scrollEdgeAlpha > 0.01f) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .height(scrollEdgeHeight)
-                    .graphicsLayer { alpha = scrollEdgeAlpha * tokens.glassIntensity }
-                    .drawBehind {
-                        val edgeColor = if (tokens.isDark) tokens.bgCanvas else Color.White
-                        val peakAlpha = if (tokens.isDark) 0.41f else 0.16f
-                        drawRect(
-                            brush = Brush.verticalGradient(
-                                0.00f to edgeColor.copy(alpha = peakAlpha),
-                                0.52f to edgeColor.copy(alpha = peakAlpha * 0.42f),
-                                1.00f to Color.Transparent
-                            )
-                        )
-                    }
+            EchoProgressiveHeaderBlurBackdrop(
+                backdrop = headerBackdrop,
+                height = scrollEdgeHeight,
+                scrollAlpha = scrollEdgeAlpha,
+                modifier = Modifier.align(Alignment.TopCenter)
             )
+        }
+        val isClearPreset = headerTuning.frost < 0.20f
+        val isSoftPreset = headerTuning.frost > 0.45f
+        val barBlur = when {
+            isClearPreset -> 18.dp
+            isSoftPreset -> 26.dp
+            else -> 22.dp
+        }
+        val barTint = if (tokens.isDark) {
+            when {
+                isClearPreset -> 0.36f
+                isSoftPreset -> 0.68f
+                else -> 0.50f
+            }
+        } else {
+            when {
+                isClearPreset -> 0.22f
+                isSoftPreset -> 0.56f
+                else -> 0.36f
+            }
+        }
+        val barMinTint = if (tokens.isDark) {
+            when {
+                isClearPreset -> 0.30f
+                isSoftPreset -> 0.60f
+                else -> 0.42f
+            }
+        } else {
+            when {
+                isClearPreset -> 0.18f
+                isSoftPreset -> 0.48f
+                else -> 0.28f
+            }
+        }
+        val barBrightness = if (tokens.isDark) {
+            when {
+                isClearPreset -> -0.06f
+                isSoftPreset -> -0.10f
+                else -> -0.08f
+            }
+        } else {
+            when {
+                isClearPreset -> 0.06f
+                isSoftPreset -> 0.03f
+                else -> 0.05f
+            }
+        }
+        val barSaturation = if (tokens.isDark) {
+            when {
+                isClearPreset -> 1.35f
+                isSoftPreset -> 1.20f
+                else -> 1.30f
+            }
+        } else {
+            when {
+                isClearPreset -> 1.45f
+                isSoftPreset -> 1.25f
+                else -> 1.38f
+            }
+        }
+        val barLensH = if (isSoftPreset) 8.dp else 10.dp
+        val barLensA = when {
+            isClearPreset -> 9.0.dp
+            isSoftPreset -> 4.8.dp
+            else -> 7.5.dp
+        }
+        val barShadowAlpha = if (tokens.isDark) {
+            when {
+                isClearPreset -> 0.24f
+                isSoftPreset -> 0.32f
+                else -> 0.28f
+            }
+        } else {
+            when {
+                isClearPreset -> 0.05f
+                isSoftPreset -> 0.07f
+                else -> 0.06f
+            }
+        }
+        val barShadowRadius = when {
+            isClearPreset -> 10.dp
+            isSoftPreset -> 14.dp
+            else -> 12.dp
         }
         Box(
             modifier = Modifier
@@ -5706,18 +5788,23 @@ private fun LargeScreenContentFeedPane(
                 .echoLiquidGlass(
                     cornerRadius = 26.dp,
                     enabled = true,
-                    tintAlpha = 0.28f,
-                    blurRadius = 20.dp,
-                    lensHeight = 18.dp,
-                    lensAmount = 32.dp,
-                    shadowRadius = 10.dp,
-                    shadowAlpha = 0.06f,
-                    shadowOffsetY = 3.dp,
-                    innerSheenAlpha = 0.14f,
-                    minTintAlpha = 0.08f,
-                    minBlurRadius = 14.dp,
-                    maxLensAmount = androidx.compose.ui.unit.Dp.Unspecified,
+                    tintAlpha = barTint,
+                    blurRadius = barBlur,
+                    lensHeight = barLensH,
+                    lensAmount = barLensA,
+                    shadowRadius = barShadowRadius,
+                    shadowAlpha = barShadowAlpha,
+                    shadowOffsetY = 4.dp,
+                    innerSheenAlpha = 0f,
+                    minTintAlpha = barMinTint,
+                    minBlurRadius = 18.dp,
+                    maxLensAmount = 9.5.dp,
                     allowChromatic = false,
+                    brightnessBoost = barBrightness,
+                    saturationBoost = barSaturation,
+                    useInnerShadow = false,
+                    useLegacyStroke = false,
+                    bypassTuningScale = true,
                     backdropOverride = headerBackdrop
                 )
         ) {

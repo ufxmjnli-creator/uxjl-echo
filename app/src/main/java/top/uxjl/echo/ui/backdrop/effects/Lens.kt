@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.util.fastCoerceAtLeast
 import androidx.compose.ui.util.fastCoerceAtMost
 import top.uxjl.echo.ui.backdrop.BackdropEffectScope
+import top.uxjl.echo.ui.backdrop.internal.ProgressiveVerticalAlphaMaskShaderString
 import top.uxjl.echo.ui.backdrop.internal.RoundedRectRefractionShaderString
 import top.uxjl.echo.ui.backdrop.internal.RoundedRectRefractionWithDispersionShaderString
 import top.uxjl.echo.ui.backdrop.internal.RuntimeShaderEffect
@@ -33,11 +34,12 @@ fun BackdropEffectScope.lens(
     @FloatRange(from = 0.0) refractionHeight: Float,
     @FloatRange(from = 0.0) refractionAmount: Float,
     depthEffect: Boolean = false,
+    depthStrength: Float = if (depthEffect) 1f else 0f,
     chromaticAberration: Boolean = false,
     saturation: Float = 1f,
     rimStrength: Float = 0f,
     centerDiffuse: Float = 0f,
-    dispersionStrength: Float = 1f
+    dispersionStrength: Float = 0f
 ) {
     if (!isRuntimeShaderSupported()) return
     if (refractionHeight <= 0f || refractionAmount <= 0f) return
@@ -49,31 +51,34 @@ fun BackdropEffectScope.lens(
     val cornerRadii = cornerRadii
     val effect =
         if (cornerRadii != null) {
-            val useDispersion = chromaticAberration && dispersionStrength > 0.001f
+            val clampedDisp = dispersionStrength.coerceIn(0f, 0.05f)
+            val useDispersion = chromaticAberration && clampedDisp > 0.001f
             val shader =
                 if (!useDispersion) {
                     obtainRuntimeShader(
-                        "EchoMercuryRefraction",
+                        "EchoMercuryRefractionC2",
                         RoundedRectRefractionShaderString
                     )
                 } else {
                     obtainRuntimeShader(
-                        "EchoMercuryRefractionDispersion",
+                        "EchoMercuryRefractionDispersionC2",
                         RoundedRectRefractionWithDispersionShaderString
                     )
                 }
+            val safeHeight = refractionHeight.coerceAtMost(size.minDimension * 0.45f).coerceAtLeast(1f)
             shader.apply {
                 setFloatUniform("size", size.width, size.height)
                 setFloatUniform("offset", -padding, -padding)
                 setFloatUniform("cornerRadii", cornerRadii)
-                setFloatUniform("refractionHeight", refractionHeight)
+                setFloatUniform("refractionHeight", safeHeight)
                 setFloatUniform("refractionAmount", -refractionAmount)
-                setFloatUniform("depthEffect", if (depthEffect) 1f else 0f)
+                setFloatUniform("depthEffect", depthStrength.coerceIn(0f, 1f))
                 setFloatUniform("saturation", saturation)
                 setFloatUniform("rimStrength", rimStrength)
                 setFloatUniform("centerDiffuse", centerDiffuse)
+                setFloatUniform("densityScale", density)
                 if (useDispersion) {
-                    setFloatUniform("chromaticAberration", dispersionStrength)
+                    setFloatUniform("chromaticAberration", clampedDisp)
                 }
             }
             RuntimeShaderEffect(shader, "content")
@@ -81,6 +86,24 @@ fun BackdropEffectScope.lens(
             throwUnsupportedSDFException()
         }
     effect(effect)
+}
+
+fun BackdropEffectScope.progressiveVerticalMask(
+    @FloatRange(from = 0.0, to = 1.0) fadeStartFraction: Float = 0.55f,
+    @FloatRange(from = 0.0, to = 1.0) masterAlpha: Float = 1f
+) {
+    if (!isRuntimeShaderSupported()) return
+    val shader = obtainRuntimeShader(
+        "EchoProgressiveVerticalAlphaMask",
+        ProgressiveVerticalAlphaMaskShaderString
+    )
+    shader.apply {
+        setFloatUniform("size", size.width, size.height)
+        setFloatUniform("offset", -padding, -padding)
+        setFloatUniform("fadeStartFrac", fadeStartFraction.coerceIn(0.05f, 0.95f))
+        setFloatUniform("masterAlpha", masterAlpha.coerceIn(0f, 1f))
+    }
+    effect(RuntimeShaderEffect(shader, "content"))
 }
 
 private val BackdropEffectScope.cornerRadii: FloatArray?

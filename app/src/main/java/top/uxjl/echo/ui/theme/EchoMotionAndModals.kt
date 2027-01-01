@@ -63,10 +63,10 @@ import kotlin.math.sign
  * Gate 2 calibrated unified physics-based motion tokens:
  * - Spatial springs (position, size, scale, shape): allow calibrated physical overshoot
  * - Effects springs (opacity, color, blur): critically damped (ζ = 1.0, zero overshoot)
- * - WWDC18 exact deceleration projection for momentum-preserving flick & detent snap.
+ * - Momentum-preserving deceleration projection for flick & detent snap.
  */
 object EchoMotion {
-    fun <T> appleSpring(
+    fun <T> mercurySpring(
         durationSec: Float,
         bounce: Float = 0f,
         visibilityThreshold: T? = null
@@ -109,7 +109,7 @@ object EchoMotion {
     fun <T> spatialSlow(visibilityThreshold: T? = null): SpringSpec<T> =
         spring(dampingRatio = 0.80f, stiffness = 200f, visibilityThreshold = visibilityThreshold)
 
-    /** Apple HIG rule: exits resolve faster than entries with zero overshoot. */
+    /** Exits resolve faster than entries with zero overshoot. */
     fun <T> spatialExit(visibilityThreshold: T? = null): SpringSpec<T> =
         spring(dampingRatio = 1.0f, stiffness = 920f, visibilityThreshold = visibilityThreshold)
 
@@ -125,7 +125,7 @@ object EchoMotion {
     fun <T> effectsSlow(visibilityThreshold: T? = null): SpringSpec<T> =
         spring(dampingRatio = 1.0f, stiffness = 800f, visibilityThreshold = visibilityThreshold)
 
-    /** Apple iOS rubber-band damping formula: b = (1 - 1 / (x * c / d + 1)) * d */
+    /** Asymptotic rubber-band damping formula: b = (1 - 1 / (x * c / d + 1)) * d */
     fun rubberBand(offset: Float, dimension: Float, coeff: Float = 0.55f): Float {
         if (dimension <= 0f || offset == 0f) return 0f
         val absOffset = abs(offset)
@@ -134,7 +134,7 @@ object EchoMotion {
     }
 
     /**
-     * WWDC18 exact UIScrollView deceleration projection:
+     * Exponential deceleration projection:
      * projects final resting distance in px from initial velocity (px/s).
      */
     fun project(initialVelocityPxPerSec: Float, decelerationRate: Float = 0.998f): Float {
@@ -184,7 +184,7 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
  * In-window Liquid Glass modal overlay (Layer 2) with:
  * - Android 14+ PredictiveBackHandler (IME-guarded so keyboard back closes IME first)
  * - Layer 1 depth scaling coordination via LocalModalDepthController
- * - Interactive vertical drag-to-dismiss with VelocityTracker + WWDC18 projection + rubber-band
+ * - Interactive vertical drag-to-dismiss with VelocityTracker + deceleration projection + rubber-band
  * - Automatic status-bar contrast coordination when dimmed scrim is active.
  */
 @Composable

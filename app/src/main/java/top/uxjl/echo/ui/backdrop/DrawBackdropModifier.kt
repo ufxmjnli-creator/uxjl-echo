@@ -24,7 +24,6 @@ import androidx.compose.runtime.neverEqualPolicy
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
@@ -36,6 +35,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.GlobalPositionAwareModifierNode
 import androidx.compose.ui.node.LayoutModifierNode
@@ -56,10 +56,63 @@ import top.uxjl.echo.ui.backdrop.shadow.InnerShadow
 import top.uxjl.echo.ui.backdrop.shadow.InnerShadowElement
 import top.uxjl.echo.ui.backdrop.shadow.Shadow
 import top.uxjl.echo.ui.backdrop.shadow.ShadowElement
+import kotlin.math.ceil
 
 private val DefaultHighlight = { Highlight.Default }
 private val DefaultShadow = { Shadow.Default }
 private val DefaultOnDrawBackdrop: DrawScope.(DrawScope.() -> Unit) -> Unit = { it() }
+
+private class BaseCoordinatesHolder {
+    var coordinates: LayoutCoordinates? by mutableStateOf(null, neverEqualPolicy())
+    var lastWindowPos: Offset = Offset.Unspecified
+    var lastCoordSize: IntSize = IntSize.Zero
+}
+
+private class BaseCoordinatesElement(
+    val holder: BaseCoordinatesHolder
+) : ModifierNodeElement<BaseCoordinatesNode>() {
+
+    override fun create(): BaseCoordinatesNode = BaseCoordinatesNode(holder)
+
+    override fun update(node: BaseCoordinatesNode) {
+        node.holder = holder
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "backdropBaseCoordinates"
+    }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is BaseCoordinatesElement) return false
+        return holder === other.holder
+    }
+
+    override fun hashCode(): Int = System.identityHashCode(holder)
+}
+
+private class BaseCoordinatesNode(
+    var holder: BaseCoordinatesHolder
+) : GlobalPositionAwareModifierNode, Modifier.Node() {
+
+    override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
+        if (coordinates.isAttached) {
+            val winPos = coordinates.positionInWindow()
+            val curSize = coordinates.size
+            if (winPos != holder.lastWindowPos || curSize != holder.lastCoordSize || holder.coordinates == null) {
+                holder.lastWindowPos = winPos
+                holder.lastCoordSize = curSize
+                holder.coordinates = coordinates
+            }
+        }
+    }
+
+    override fun onDetach() {
+        holder.coordinates = null
+        holder.lastWindowPos = Offset.Unspecified
+        holder.lastCoordSize = IntSize.Zero
+    }
+}
 
 fun Modifier.drawPlainBackdrop(
     backdrop: Backdrop,
@@ -73,7 +126,15 @@ fun Modifier.drawPlainBackdrop(
     onDrawFront: (DrawScope.() -> Unit)? = null
 ): Modifier {
     val shapeProvider = ShapeProvider(shape)
+    val baseHolder = if (layerBlock != null) BaseCoordinatesHolder() else null
     return this
+        .then(
+            if (baseHolder != null) {
+                BaseCoordinatesElement(baseHolder)
+            } else {
+                Modifier
+            }
+        )
         .then(
             if (layerBlock != null) {
                 Modifier.graphicsLayer(layerBlock)
@@ -87,6 +148,7 @@ fun Modifier.drawPlainBackdrop(
                 shapeProvider = shapeProvider,
                 effects = effects,
                 layerBlock = layerBlock,
+                baseCoordinatesHolder = baseHolder,
                 exportedBackdrop = exportedBackdrop,
                 onDrawBehind = onDrawBehind,
                 onDrawBackdrop = onDrawBackdrop,
@@ -111,7 +173,15 @@ fun Modifier.drawBackdrop(
     onDrawFront: (DrawScope.() -> Unit)? = null
 ): Modifier {
     val shapeProvider = ShapeProvider(shape)
+    val baseHolder = if (layerBlock != null) BaseCoordinatesHolder() else null
     return this
+        .then(
+            if (baseHolder != null) {
+                BaseCoordinatesElement(baseHolder)
+            } else {
+                Modifier
+            }
+        )
         .then(
             if (layerBlock != null) {
                 Modifier.graphicsLayer(layerBlock)
@@ -155,6 +225,7 @@ fun Modifier.drawBackdrop(
                 shapeProvider = shapeProvider,
                 effects = effects,
                 layerBlock = layerBlock,
+                baseCoordinatesHolder = baseHolder,
                 exportedBackdrop = exportedBackdrop,
                 onDrawBehind = onDrawBehind,
                 onDrawBackdrop = onDrawBackdrop,
@@ -169,6 +240,7 @@ private class DrawBackdropElement(
     val shapeProvider: ShapeProvider,
     val effects: BackdropEffectScope.() -> Unit,
     val layerBlock: (GraphicsLayerScope.() -> Unit)?,
+    val baseCoordinatesHolder: BaseCoordinatesHolder?,
     val exportedBackdrop: LayerBackdrop?,
     val onDrawBehind: (DrawScope.() -> Unit)?,
     val onDrawBackdrop: DrawScope.(drawBackdrop: DrawScope.() -> Unit) -> Unit,
@@ -182,6 +254,7 @@ private class DrawBackdropElement(
             shapeProvider = shapeProvider,
             effects = effects,
             layerBlock = layerBlock,
+            baseCoordinatesHolder = baseCoordinatesHolder,
             exportedBackdrop = exportedBackdrop,
             onDrawBehind = onDrawBehind,
             onDrawBackdrop = onDrawBackdrop,
@@ -195,6 +268,7 @@ private class DrawBackdropElement(
         node.shapeProvider = shapeProvider
         node.effects = effects
         node.layerBlock = layerBlock
+        node.baseCoordinatesHolder = baseCoordinatesHolder
         if (node.exportedBackdrop != exportedBackdrop) {
             node.exportedBackdrop?.layerCoordinates = null
             node.exportedBackdrop = exportedBackdrop
@@ -227,6 +301,7 @@ private class DrawBackdropElement(
         if (shapeProvider != other.shapeProvider) return false
         if (effects != other.effects) return false
         if (layerBlock != other.layerBlock) return false
+        if (baseCoordinatesHolder !== other.baseCoordinatesHolder) return false
         if (exportedBackdrop != other.exportedBackdrop) return false
         if (onDrawBehind != other.onDrawBehind) return false
         if (onDrawBackdrop != other.onDrawBackdrop) return false
@@ -241,6 +316,7 @@ private class DrawBackdropElement(
         result = 31 * result + shapeProvider.hashCode()
         result = 31 * result + effects.hashCode()
         result = 31 * result + (layerBlock?.hashCode() ?: 0)
+        result = 31 * result + System.identityHashCode(baseCoordinatesHolder)
         result = 31 * result + (exportedBackdrop?.hashCode() ?: 0)
         result = 31 * result + (onDrawBehind?.hashCode() ?: 0)
         result = 31 * result + onDrawBackdrop.hashCode()
@@ -255,6 +331,7 @@ private class DrawBackdropNode(
     var shapeProvider: ShapeProvider,
     var effects: BackdropEffectScope.() -> Unit,
     var layerBlock: (GraphicsLayerScope.() -> Unit)?,
+    var baseCoordinatesHolder: BaseCoordinatesHolder?,
     var exportedBackdrop: LayerBackdrop?,
     var onDrawBehind: (DrawScope.() -> Unit)?,
     var onDrawBackdrop: DrawScope.(drawBackdrop: DrawScope.() -> Unit) -> Unit,
@@ -284,42 +361,43 @@ private class DrawBackdropNode(
 
     private val recordBackdropBlock: (DrawScope.() -> Unit) = {
         val canvas = drawContext.canvas
-        val padding = padding
+        val padPx = ceil(padding).toInt().toFloat()
 
-        if (padding != 0f) {
-            canvas.translate(padding, padding)
+        if (padPx != 0f) {
+            canvas.translate(padPx, padPx)
         }
         onDrawBackdrop {
             with(backdrop) {
+                val baseCoords = baseCoordinatesHolder?.coordinates?.takeIf { it.isAttached }
                 drawBackdrop(
                     density = effectScope,
-                    coordinates = layoutCoordinates,
+                    coordinates = baseCoords ?: layoutCoordinates,
                     layerBlock = layerBlock
                 )
             }
         }
-        if (padding != 0f) {
-            canvas.translate(-padding, -padding)
+        if (padPx != 0f) {
+            canvas.translate(-padPx, -padPx)
         }
     }
 
     private val drawBackdropLayer: DrawScope.() -> Unit = {
         val layer = graphicsLayer
         if (layer != null) {
-            val padding = padding
+            val padInt = ceil(padding).toInt()
 
             recordLayer(
                 this@DrawBackdropNode,
                 layer,
                 size = IntSize(
-                    size.width.toInt() + padding.toInt() * 2,
-                    size.height.toInt() + padding.toInt() * 2
+                    ceil(size.width).toInt() + padInt * 2,
+                    ceil(size.height).toInt() + padInt * 2
                 ),
                 block = recordBackdropBlock
             )
 
             layer.topLeft =
-                if (padding != 0f) IntOffset(-padding.toInt(), -padding.toInt())
+                if (padInt != 0) IntOffset(-padInt, -padInt)
                 else IntOffset.Zero
             drawLayer(layer)
         }
