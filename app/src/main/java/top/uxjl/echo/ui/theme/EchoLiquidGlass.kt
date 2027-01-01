@@ -85,19 +85,21 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.backdrops.LayerBackdrop
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import com.kyant.backdrop.drawBackdrop
-import com.kyant.backdrop.effects.blur
-import com.kyant.backdrop.effects.effect
-import com.kyant.backdrop.effects.lens
-import com.kyant.backdrop.effects.vibrancy
-import com.kyant.backdrop.highlight.Highlight
-import com.kyant.backdrop.shadow.InnerShadow
-import com.kyant.backdrop.shadow.Shadow
+import top.uxjl.echo.ui.backdrop.Backdrop
+import top.uxjl.echo.ui.backdrop.backdrops.LayerBackdrop
+import top.uxjl.echo.ui.backdrop.backdrops.layerBackdrop
+import top.uxjl.echo.ui.backdrop.backdrops.rememberCombinedBackdrop
+import top.uxjl.echo.ui.backdrop.backdrops.rememberBackdrop
+import top.uxjl.echo.ui.backdrop.backdrops.rememberLayerBackdrop
+import androidx.compose.ui.graphics.drawscope.scale
+import top.uxjl.echo.ui.backdrop.drawBackdrop
+import top.uxjl.echo.ui.backdrop.effects.blur
+import top.uxjl.echo.ui.backdrop.effects.effect
+import top.uxjl.echo.ui.backdrop.effects.lens
+import top.uxjl.echo.ui.backdrop.effects.vibrancy
+import top.uxjl.echo.ui.backdrop.highlight.Highlight
+import top.uxjl.echo.ui.backdrop.shadow.InnerShadow
+import top.uxjl.echo.ui.backdrop.shadow.Shadow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -439,24 +441,34 @@ fun Modifier.echoLiquidGlass(
         backdrop = backdrop,
         shape = { g2Shape },
         effects = {
-            if (tuning.vibrancy && glassIntensity > 0.15f) {
+            val effBlurPx = blurDp.toPx() * glassIntensity
+            val effRefractPx = refractAmountDp.toPx() * glassIntensity
+            val hasLens = effRefractPx > 0.5f
+            if (!hasLens && tuning.vibrancy && glassIntensity > 0.15f) {
                 vibrancy()
             }
-            val effBlurPx = blurDp.toPx() * glassIntensity
             if (blurRadius > 0.dp && effBlurPx > 0.25f) {
                 blur(effBlurPx)
             }
-            val effRefractPx = refractAmountDp.toPx() * glassIntensity
-            if (effRefractPx > 0.5f) {
+            if (hasLens) {
                 val pressBoost = 1f + 0.18f * pressProgress
+                val sat = if (tuning.vibrancy && glassIntensity > 0.15f) 1.42f else 1f
+                val rim = (if (tuning.darkEdge) 0.85f else 0.45f) * glassIntensity
+                val diffuse = if (tuning.experimentalAdaptive && glassIntensity > 0.25f) {
+                    if (tuning.frost < 0.20f) 0.42f else 0.76f
+                } else 0f
+                val disp = if (useChromatic) (0.14f + 0.34f * pressProgress) else 0f
                 lens(
                     refractionHeight = (refractHeightDp.toPx() * glassIntensity * pressBoost).coerceAtLeast(1f),
                     refractionAmount = effRefractPx * pressBoost,
                     depthEffect = tuning.depthEffect,
-                    chromaticAberration = useChromatic
+                    chromaticAberration = useChromatic,
+                    saturation = sat,
+                    rimStrength = rim,
+                    centerDiffuse = diffuse,
+                    dispersionStrength = disp
                 )
-            }
-            if (adaptiveRenderEffect != null && glassIntensity > 0.25f) {
+            } else if (adaptiveRenderEffect != null && glassIntensity > 0.25f) {
                 effect(adaptiveRenderEffect)
             }
         },
@@ -556,7 +568,8 @@ fun Modifier.echoLiquidGlassLens(
     lensAmount: Dp = 20.dp,
     kineticChromatic: Boolean = false,
     allowChromatic: Boolean = true,
-    surfaceTintAlpha: Float = 0.16f
+    surfaceTintAlpha: Float = 0.16f,
+    originY: Float = 0.5f
 ): Modifier {
     val tokens = LocalUxjlTokens.current
     val tuning = LocalSpatialGlassTuning.current
@@ -570,14 +583,23 @@ fun Modifier.echoLiquidGlassLens(
         backdrop = backdrop,
         shape = { g2Shape },
         effects = {
-            vibrancy()
-            val clampedHeight = (lensHeight.toPx() * morph * refractScale).coerceAtMost(7.dp.toPx())
-            val clampedAmount = (lensAmount.toPx() * morph * refractScale).coerceAtMost(18.dp.toPx())
+            val clampedHeight = (lensHeight.toPx() * morph * refractScale).coerceAtMost(9.dp.toPx())
+            val clampedAmount = (lensAmount.toPx() * morph * refractScale).coerceAtMost(26.dp.toPx())
+            val useDisp = (allowChromatic && tuning.chromatic) || kineticChromatic
+            val dispStrength = when {
+                kineticChromatic -> 0.88f
+                allowChromatic && tuning.chromatic -> 0.14f
+                else -> 0f
+            }
             lens(
                 refractionHeight = clampedHeight.coerceAtLeast(1f),
                 refractionAmount = clampedAmount.coerceAtLeast(1f),
                 depthEffect = tuning.depthEffect,
-                chromaticAberration = (allowChromatic && tuning.chromatic) || kineticChromatic
+                chromaticAberration = useDisp,
+                saturation = 1.48f,
+                rimStrength = (0.92f * morph).coerceIn(0f, 1f),
+                centerDiffuse = (0.20f * morph).coerceIn(0f, 0.35f),
+                dispersionStrength = dispStrength
             )
         },
         highlight = { Highlight.Default.copy(alpha = (0.95f * morph).coerceIn(0f, 1f)) },
@@ -595,8 +617,9 @@ fun Modifier.echoLiquidGlassLens(
             )
         },
         layerBlock = {
-            scaleX = (1f + scaleXBoost * morph + extraScaleX).coerceAtLeast(0.82f)
-            scaleY = (1f + scaleYBoost * morph + extraScaleY).coerceAtLeast(0.82f)
+            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, originY)
+            scaleX = (1f + scaleXBoost * morph + extraScaleX).coerceAtLeast(0.85f)
+            scaleY = (1f + scaleYBoost * morph + extraScaleY).coerceAtLeast(0.85f)
         },
         onDrawSurface = {
             drawRect(Color.White.copy(alpha = (surfaceTintAlpha * morph).coerceIn(0f, 0.24f)))
@@ -755,16 +778,31 @@ fun EchoLiquidSwitch(
         }
     }
 
-    val fraction = thumbFraction.value.coerceIn(0f, 1f)
-    val isInFlight = abs(fraction - (if (checked) 1f else 0f)) > 0.04f
+    val rawFraction = thumbFraction.value
+    val fraction = rawFraction.coerceIn(0f, 1f)
+    val isInFlight = abs(rawFraction - (if (checked) 1f else 0f)) > 0.015f
     val glassMorph by animateFloatAsState(
         targetValue = if (isTouching || isInFlight) 1f else 0f,
-        animationSpec = EchoMotion.spatialSnappy(),
+        animationSpec = spring(dampingRatio = 0.88f, stiffness = 980f, visibilityThreshold = 0.002f),
         label = "echo_liquid_switch_morph"
     )
 
     val tuning = LocalSpatialGlassTuning.current
     val trackBackdrop = rememberLayerBackdrop()
+    val scaledTrackBackdrop = rememberBackdrop(trackBackdrop) { drawBackdrop ->
+        val m = glassMorph.coerceIn(0f, 1f)
+        val sx = 0.72f + 0.06f * m
+        val sy = 0.68f + 0.10f * m
+        scale(scaleX = sx, scaleY = sy) {
+            drawBackdrop()
+        }
+    }
+    var dragVelStretch by remember { mutableFloatStateOf(0f) }
+    val smoothSwitchStretch by animateFloatAsState(
+        targetValue = if (isTouching) dragVelStretch else 0f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 700f),
+        label = "echo_switch_vel_stretch"
+    )
     val offTrackColor = tokens.textPrimary.copy(alpha = 0.14f)
     val onTrackColor = tokens.accent
 
@@ -806,6 +844,7 @@ fun EchoLiquidSwitch(
                             }
                             if (dragged) {
                                 change.consume()
+                                dragVelStretch = (abs(dx) / 14f).coerceIn(0f, 0.18f)
                                 val nextFrac = (startFrac + totalDx / travelPx.coerceAtLeast(1f)).coerceIn(0f, 1f)
                                 scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
                                     thumbFraction.snapTo(nextFrac)
@@ -815,6 +854,7 @@ fun EchoLiquidSwitch(
                     }
 
                     isTouching = false
+                    dragVelStretch = 0f
                     val releaseVx = if (dragged) velocityTracker.calculateVelocity().x else 0f
                     val targetChecked = if (!dragged) {
                         !latestChecked
@@ -851,60 +891,85 @@ fun EchoLiquidSwitch(
                     drawRect(lerp(offTrackColor, onTrackColor, fraction))
                 }
         )
-        Box(
-            modifier = Modifier
-                .graphicsLayer {
-                    translationX = padPx + travelPx * fraction
-                }
-                .drawBackdrop(
-                    backdrop = trackBackdrop,
-                    shape = { CircleShape },
-                    effects = {
-                        val clampedMorph = glassMorph.coerceIn(0f, 1f)
-                        blur((2.dp.toPx() * (1f - clampedMorph)).coerceAtLeast(0.1f))
-                        if (clampedMorph > 0.02f) {
-                            lens(
-                                refractionHeight = 8.dp.toPx() * clampedMorph,
-                                refractionAmount = 18.dp.toPx() * clampedMorph,
-                                chromaticAberration = tuning.chromatic || isTouching
-                            )
-                        }
-                    },
-                    highlight = { Highlight.Default.copy(alpha = (0.35f + 0.65f * glassMorph.coerceIn(0f, 1f)).coerceIn(0f, 1f)) },
-                    shadow = {
-                        Shadow(
-                            radius = 5.dp,
-                            offset = DpOffset(0.dp, 2.dp),
-                            color = Color.Black.copy(alpha = 0.14f)
-                        )
-                    },
-                    innerShadow = {
-                        val m = glassMorph.coerceIn(0f, 1f)
-                        InnerShadow(
-                            radius = 4.dp * m,
-                            alpha = (0.55f * m).coerceIn(0f, 1f)
-                        )
-                    },
-                    layerBlock = {
-                        val m = glassMorph.coerceIn(0f, 1.2f)
-                        scaleX = 1f + 0.28f * m
-                        scaleY = 1f + 0.18f * m
-                    },
-                    onDrawSurface = {
-                        val m = glassMorph.coerceIn(0f, 1f)
-                        drawRect(Color.White.copy(alpha = (1f - 0.88f * m).coerceIn(0f, 1f)))
-                        if (m > 0.05f) {
-                            val outline = CircleShape.createOutline(size, layoutDirection, this)
-                            drawOutline(
-                                outline = outline,
-                                color = Color.Black.copy(alpha = (0.10f * m).coerceIn(0f, 0.16f)),
-                                style = Stroke(width = 0.65.dp.toPx())
-                            )
-                        }
+        if (glassMorph <= 0.005f) {
+            // Resting zero-shader bypass: crisp pure-white thumb with soft shadow (0 active shaders at rest)
+            Box(
+                modifier = Modifier
+                    .graphicsLayer {
+                        translationX = padPx + travelPx * rawFraction.coerceIn(-0.08f, 1.08f)
                     }
-                )
-                .size(width = 26.dp, height = 20.dp)
-        )
+                    .size(width = 26.dp, height = 20.dp)
+                    .shadow(
+                        elevation = 4.dp,
+                        shape = CircleShape,
+                        clip = false,
+                        ambientColor = Color.Black.copy(alpha = 0.06f),
+                        spotColor = Color.Black.copy(alpha = 0.10f)
+                    )
+                    .clip(CircleShape)
+                    .background(Color.White)
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .graphicsLayer {
+                        translationX = padPx + travelPx * rawFraction.coerceIn(-0.08f, 1.08f)
+                    }
+                    .drawBackdrop(
+                        backdrop = scaledTrackBackdrop,
+                        shape = { CircleShape },
+                        effects = {
+                            val clampedMorph = glassMorph.coerceIn(0f, 1f)
+                            val useDisp = tuning.chromatic || isTouching
+                            lens(
+                                refractionHeight = (6.dp.toPx() * clampedMorph).coerceAtLeast(1f),
+                                refractionAmount = (13.dp.toPx() * clampedMorph).coerceAtLeast(1f),
+                                depthEffect = tuning.depthEffect,
+                                chromaticAberration = useDisp,
+                                saturation = 1.46f,
+                                rimStrength = (0.95f * clampedMorph).coerceIn(0f, 1f),
+                                centerDiffuse = 0f,
+                                dispersionStrength = if (isTouching) 0.34f else 0.14f
+                            )
+                        },
+                        highlight = { Highlight.Default.copy(alpha = (0.45f + 0.55f * glassMorph.coerceIn(0f, 1f)).coerceIn(0f, 1f)) },
+                        shadow = {
+                            val m = glassMorph.coerceIn(0f, 1f)
+                            Shadow(
+                                radius = 4.dp,
+                                offset = DpOffset(0.dp, 1.5.dp),
+                                color = Color.Black.copy(alpha = (0.10f - 0.05f * m).coerceIn(0.04f, 0.11f))
+                            )
+                        },
+                        innerShadow = {
+                            val m = glassMorph.coerceIn(0f, 1f)
+                            InnerShadow(
+                                radius = 3.5.dp * m,
+                                alpha = (0.24f * m).coerceIn(0f, 0.30f)
+                            )
+                        },
+                        layerBlock = {
+                            val m = glassMorph.coerceIn(0f, 1.2f)
+                            val vx = smoothSwitchStretch
+                            scaleX = 1f + 0.40f * m + vx
+                            scaleY = (1f + 0.30f * m - vx * 0.45f).coerceAtLeast(0.92f)
+                        },
+                        onDrawSurface = {
+                            val m = glassMorph.coerceIn(0f, 1f)
+                            drawRect(Color.White.copy(alpha = (1f - 0.96f * m).coerceIn(0f, 1f)))
+                            if (m > 0.05f) {
+                                val outline = CircleShape.createOutline(size, layoutDirection, this)
+                                drawOutline(
+                                    outline = outline,
+                                    color = Color.White.copy(alpha = (0.58f * m).coerceIn(0f, 0.68f)),
+                                    style = Stroke(width = 0.55.dp.toPx())
+                                )
+                            }
+                        }
+                    )
+                    .size(width = 26.dp, height = 20.dp)
+            )
+        }
         }
     }
 }

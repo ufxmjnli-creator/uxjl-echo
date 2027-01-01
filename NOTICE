@@ -1,0 +1,8 @@
+Echo (top.uxjl.echo)
+Copyright 2025-2026 uxjl.top
+
+This product includes software derived from AndroidLiquidGlass / Backdrop (v2.0.2):
+  Copyright 2025 Kyant (https://github.com/Kyant0/AndroidLiquidGlass)
+  Licensed under the Apache License, Version 2.0.
+  Backported to pure Android Kotlin (top.uxjl.echo.ui.backdrop) with single-pass AGSL
+  optical extensions, process-wide shader caching, and transformOrigin inverse-layer fixes.

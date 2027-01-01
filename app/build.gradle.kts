@@ -15,8 +15,8 @@ android {
         applicationId = "top.uxjl.echo"
         minSdk = 26
         targetSdk = 35
-        versionCode = 261262
-        versionName = "26.12.61"
+        versionCode = 261264
+        versionName = "26.12.63"
 
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -83,7 +83,6 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material3:material3-window-size-class")
 
-    implementation("io.github.kyant0:backdrop:1.0.6")
     implementation("io.github.kyant0:capsule:2.1.3")
     implementation("androidx.graphics:graphics-shapes:1.1.0")
 

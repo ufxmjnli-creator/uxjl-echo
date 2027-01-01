@@ -12,8 +12,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import top.uxjl.echo.ui.backdrop.backdrops.layerBackdrop
+import top.uxjl.echo.ui.backdrop.backdrops.rememberLayerBackdrop
 import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.shape.CircleShape
@@ -73,8 +73,8 @@ import androidx.graphics.shapes.Morph
 import androidx.graphics.shapes.RoundedPolygon
 import androidx.graphics.shapes.circle
 import androidx.graphics.shapes.star
-import com.kyant.backdrop.effects.blur
-import com.kyant.backdrop.effects.effect
+import top.uxjl.echo.ui.backdrop.effects.blur
+import top.uxjl.echo.ui.backdrop.effects.effect
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -739,7 +739,7 @@ fun EchoPressExpandButtonGroup(
             }
         }
 
-        // Layer 3: Active 2-state iOS 26 crystal-clear refracting glass droplet overflowing track lip
+        // Layer 3: Echo 2024 active 2-state Transparent Mercury refracting lens overflowing track lip
         if (segTrackBackdrop != null && lensMorph > 0.01f) {
             Box(
                 modifier = Modifier

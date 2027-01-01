@@ -124,7 +124,7 @@ import top.uxjl.echo.ui.theme.EchoLiquidSlider
 import top.uxjl.echo.ui.theme.MercuryMetaballPreview
 import top.uxjl.echo.ui.theme.echoGelPress
 import top.uxjl.echo.ui.theme.LocalLiquidGlassBackdrop
-import com.kyant.backdrop.Backdrop
+import top.uxjl.echo.ui.backdrop.Backdrop
 import top.uxjl.echo.ui.theme.EchoGlassModalHost
 import top.uxjl.echo.ui.theme.EchoLiquidSwitch
 import top.uxjl.echo.ui.theme.EchoHaptics
@@ -1759,6 +1759,7 @@ fun RulesCenterSheet(
                     minTintAlpha = 0.08f,
                     minBlurRadius = 8.dp,
                     maxLensAmount = androidx.compose.ui.unit.Dp.Unspecified,
+                    allowChromatic = false,
                     shadowRadius = 12.dp,
                     shadowAlpha = 0.07f,
                     shadowOffsetY = 3.dp,
@@ -2124,7 +2125,7 @@ private fun GroupedToggleRow(
                 color = tokens.textPrimary,
                 style = MaterialTheme.typography.bodyMedium,
                 fontFamily = EchoUiZhFontFamily,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Normal
             )
             if (!subtitle.isNullOrBlank()) {
                 Text(
@@ -2167,7 +2168,7 @@ private fun FeatureToggleRow(
                     color = tokens.textPrimary,
                     style = MaterialTheme.typography.bodyMedium,
                     fontFamily = EchoUiZhFontFamily,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Normal
                 )
                 Text(subtitle, color = tokens.textMuted, style = MaterialTheme.typography.labelMedium, lineHeight = 16.sp)
             }
