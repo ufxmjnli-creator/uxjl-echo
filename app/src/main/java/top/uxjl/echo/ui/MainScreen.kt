@@ -32,6 +32,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import kotlin.math.abs
+import kotlin.math.sqrt
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -4516,7 +4517,7 @@ private fun LargeScreenAppDirectoryPane(
                                                 liquidFlowDir = if (injectedVy != 0f) injectedVy else -releaseOffsetY
                                                 val squishMag = if (isThrow) ((abs(injectedVy) / 2400f) + (abs(releaseOffsetY) / 280f)).coerceIn(0.32f, 1f) else 0f
                                                 launch {
-                                                    val settleSpec = if (isThrow) spring(dampingRatio = 0.64f, stiffness = 320f) else spring(dampingRatio = 1f, stiffness = 1100f)
+                                                    val settleSpec = if (isThrow) spring<Float>(dampingRatio = 0.64f, stiffness = 320f) else spring<Float>(dampingRatio = 1f, stiffness = 1100f)
                                                     pillDeltaY.animateTo(0f, settleSpec, initialVelocity = if (isThrow) injectedVy else 0f)
                                                     if (squishMag > 0.01f) {
                                                         landingSquish.snapTo(squishMag)
@@ -5635,7 +5636,7 @@ private fun LargeScreenContentFeedPane(
                     if (state.totalArchiveCount > state.allItems.size &&
                         state.query.isBlank() &&
                         pageView != NavView.STARRED &&
-                        pageView != NavView.IMAGES
+                        pageView != NavView.MEDIA
                     ) {
                         item(key = "archive_load_more", contentType = "footer") {
                             Box(
